@@ -153,6 +153,12 @@ modules/index.json  # 模块下载页的远程索引（同时打包进 APK 作�
 - [google/android-key-attestation](https://github.com/google/android-key-attestation) —— Google 官方密钥认证示例（Apache-2.0），内置认证根取自该项目。
 - Android Jetpack Compose、Kotlin 及所有上游开源依赖。
 
+## Star 趋势
+
+如果这个项目对你有帮助，欢迎点个 ⭐ **Star** 支持一下——这是它继续更新的最大动力。
+
+[![Star History Chart](https://api.star-history.com/svg?repos=p90rushb666/RootToolbox&type=Date)](https://star-history.com/#p90rushb666/RootToolbox&Date)
+
 ## 贡献
 
 欢迎提交 Issue 反馈问题，或通过 Pull Request 改进代码。提交前请确认不引入任何密钥、证书、账号凭据或本机绝对路径。
