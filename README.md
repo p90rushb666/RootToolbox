@@ -1,5 +1,11 @@
 # Root 工具箱（RootToolbox）
 
+[![Stars](https://img.shields.io/github/stars/p90rushb666/RootToolbox?style=for-the-badge&logo=github&label=Stars&color=FFB300)](https://github.com/p90rushb666/RootToolbox/stargazers)
+[![Release](https://img.shields.io/github/v/release/p90rushb666/RootToolbox?style=for-the-badge&logo=github&label=Release&color=2EA043)](https://github.com/p90rushb666/RootToolbox/releases)
+[![License](https://img.shields.io/github/license/p90rushb666/RootToolbox?style=for-the-badge&label=License&color=3B82F6)](https://github.com/p90rushb666/RootToolbox/blob/main/LICENSE)
+[![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/p90rushb666/RootToolbox#运行环境)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.3-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
+
 一个面向 Android Root 环境的 **Tricky Store `keybox.xml` 查看与管理工具**，使用 Kotlin + Jetpack Compose 编写，界面基于 [mochi-compose](https://github.com/feice11/mochi-compose)。
 
 > [!WARNING]
