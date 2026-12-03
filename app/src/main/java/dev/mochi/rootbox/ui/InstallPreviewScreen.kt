@@ -143,6 +143,18 @@ fun InstallPreviewScreen(
                         },
                         style = MochiButtonStyle.Tonal,
                     ) { Text("仅查看，不写入") }
+                    Spacer(Modifier.height(10.dp))
+                    MochiButton(
+                        onClick = { viewModel.savePreviewToDownloads() },
+                        style = MochiButtonStyle.Tonal,
+                    ) { Text("保存到 Download") }
+                    Text(
+                        "文件名 keybox<年月日时分>.xml，保存到公共 Download 目录。" +
+                            "文件包含私钥，仅建议自己备份，请勿分享给他人。",
+                        style = MochiTheme.textStyles.footnote,
+                        color = MochiTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
                     if (!enabled) {
                         Spacer(Modifier.height(10.dp))
                         Text(
@@ -158,7 +170,7 @@ fun InstallPreviewScreen(
         mochiListSection(
             key = "source",
             header = "来源",
-            footer = "下载内容只保存在内存，未写入磁盘。",
+            footer = "默认只保存在内存、不写入 /data/adb；点上方「保存到 Download」可另存一份到公共下载目录。",
         ) {
             row(key = "origin") {
                 MochiListRow(title = "来源", value = preview.origin, subtitle = preview.fileName)

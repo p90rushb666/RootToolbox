@@ -67,6 +67,8 @@ data class DexoptRuntime(
     val currentPackage: String? = null,
     val message: String? = null,
     val finishedAt: Long? = null,
+    /** 线程设置的实际结果：`setprop` 失败时提示「该 ROM 可能忽略」，而不是假装生效。 */
+    val threadNote: String? = null,
 )
 
 object DexoptStore {
@@ -183,6 +185,24 @@ object DexoptRunner {
 
         val packages = initial.remaining()
         val total = packages.size
+
+        val threadValue = when (threads) {
+            DexoptThreads.SYSTEM -> null
+            DexoptThreads.ALL -> Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+            else -> threads.value
+        }
+        val originalThreads = if (threadValue != null) getProp("dalvik.vm.dex2oat-threads") else null
+        // setprop 不是所有 ROM 都生效，这里读一下真实结果；失败要在界面上说清楚。
+        val threadNote: String? = if (threadValue != null) {
+            val applied = Shell.su("setprop dalvik.vm.dex2oat-threads $threadValue")
+            if (applied.ok) {
+                null
+            } else {
+                DiagLog.warn("dexopt", "线程设置未生效：${applied.brief()}")
+                "线程设置未生效，该 ROM 可能忽略 dalvik.vm.dex2oat-threads"
+            }
+        } else null
+
         // 本次运行的计数从 0 开始；job.done/failed 保持历史累计用于持久化。
         // 若直接沿用 initial.done.size，继续任务时会出现「已完成 > 需要编译」。
         var doneCount = 0
@@ -194,17 +214,8 @@ object DexoptRunner {
             done = 0,
             failed = 0,
             message = "准备编译 ${packages.size} 个应用",
+            threadNote = threadNote,
         )
-
-        val threadValue = when (threads) {
-            DexoptThreads.SYSTEM -> null
-            DexoptThreads.ALL -> Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
-            else -> threads.value
-        }
-        val originalThreads = if (threadValue != null) getProp("dalvik.vm.dex2oat-threads") else null
-        if (threadValue != null) {
-            Shell.su("setprop dalvik.vm.dex2oat-threads $threadValue")
-        }
 
         var job = initial
         try {
@@ -232,7 +243,10 @@ object DexoptRunner {
                     failedCount++
                     job.copy(failed = job.failed + (pkg to lastError))
                 }
-                DexoptStore.save(context, job)
+                // 节流落盘：几百个包时逐个写 job.json 没有意义，每 5 个 + 结束各写一次即可。
+                if ((index + 1) % 5 == 0 || index == packages.lastIndex) {
+                    DexoptStore.save(context, job)
+                }
                 _state.value = _state.value.copy(
                     done = doneCount,
                     failed = failedCount,

@@ -30,10 +30,24 @@ object Shell {
 
     const val DEFAULT_TIMEOUT_MS = 20_000L
 
-    suspend fun su(script: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): ShellResult =
-        exec(arrayOf("su", "-c", script), timeoutMs)
+    /** 单次命令最多保留多少输出；超过部分丢弃，避免 `cat` 大文件/异常脚本把内存吃满。 */
+    private const val MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 
-    suspend fun exec(command: Array<String>, timeoutMs: Long = DEFAULT_TIMEOUT_MS): ShellResult =
+    /**
+     * @param sensitive 命令输出可能含私钥 / 证书等敏感内容时传 true：
+     *   日志只记录退出码、耗时与输出长度，**绝不记录输出正文**。
+     */
+    suspend fun su(
+        script: String,
+        timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+        sensitive: Boolean = false,
+    ): ShellResult = exec(arrayOf("su", "-c", script), timeoutMs, sensitive)
+
+    suspend fun exec(
+        command: Array<String>,
+        timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+        sensitive: Boolean = false,
+    ): ShellResult =
         withContext(Dispatchers.IO) {
             val started = System.currentTimeMillis()
             val result = try {
@@ -63,8 +77,14 @@ object Shell {
             } catch (t: Throwable) {
                 ShellResult(code = -2, out = "", err = "${t.javaClass.simpleName}: ${t.message}")
             }
-            val summary =
-                "${command.firstOrNull() ?: "?"} -> ${result.brief()} (${System.currentTimeMillis() - started}ms)"
+            val summary = if (sensitive) {
+                // 敏感命令只记「跑了什么、成没成、多大」，正文一个字都不进日志。
+                "${command.firstOrNull() ?: "?"} (sensitive) -> exit=${result.code}" +
+                    (if (result.timedOut) " (timeout)" else "") +
+                    " | out=${result.out.length}B err=${result.err.length}B"
+            } else {
+                "${command.firstOrNull() ?: "?"} -> ${result.brief()}"
+            } + " (${System.currentTimeMillis() - started}ms)"
             // 命令失败（退出码非 0 / 超时 / 无法启动）要记 error，否则诊断页里一片 info 看不到问题。
             if (result.ok) DiagLog.info("shell", summary) else DiagLog.error("shell", summary)
             result
@@ -106,6 +126,11 @@ object Shell {
     private class Drainer(private val input: InputStream) : Thread() {
         private val buffer = ByteArrayOutputStream()
 
+        /** 输出被截断过（超过上限），由调用方决定要不要标记。 */
+        @Volatile
+        var truncated: Boolean = false
+            private set
+
         init {
             isDaemon = true
         }
@@ -117,7 +142,16 @@ object Shell {
                     while (true) {
                         val read = stream.read(chunk)
                         if (read < 0) break
-                        synchronized(buffer) { buffer.write(chunk, 0, read) }
+                        synchronized(buffer) {
+                            // 上限只防异常大输出，正常 keybox / 模块列表远小于这个值。
+                            val room = MAX_OUTPUT_BYTES - buffer.size()
+                            if (room <= 0) {
+                                truncated = true
+                            } else {
+                                buffer.write(chunk, 0, minOf(read, room))
+                                if (read > room) truncated = true
+                            }
+                        }
                     }
                 }
             } catch (_: Throwable) {

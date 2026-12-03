@@ -25,6 +25,8 @@ data class AppSettings(
     val attestationShowDetails: Boolean = true,
     /** 密钥检测超时秒数；个别设备 Keystore 可能卡住。 */
     val attestationTimeoutSec: Int = 10,
+    /** 给窗口加 FLAG_SECURE：禁止截屏与录屏，避免 keybox / 证书信息被截走。 */
+    val secureScreen: Boolean = false,
 )
 
 class SettingsStore(context: Context) {
@@ -46,6 +48,7 @@ class SettingsStore(context: Context) {
         requireCredential = prefs.getBoolean(KEY_REQUIRE_CREDENTIAL, false),
         attestationShowDetails = prefs.getBoolean(KEY_ATTEST_DETAILS, true),
         attestationTimeoutSec = prefs.getInt(KEY_ATTEST_TIMEOUT, 10).coerceIn(5, 30),
+        secureScreen = prefs.getBoolean(KEY_SECURE_SCREEN, false),
     )
 
     fun save(settings: AppSettings) {
@@ -62,6 +65,7 @@ class SettingsStore(context: Context) {
             .putBoolean(KEY_REQUIRE_CREDENTIAL, settings.requireCredential)
             .putBoolean(KEY_ATTEST_DETAILS, settings.attestationShowDetails)
             .putInt(KEY_ATTEST_TIMEOUT, settings.attestationTimeoutSec)
+            .putBoolean(KEY_SECURE_SCREEN, settings.secureScreen)
             .apply()
     }
 
@@ -78,6 +82,7 @@ class SettingsStore(context: Context) {
         const val KEY_REQUIRE_CREDENTIAL = "require_credential"
         const val KEY_ATTEST_DETAILS = "attestation_show_details"
         const val KEY_ATTEST_TIMEOUT = "attestation_timeout_sec"
+        const val KEY_SECURE_SCREEN = "secure_screen"
     }
 }
 

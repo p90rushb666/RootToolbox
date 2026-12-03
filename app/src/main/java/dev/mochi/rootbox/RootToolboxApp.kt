@@ -101,6 +101,18 @@ fun RootToolboxApp(viewModel: AppViewModel) {
         val context = LocalContext.current
         val state by viewModel.state.collectAsState()
 
+        // 可选：禁止截屏 / 录屏，避免 keybox 与证书信息被截走（默认关闭，设置里开启）。
+        LaunchedEffect(settings.secureScreen) {
+            val activity = context as? android.app.Activity
+            activity?.window?.let { window ->
+                if (settings.secureScreen) {
+                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
+        }
+
         LaunchedEffect(Unit) {
             // 等首帧画完再开始 Root 探测 / 模块扫描，打开时先出界面再干活。
             withFrameNanos { }

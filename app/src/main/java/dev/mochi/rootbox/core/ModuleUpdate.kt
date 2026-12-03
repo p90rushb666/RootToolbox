@@ -44,6 +44,8 @@ data class DownloadedModule(
     val path: String,
     val size: Long,
     val modifiedAt: Long,
+    /** 下载完成时算出的 SHA-256；老文件没有旁注文件时为 null（显示「未知」）。 */
+    val sha256: String? = null,
 )
 
 object ModuleUpdateChecker {
@@ -240,6 +242,15 @@ object ModuleDownloadStore {
 
     fun dir(context: Context): File = File(context.filesDir, "module-updates").apply { mkdirs() }
 
+    /** 每个 zip 旁边放一个同名 `.sha256` 旁注文件，删 zip 时一起删。 */
+    private fun sidecarOf(zip: File): File = File(zip.parentFile, "${zip.name}.sha256")
+
+    private fun readSidecar(zip: File): String? = runCatching {
+        val file = sidecarOf(zip)
+        if (!file.isFile) return null
+        file.readText().trim().takeIf { it.length == 64 }
+    }.getOrNull()
+
     fun list(context: Context): List<DownloadedModule> =
         dir(context).listFiles().orEmpty()
             .filter { it.isFile && it.name.endsWith(".zip", ignoreCase = true) }
@@ -249,6 +260,7 @@ object ModuleDownloadStore {
                     path = it.absolutePath,
                     size = it.length(),
                     modifiedAt = it.lastModified(),
+                    sha256 = readSidecar(it),
                 )
             }
             .sortedByDescending { it.modifiedAt }
@@ -258,19 +270,32 @@ object ModuleDownloadStore {
             val safe = fileName.replace(Regex("""[^A-Za-z0-9._-]"""), "_")
             val file = File(dir(context), safe)
             file.writeBytes(bytes)
-            DiagLog.info("update", "已下载 $safe (${bytes.size}B) 到 app 私有目录")
+            // 记下 SHA-256：模块 zip 没有签名可验，至少让用户能核对自己拿到的是什么。
+            val digest = KeyboxMeta.sha256Hex(bytes)
+            runCatching { sidecarOf(file).writeText(digest) }
+            DiagLog.info("update", "已下载 $safe (${bytes.size}B) sha256=${digest.take(16)}… 到 app 私有目录")
             file
         }
 
-    fun delete(path: String): Boolean = runCatching { File(path).delete() }.getOrDefault(false)
+    fun delete(path: String): Boolean = runCatching {
+        val file = File(path)
+        sidecarOf(file).delete()
+        file.delete()
+    }.getOrDefault(false)
 
     fun clear(context: Context): Int {
         val files = list(context)
         return files.count { delete(it.path) }
     }
 
-    fun safeFileName(moduleId: String, version: String?): String =
-        "${moduleId.replace(Regex("""[^A-Za-z0-9._-]"""), "_")}-${version ?: "latest"}.zip"
+    fun safeFileName(moduleId: String, version: String?): String {
+        // version 来自远端 tag，可能含 "/" 或 ".."；和 moduleId 一样只保留安全字符。
+        val safeId = moduleId.replace(Regex("""[^A-Za-z0-9._-]"""), "_").ifBlank { "module" }
+        val safeVersion = (version ?: "latest")
+            .replace(Regex("""[^A-Za-z0-9._-]"""), "_")
+            .ifBlank { "latest" }
+        return "$safeId-$safeVersion.zip"
+    }
 
     /** 找出某个模块最近一次下载的 zip（文件名按 `<模块id>-<版本>.zip` 生成）。 */
     fun forModule(files: List<DownloadedModule>, moduleId: String): DownloadedModule? {

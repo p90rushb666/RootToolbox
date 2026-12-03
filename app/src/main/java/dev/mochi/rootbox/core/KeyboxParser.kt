@@ -52,10 +52,20 @@ object KeyboxParser {
         var currentTag: String? = null
         val certificateBuffer = StringBuilder()
         val privateKeyBuffer = StringBuilder()
+        // 当前 <Key> 块里的私钥与第一张证书：用来验证二者是否配对。
+        var currentPrivateKey: String? = null
+        var currentCertificate: String? = null
+        var pairChecked = 0
+        var pairMismatch = false
 
         try {
             val parser = Xml.newPullParser()
             parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+            // 不处理 DOCTYPE：keybox.xml 不需要 DTD，禁用后可以避免外部实体（XXE）类攻击，
+            // 也避免恶意文件用实体展开把内存撑爆。个别实现不支持该 feature，忽略即可。
+            runCatching {
+                parser.setFeature("http://xmlpull.org/v1/doc/features.html#process-docdecl", false)
+            }
             parser.setInput(ByteArrayInputStream(bytes), null)
             var event = parser.eventType
             while (event != XmlPullParser.END_DOCUMENT) {
@@ -68,7 +78,11 @@ object KeyboxParser {
                                 keyboxCount++
                                 if (deviceId == null) deviceId = parser.getAttributeValue(null, "DeviceID")
                             }
-                            "Key" -> if (algorithm == null) algorithm = parser.getAttributeValue(null, "algorithm")
+                            "Key" -> {
+                                if (algorithm == null) algorithm = parser.getAttributeValue(null, "algorithm")
+                                currentPrivateKey = null
+                                currentCertificate = null
+                            }
                             "NumberOfCertificates" -> {
                                 if (declaredCerts == null) {
                                     declaredCerts = parser.nextText().trim().toIntOrNull()
@@ -91,9 +105,30 @@ object KeyboxParser {
                         when (parser.name) {
                             "Certificate" -> {
                                 certificates++
-                                parseCertificate(certificateBuffer.toString())?.let { expiryCandidates += it }
+                                val text = certificateBuffer.toString()
+                                parseCertificate(text)?.let { expiryCandidates += it }
+                                if (currentCertificate == null) currentCertificate = text
                             }
-                            "PrivateKey" -> if (privateKeyBuffer.isNotBlank()) privateKeys++
+                            "PrivateKey" -> {
+                                if (privateKeyBuffer.isNotBlank()) {
+                                    privateKeys++
+                                    currentPrivateKey = privateKeyBuffer.toString()
+                                }
+                            }
+                            "Key" -> {
+                                val key = currentPrivateKey
+                                val cert = currentCertificate
+                                if (key != null && cert != null) {
+                                    // null = 无法判定（例如加密私钥），不当作失败。
+                                    when (privateKeyMatchesCertificate(key, cert)) {
+                                        true -> pairChecked++
+                                        false -> pairMismatch = true
+                                        null -> Unit
+                                    }
+                                }
+                                currentPrivateKey = null
+                                currentCertificate = null
+                            }
                         }
                         currentTag = null
                     }
@@ -121,7 +156,12 @@ object KeyboxParser {
             keyboxCount == 0 -> "没有 <Keybox> 节点"
             privateKeys == 0 -> "没有可用的 <PrivateKey>"
             certificates == 0 -> "没有可用的 <Certificate>"
+            pairMismatch -> "私钥与证书不匹配：写入后 Tricky Store 无法使用这份 keybox"
             else -> null
+        }
+
+        if (pairChecked > 0) {
+            DiagLog.info("keybox", "私钥/证书配对校验通过 $pairChecked 组")
         }
 
         return KeyboxMeta(
@@ -143,6 +183,59 @@ object KeyboxParser {
      * 还可能被 XML 换行、缩进切开。只认 PEM 会解析失败，导致「最早到期」偶尔显示未知，所以这里
      * 统一去掉空白后按 base64 解码，再交给 X509 解析；失败才返回 null。
      */
+    /**
+     * 判断某段私钥是否真的签得出该证书的公钥。
+     *
+     * 做法不是「从私钥推导公钥」（EC 的标准 API 拿不到），而是用私钥签一段固定数据、
+     * 再用证书公钥验签：验得通就说明配对，纯密码学证明，不需要引入 BouncyCastle。
+     *
+     * @return true 配对 / false 不配对 / null 无法判定（例如加密私钥、未知算法）。
+     */
+    private fun privateKeyMatchesCertificate(privateKeyPem: String, certificatePem: String): Boolean? {
+        val keyDer = pemBody(privateKeyPem, "PRIVATEKEY") ?: return null
+        val certDer = pemBody(certificatePem, "CERTIFICATE") ?: return null
+        val privateKey = runCatching {
+            val spec = java.security.spec.PKCS8EncodedKeySpec(keyDer)
+            runCatching { java.security.KeyFactory.getInstance("EC").generatePrivate(spec) }
+                .recoverCatching { java.security.KeyFactory.getInstance("RSA").generatePrivate(spec) }
+                .getOrNull()
+        }.getOrNull() ?: return null
+
+        val cert = runCatching {
+            CertificateFactory.getInstance("X.509")
+                .generateCertificate(ByteArrayInputStream(certDer)) as X509Certificate
+        }.getOrNull() ?: return null
+
+        val signatureAlgorithm = when (privateKey.algorithm.uppercase(Locale.US)) {
+            "EC", "ECDSA" -> "SHA256withECDSA"
+            "RSA" -> "SHA256withRSA"
+            else -> return null
+        }
+        return runCatching {
+            val probe = "rootbox-keybox-pairing-probe".toByteArray()
+            val signer = java.security.Signature.getInstance(signatureAlgorithm)
+            signer.initSign(privateKey)
+            signer.update(probe)
+            val signature = signer.sign()
+            val verifier = java.security.Signature.getInstance(signatureAlgorithm)
+            verifier.initVerify(cert.publicKey)
+            verifier.update(probe)
+            verifier.verify(signature)
+        }.getOrNull()
+    }
+
+    /** 去掉 PEM 头尾与空白后按 base64 解码；解不出来返回 null。 */
+    private fun pemBody(text: String, marker: String): ByteArray? {
+        val compact = text.filterNot { it.isWhitespace() }
+        val body = if (compact.contains("BEGIN$marker")) {
+            compact.substringAfter("BEGIN$marker").substringBefore("END$marker")
+        } else {
+            compact
+        }.filter { it.isLetterOrDigit() || it == '+' || it == '/' || it == '=' }
+        if (body.length < 32) return null
+        return runCatching { android.util.Base64.decode(body, android.util.Base64.DEFAULT) }.getOrNull()
+    }
+
     private fun parseCertificate(pem: String): Long? = try {
         val compact = pem.filterNot { it.isWhitespace() }
         val body = if (compact.contains("BEGINCERTIFICATE")) {

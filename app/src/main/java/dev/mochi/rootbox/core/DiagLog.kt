@@ -26,6 +26,25 @@ object DiagLog {
 
     private const val MAX_ENTRIES = 600
 
+    /**
+     * 日志脱敏兜底。
+     *
+     * 正常情况下 [Shell] 的敏感命令不会把输出写进日志；这一层是防「将来有人新增了读 keybox
+     * 的命令却忘了标记 sensitive」——只要正文里出现私钥块或超长 base64，落日志前一律打码。
+     * 这样即使日志被复制/落盘，也不会把 keybox 私钥带出去。
+     */
+    private val privateKeyBlock =
+        Regex("""(<PrivateKey[^>]*>)[\s\S]*?(</PrivateKey>)""", RegexOption.IGNORE_CASE)
+
+    /** 80 字符以上的连续 base64：私钥、证书、长 token 都属于这一类。 */
+    private val longBase64 = Regex("""[A-Za-z0-9+/]{80,}={0,2}""")
+
+    fun redact(text: String): String = text
+        .replace(privateKeyBlock) { m ->
+            "${m.groupValues[1]}[REDACTED]${m.groupValues[2]}"
+        }
+        .replace(longBase64, "[REDACTED]")
+
     private val lock = Any()
     private val _entries = MutableStateFlow<List<LogEntry>>(emptyList())
     val entries: StateFlow<List<LogEntry>> = _entries.asStateFlow()
@@ -48,7 +67,8 @@ object DiagLog {
     }
 
     private fun append(level: LogLevel, scope: String, message: String) {
-        val entry = LogEntry(System.currentTimeMillis(), level, scope, message)
+        // 所有日志在入库前统一脱敏：内存里不存敏感内容，复制/崩溃落盘时也就不会泄露。
+        val entry = LogEntry(System.currentTimeMillis(), level, scope, redact(message))
         synchronized(lock) {
             val current = _entries.value
             _entries.value = if (current.size >= MAX_ENTRIES) {

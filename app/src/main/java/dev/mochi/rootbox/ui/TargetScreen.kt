@@ -102,9 +102,15 @@ fun TargetScreen(
                     MochiButton(
                         onClick = {
                             val path = manual.trim()
-                            if (path.isNotBlank()) {
-                                viewModel.selectTarget(path)
-                                showToast("已使用手动路径")
+                            when {
+                                path.isBlank() -> showToast("请输入完整路径")
+                                !path.startsWith("/") -> showToast("路径必须以 / 开头（绝对路径）")
+                                !path.endsWith("keybox.xml") -> showToast("路径必须以 keybox.xml 结尾")
+                                path.contains("..") -> showToast("路径不能包含 ..")
+                                else -> {
+                                    viewModel.selectTarget(path)
+                                    showToast("已使用手动路径")
+                                }
                             }
                         },
                     ) { Text("使用此路径") }

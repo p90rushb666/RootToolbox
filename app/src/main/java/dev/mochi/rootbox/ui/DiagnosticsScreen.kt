@@ -36,6 +36,9 @@ fun DiagnosticsScreen(
     var crashReport by remember { mutableStateOf(CrashStore.read(context)) }
     // 倒序只在日志变化时算一次；放在这里是因为下面列表构建器里不能调 remember。
     val orderedLog = remember(log) { log.asReversed() }
+    // 600 条全部塞进 LazyColumn，滚动时每行都要重新排版；界面只看最近 200 条就够，
+    // 复制按钮仍然导出完整日志。
+    val visibleLog = remember(orderedLog) { orderedLog.take(200) }
 
     fun copyToClipboard(text: String, label: String) {
         val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -138,12 +141,20 @@ fun DiagnosticsScreen(
             }
         }
 
-        mochiListSection(key = "logs", header = "最近日志", footer = "新的在最上面。") {
-            if (log.isEmpty()) {
+        mochiListSection(
+            key = "logs",
+            header = "最近日志",
+            footer = if (log.size > 200) {
+                "只显示最近 200 条（共 ${log.size} 条），复制按钮仍包含全部日志。新的在最上面。"
+            } else {
+                "新的在最上面。"
+            },
+        ) {
+            if (visibleLog.isEmpty()) {
                 row(key = "empty") { MochiListRow("暂无日志") }
             } else {
-                rows(count = orderedLog.size, key = { index -> index }) { index ->
-                    val entry = orderedLog[index]
+                rows(count = visibleLog.size, key = { index -> index }) { index ->
+                    val entry = visibleLog[index]
                     MochiListRow(
                         // 400 字的长标题会撑成十几行，滚动时每进入一行都要重新排版文本；
                         // 压成单行预览，完整内容仍可复制导出。

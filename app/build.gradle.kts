@@ -12,8 +12,9 @@ android {
         applicationId = "dev.mochi.rootbox"
         minSdk = 29
         targetSdk = 36
-        versionCode = 6
-        versionName = "2.1.0"
+        versionCode = 7
+        versionName = "2.3.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -51,8 +52,15 @@ kotlin {
     }
 }
 
+// Windows + 含中文的工程路径：test worker 默认用系统编码（GBK）解析 classpath，
+// 会把中文目录名读坏导致 ClassNotFoundException，这里强制 UTF-8。
+tasks.withType<Test>().configureEach {
+    jvmArgs("-Dfile.encoding=UTF-8", "-Dsun.jnu.encoding=UTF-8")
+    systemProperty("file.encoding", "UTF-8")
+}
+
 dependencies {
-    // mochi-compose 0.2.0 is built against Compose 1.10; keep the whole Compose stack on that line.
+    // mochi-compose 0.3.0 仍以 Compose 1.10 为基线（POM 的 BOM 与 0.2.0 相同），整条 Compose 栈保持 1.10。
     val composeVersion = "1.10.6"
     implementation("androidx.compose.ui:ui:$composeVersion")
     implementation("androidx.compose.ui:ui-graphics:$composeVersion")
@@ -64,6 +72,13 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("org.jetbrains.kotlinx:kotlinx-collections-immutable:0.5.2")
 
-    implementation("io.github.feice11:mochi-compose:0.2.0")
-    implementation("io.github.feice11:mochi-icons:0.2.0")
+    implementation("io.github.feice11:mochi-compose:0.3.0")
+    implementation("io.github.feice11:mochi-icons:0.3.0")
+
+    // 纯 JVM 单测：验证日志脱敏等不依赖 Android 框架的逻辑。
+    testImplementation("junit:junit:4.13.2")
+
+    // 设备端测试：中文工程路径下 JVM test worker 无法加载测试类，改用 instrumentation 跑。
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
 }

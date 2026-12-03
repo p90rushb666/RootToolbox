@@ -15,19 +15,36 @@ class DownloadCancelledException : Exception("下载已取消")
 
 object Http {
 
-    private const val USER_AGENT = "RootToolbox/1.0 (Android; root toolbox)"
+    private const val USER_AGENT = "RootToolbox/${dev.mochi.rootbox.BuildConfig.VERSION_NAME} (Android; root toolbox)"
 
-    suspend fun getText(url: String): String = String(getBytes(url), Charsets.UTF_8)
+    /** 默认上限：索引 / JSON / keybox 都远小于此；大文件（模块 zip）由调用方显式放宽。 */
+    const val DEFAULT_MAX_BYTES = 8L * 1024 * 1024
+
+    /**
+     * 只允许 HTTPS。第三方 updateJson 若给出 `http://` 地址，直接拒绝而不是让系统静默失败，
+     * 避免中间人替换 keybox / 模块内容。
+     */
+    private fun checkedUrl(raw: String): URL {
+        val url = URL(raw)
+        require(url.protocol.equals("https", true)) {
+            "只允许 https 地址，已拒绝 ${url.protocol}://${url.host}"
+        }
+        return url
+    }
+
+    suspend fun getText(url: String, maxBytes: Long = DEFAULT_MAX_BYTES): String =
+        String(getBytes(url, maxBytes), Charsets.UTF_8)
 
     suspend fun getBytes(
         url: String,
+        maxBytes: Long = DEFAULT_MAX_BYTES,
         /** 放在最后，保持 `getBytes(url) { read, total -> ... }` 的尾随 lambda 写法可用。 */
         onProgress: ((read: Long, total: Long) -> Unit)? = null,
     ): ByteArray = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         var completionHandle: kotlinx.coroutines.DisposableHandle? = null
         try {
-            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connection = (checkedUrl(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 15_000
                 readTimeout = 30_000
@@ -45,10 +62,17 @@ object Http {
                 throw HttpException("HTTP $code ${connection.responseMessage.orEmpty()}".trim() + if (errorBody.isNotBlank()) " | $errorBody" else "")
             }
             val total = connection.contentLengthLong.takeIf { it > 0 } ?: -1L
-            val output = ByteArrayOutputStream(if (total > 0) total.toInt() else 16 * 1024)
+            // 响应头先拦一道；同时避免 total 超过 Int.MAX 时 (toInt) 溢出成负数。
+            if (total > maxBytes) {
+                throw HttpException("响应过大（$total 字节，上限 $maxBytes），已中止")
+            }
+            val initialSize = if (total in 1..Int.MAX_VALUE.toLong()) total.toInt() else 16 * 1024
+            val output = ByteArrayOutputStream(initialSize)
             connection.inputStream.use { input ->
                 val buffer = ByteArray(16 * 1024)
                 var readTotal = 0L
+                var lastReportAt = 0L
+                var lastReported = -1L
                 while (true) {
                     // 用户取消时协程不再 active；抛专用异常，不记网络失败日志。
                     val job = currentCoroutineContext()[kotlinx.coroutines.Job]
@@ -62,10 +86,28 @@ object Http {
                         }
                         throw t
                     }
-                    if (read < 0) break
-                    output.write(buffer, 0, read)
+                    if (read < 0) {
+                        // 结束前补一次最终值，保证进度条能走到 100%。
+                        if (onProgress != null && lastReported != readTotal) {
+                            onProgress.invoke(readTotal, total)
+                        }
+                        break
+                    }
                     readTotal += read
-                    onProgress?.invoke(readTotal, total)
+                    // 没有 Content-Length 的响应也要在读取过程中拦住，防止无限流把内存吃爆。
+                    if (readTotal > maxBytes) {
+                        throw HttpException("响应超过 $maxBytes 字节上限，已中止")
+                    }
+                    output.write(buffer, 0, read)
+                    // 每 16KB 回调一次太密（50MB ≈ 3000 次，每次都驱动界面重组），限制到 5 次/秒。
+                    if (onProgress != null) {
+                        val now = System.currentTimeMillis()
+                        if (now - lastReportAt >= 200) {
+                            lastReportAt = now
+                            lastReported = readTotal
+                            onProgress.invoke(readTotal, total)
+                        }
+                    }
                 }
             }
             val bytes = output.toByteArray()
@@ -98,7 +140,7 @@ object Http {
     ): String = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
-            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connection = (checkedUrl(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = 15_000
                 readTimeout = timeoutMs

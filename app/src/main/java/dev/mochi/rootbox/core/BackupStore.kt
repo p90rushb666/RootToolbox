@@ -1,6 +1,8 @@
 package dev.mochi.rootbox.core
 
 import android.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -63,6 +65,11 @@ object BackupStore {
         if (!rootAvailable) {
             return BackupScan(directories = dirs, warnings = listOf("未获得 Root 权限，无法读取备份目录"), rootAvailable = false)
         }
+        // 解析每个备份都要跑一次私钥↔证书验签，几十个备份累计起来不能压在主线程上。
+        return withContext(Dispatchers.IO) { scanBlocking(dirs) }
+    }
+
+    private suspend fun scanBlocking(dirs: List<String>): BackupScan {
 
         val script = buildString {
             dirs.forEach { dir ->
@@ -76,7 +83,8 @@ object BackupStore {
             appendLine("echo BACKUP_SCAN_END")
         }
 
-        val result = Shell.su(script)
+        // sensitive：每个备份文件都整份 base64 输出，正文含私钥；日志只记长度。
+        val result = Shell.su(script, sensitive = true)
         val warnings = mutableListOf<String>()
         if (!result.ok) {
             warnings += "读取备份目录失败：${result.brief()}"
@@ -133,7 +141,8 @@ object BackupStore {
      */
     suspend fun restore(target: String, entry: BackupEntry, onProgress: suspend (InstallProgress) -> Unit): InstallResult {
         onProgress(InstallProgress("读取备份文件", 0.02f))
-        val read = Shell.su("cat ${shQuote(entry.path)}")
+        // sensitive：cat 出来的备份同样是完整 keybox（含私钥），不能进日志。
+        val read = Shell.su("cat ${shQuote(entry.path)}", sensitive = true)
         if (!read.ok || read.out.isEmpty()) {
             return InstallResult(
                 success = false,

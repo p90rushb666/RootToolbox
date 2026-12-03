@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,12 +82,23 @@ fun DexoptScreen(
         if (state.root?.granted == true) viewModel.autoEnableAccessibility()
     }
 
+    // 页面每次进入 / 重新回到前台，都重新读一次系统状态：
+    // 无障碍可能刚被 Root 写入、通知权限可能刚在系统设置里改过、电池白名单也可能变了。
+    var permissionTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        permissionTick++
+        // 回到页面时再检查一次（已开启会直接返回，幂等）。
+        if (state.root?.granted == true) viewModel.autoEnableAccessibility()
+    }
+    // Root 自动写入系统设置后会递增这个计数，页面据此刷新「已开启 / 未开启」。
+    val systemTick by viewModel.systemStateTick.collectAsState()
+    LaunchedEffect(systemTick) { permissionTick++ }
+
     val ui = state.dexopt
     val runtime = ui.runtime
     val context = LocalContext.current
     val scheme = MochiTheme.colorScheme
 
-    var permissionTick by remember { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -459,6 +471,15 @@ private fun LazyListScope.runningItem(runtime: dev.mochi.rootbox.core.DexoptRunt
                     it,
                     style = MochiTheme.textStyles.footnote.copy(fontFamily = FontFamily.Monospace),
                     color = scheme.outline,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            // setprop 被 ROM 忽略时如实说明，不让用户以为线程数已经按设置生效。
+            runtime.threadNote?.let {
+                Text(
+                    it,
+                    style = MochiTheme.textStyles.footnote,
+                    color = scheme.error,
                     modifier = Modifier.padding(top = 6.dp),
                 )
             }

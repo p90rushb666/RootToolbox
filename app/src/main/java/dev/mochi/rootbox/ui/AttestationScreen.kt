@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,6 +80,15 @@ fun AttestationScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var showRevocationDialog by remember { mutableStateOf(false) }
+    var autoWarned by remember { mutableStateOf(false) }
+
+    // 首次进入且列表不可用时，直接弹一次警告：必须先更新才能检测。
+    LaunchedEffect(state.revocationBlocked) {
+        if (state.revocationBlocked && !autoWarned) {
+            autoWarned = true
+            showRevocationDialog = true
+        }
+    }
 
     MochiLazyCompactTitleScaffold(
         title = "密钥检测",
@@ -132,6 +142,49 @@ fun AttestationScreen(
                     trailing = { MochiActivityIndicator(size = 22.dp) },
                 )
             }
+        } else if (state.revocationBlocked) {
+            // 吊销列表缺失或超过 24 小时：不出结论，先要求更新。
+            item(key = "revocation-blocked") {
+                MochiStatusCard(
+                    icon = "alert-circle",
+                    title = "需要先更新吊销列表",
+                    summary = buildString {
+                        append(
+                            if (state.revocationAt <= 0L) "还没有吊销列表缓存" else "吊销列表已超过 24 小时",
+                        )
+                        append("。为避免用过期数据下结论，更新后才能检测。")
+                    },
+                    container = scheme.errorContainer,
+                    content = scheme.onErrorContainer,
+                    trailing = {
+                        MochiIconButton(
+                            onClick = {
+                                if (state.revocationUpdating) {
+                                    viewModel.cancelRevocationRefresh()
+                                } else {
+                                    showRevocationDialog = true
+                                }
+                            },
+                            style = MochiButtonStyle.Tonal,
+                            size = 36.dp,
+                        ) {
+                            MochiIonicon(
+                                if (state.revocationUpdating) "close" else "refresh",
+                                contentDescription = if (state.revocationUpdating) "取消获取" else "获取最新吊销列表",
+                            )
+                        }
+                    },
+                )
+            }
+            if (state.revocationUpdating) {
+                item(key = "revocation-blocked-updating") {
+                    MochiListRow(
+                        title = "正在获取最新吊销列表…",
+                        subtitle = "完成后会自动开始检测，点上方 × 可中断",
+                        loading = true,
+                    )
+                }
+            }
         } else if (result == null) {
             item(key = "idle") {
                 MochiStatusCard(
@@ -144,7 +197,8 @@ fun AttestationScreen(
             }
         }
 
-        if (result != null) {
+        // 被吊销列表拦住时，上一次的检测结果也不展示——不给用户「看着还行」的错觉。
+        if (!state.revocationBlocked && result != null) {
             // 顶部第一块：根证书等级，文字与参考实现一致（谷歌远程密钥配置 / 谷歌硬件认证根证书 …）。
             item(key = "grade") {
                 val tone = gradeTone(result, scheme)
@@ -361,8 +415,21 @@ fun AttestationScreen(
         visible = showRevocationDialog,
         onDismissRequest = { showRevocationDialog = false },
         title = "获取最新吊销列表",
-        message = "需要访问 Google 服务器（android.googleapis.com/attestation/status）。\n\n" +
-            "国内网络可能需要 VPN 才能成功；获取失败时会保留现有缓存，不会影响已有结论。",
+        message = if (state.revocationBlocked) {
+            buildString {
+                append(
+                    if (state.revocationAt <= 0L) "还没有吊销列表缓存。" else "吊销列表已超过 24 小时。",
+                )
+                appendLine()
+                appendLine()
+                appendLine("检测结论必须基于最新的 Google 吊销列表，更新成功后会自动开始检测。")
+                appendLine()
+                append("需要访问 android.googleapis.com/attestation/status，国内网络可能需要 VPN。")
+            }
+        } else {
+            "需要访问 Google 服务器（android.googleapis.com/attestation/status）。\n\n" +
+                "国内网络可能需要 VPN 才能成功；获取失败时会保留现有缓存，不会影响已有结论。"
+        },
         actions = persistentListOf(
             MochiDialogAction("取消", MochiDialogActionRole.Cancel),
             MochiDialogAction(

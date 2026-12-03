@@ -210,7 +210,17 @@ fun ModuleUpdateScreen(
                 row(key = "file-${file.path}") {
                     MochiListRow(
                         title = file.name,
-                        subtitle = "${formatBytes(file.size)} · ${formatDateTime(file.modifiedAt)}",
+                        subtitle = buildString {
+                            append(formatBytes(file.size)).append(" · ").append(formatDateTime(file.modifiedAt))
+                            append('\n')
+                            append(
+                                if (file.sha256 != null) {
+                                    "SHA-256 ${file.sha256.take(16)}…"
+                                } else {
+                                    "SHA-256 未知（该文件下载于旧版本）"
+                                },
+                            )
+                        },
                         value = "管理",
                         chevron = true,
                         leading = { MochiIonicon("archive") },
@@ -241,7 +251,15 @@ fun ModuleUpdateScreen(
         onDismissRequest = { pendingFile = null },
         title = "已下载的安装包",
         message = pendingFile?.let { file ->
-            "${file.name}\n${formatBytes(file.size)} · ${formatDateTime(file.modifiedAt)}\n\n路径：${file.path}"
+            buildString {
+                appendLine(file.name)
+                appendLine("${formatBytes(file.size)} · ${formatDateTime(file.modifiedAt)}")
+                appendLine()
+                appendLine("SHA-256：${file.sha256 ?: "未知（该文件下载于旧版本）"}")
+                appendLine("路径：${file.path}")
+                appendLine()
+                append("注意：模块 zip 没有签名可验证，来源是否可信请自行判断。")
+            }
         },
         actions = persistentListOf(
             MochiDialogAction("取消", MochiDialogActionRole.Cancel),

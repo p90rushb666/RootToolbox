@@ -248,13 +248,20 @@ fun SettingsScreen(
         mochiListSection(
             key = "security",
             header = "安全",
-            footer = "开启后，每次真正写入前都要验证一次设备锁屏凭据。",
+            footer = "写入前校验设备凭据：每次真正落盘前验证一次锁屏 PIN / 图案 / 生物识别。禁止截屏：给窗口加 FLAG_SECURE，截屏与录屏都会变成黑屏。",
         ) {
             row(key = "credential") {
                 MochiListRow(
                     title = "写入前校验设备凭据",
                     subtitle = "使用锁屏 PIN / 图案 / 生物识别",
                     trailing = { MochiSwitch(settings.requireCredential, { viewModel.setRequireCredential(it) }) },
+                )
+            }
+            row(key = "secure-screen") {
+                MochiListRow(
+                    title = "禁止截屏与录屏",
+                    subtitle = "避免 keybox 与证书信息被截走",
+                    trailing = { MochiSwitch(settings.secureScreen, { viewModel.setSecureScreen(it) }) },
                 )
             }
         }

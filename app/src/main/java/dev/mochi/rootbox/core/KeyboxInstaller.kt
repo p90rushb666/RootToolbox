@@ -133,24 +133,46 @@ object KeyboxInstaller {
         }
 
         onProgress(InstallProgress("校验写入结果", 0.92f))
-        val remote = Shell.su("sha256sum ${shQuote(target)} 2>/dev/null || md5sum ${shQuote(target)}")
-        val remoteHash = remote.out.trim().split(Regex("\\s+")).firstOrNull().orEmpty()
-        val hashKnown = remoteHash.length == 64
-        val hashMatches = remoteHash.equals(meta.sha256, ignoreCase = true)
-        val size = Shell.su("stat -c %s ${shQuote(target)}").out.trim().toLongOrNull()
-        val sizeOk = size == null || size == bytes.size.toLong()
+        // 校验必须有结论：设备没有 sha256sum 时退回 md5sum（只用于确认「读到了哈希」），
+        // 再不行就用字节数兜底。三条都失败时按「校验失败」回滚，绝不在无校验的情况下报成功。
+        val hashOut = Shell.su(
+            "sha256sum ${shQuote(target)} 2>/dev/null || md5sum ${shQuote(target)} 2>/dev/null || echo NOHASH",
+            sensitive = true,
+        ).out.trim()
+        val remoteHash = hashOut.lineSequence().firstOrNull()
+            ?.split(Regex("\\s+"))?.firstOrNull().orEmpty()
+        val shaKnown = remoteHash.length == 64
+        val shaMatches = shaKnown && remoteHash.equals(meta.sha256, ignoreCase = true)
 
-        if ((hashKnown && !hashMatches) || !sizeOk) {
+        // `wc -c < file` 比 `stat` 更普及；两者任一拿到字节数即可。
+        val sizeOut = Shell.su(
+            "wc -c < ${shQuote(target)} 2>/dev/null || stat -c %s ${shQuote(target)} 2>/dev/null",
+            sensitive = true,
+        ).out
+        val size = sizeOut.lineSequence().mapNotNull { it.trim().toLongOrNull() }.firstOrNull()
+        val sizeMatches = size == bytes.size.toLong()
+
+        val verified = if (shaKnown) shaMatches else sizeMatches
+        if (!verified) {
             restore(backupPath, target)
-            DiagLog.error("install", "校验失败 remote=$remoteHash local=${meta.sha256} size=$size")
+            val reason = when {
+                shaKnown -> "SHA-256 不一致（设备 $remoteHash / 本地 ${meta.sha256}）"
+                size != null -> "字节数不一致（设备 ${size}B / 本地 ${bytes.size}B）"
+                else -> "设备既没有 sha256sum 也读不到文件大小，无法确认写入结果"
+            }
+            DiagLog.error("install", "校验失败：$reason")
             return InstallResult(
                 success = false,
                 title = "校验失败，已回滚",
-                detail = "写入后的文件与下载内容不一致（设备 ${remoteHash.ifBlank { "无哈希" }} / 本地 ${meta.sha256}）。\n${restoreNote(backupPath)}",
+                detail = "$reason。\n${restoreNote(backupPath)}",
                 target = target,
                 backupPath = backupPath,
                 sha256 = meta.sha256,
             )
+        }
+        if (!shaKnown) {
+            // 只有字节数能对上：这次写入是「弱校验」通过的，记下来方便排查。
+            DiagLog.warn("install", "设备无 sha256sum/md5sum，仅以字节数校验通过（${bytes.size}B）")
         }
 
         onProgress(InstallProgress("完成", 1f))

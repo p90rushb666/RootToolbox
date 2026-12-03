@@ -151,13 +151,24 @@ object AttestationChecker {
     /** 冷启动或手动点「重新检测」时调用；超时返回错误结果而不是一直转圈。 */
     suspend fun check(context: Context, timeoutMs: Long): AttestationResult = coroutineScope {
         val started = System.currentTimeMillis()
-        // 吊销列表缓存优先：有缓存（哪怕过期）就直接用，检测不会因为联网而变慢；
-        // 只有从来没拉取过（首次安装 / 清数据）时才在检测里联网拉一次。
-        val snapshot = withContext(Dispatchers.IO) {
-            RevocationStore.load(context) ?: runCatching { RevocationStore.fetch(context) }.getOrNull()
+        val work = async(Dispatchers.IO) {
+            // 吊销列表缓存优先：有缓存（哪怕过期）就直接用，检测不会因为联网而变慢；
+            // 只有从来没拉取过（首次安装 / 清数据）时才联网拉一次。
+            // 联网单独设上限（最多 8 秒），否则网络差时会把整次检测拖过用户设置的超时。
+            val cached = RevocationStore.load(context)
+            val snapshot = cached ?: withTimeoutOrNull(minOf(8_000L, timeoutMs)) {
+                try {
+                    RevocationStore.fetch(context)
+                } catch (t: kotlinx.coroutines.CancellationException) {
+                    // 超时 / 取消必须继续向上抛，不能被当成普通失败吞掉。
+                    throw t
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            runCheck(context, snapshot)
         }
         // Keystore 是阻塞调用，用独立协程 + 超时，卡住时也能先把结果返回给界面。
-        val work = async(Dispatchers.IO) { runCheck(context, snapshot) }
         val result = withTimeoutOrNull(timeoutMs) { work.await() }
         result ?: errorResult(
             "无法认证",

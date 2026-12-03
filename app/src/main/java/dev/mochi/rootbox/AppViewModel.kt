@@ -1,7 +1,10 @@
 package dev.mochi.rootbox
 
 import android.app.Application
+import android.content.ContentValues
 import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -56,6 +59,8 @@ import dev.mochi.rootbox.data.KeyboxRepository
 import dev.mochi.rootbox.data.SettingsStore
 import dev.mochi.rootbox.data.SourceResult
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,9 +69,14 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-data class InstallUi(
-    val uid: String,
+/** 密钥检测刷新按钮的最短旋转时间：缓存命中时也要转够这么久，避免「点了没刷新」的错觉。 */
+private const val MIN_ATTEST_SPIN_MS = 1_200L
+
+data class InstallUi(    val uid: String,
     val name: String,
     val phase: String,
     val fraction: Float,
@@ -158,6 +168,11 @@ data class AppState(
     val revocationAt: Long = 0L,
     val revocationCount: Int = 0,
     val revocationUpdating: Boolean = false,
+    /**
+     * 吊销列表缺失或超过 24 小时：此时不允许出认证结论（结果被清空），
+     * 必须先获取最新列表才能继续检测。
+     */
+    val revocationBlocked: Boolean = false,
     val moduleUpdates: ModuleUpdateUi = ModuleUpdateUi(),
     val catalog: CatalogUi = CatalogUi(),
     val dexopt: DexoptUi = DexoptUi(),
@@ -174,6 +189,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _state = MutableStateFlow(AppState(showArchived = _settings.value.showArchivedByDefault))
     val state: StateFlow<AppState> = _state.asStateFlow()
+
+    /**
+     * 系统设置（无障碍、通知等）可能被 Root 或用户在系统设置里改动，页面需要重新读一次真实状态。
+     *
+     * 单独用一条 StateFlow 而不是塞进 [AppState]：这个信号变化频率低，但语义上只服务少数页面，
+     * 混进 AppState 会让所有订阅者跟着重组。
+     */
+    private val _systemStateTick = MutableStateFlow(0)
+    val systemStateTick: StateFlow<Int> = _systemStateTick.asStateFlow()
+
+    private fun bumpSystemState() {
+        _systemStateTick.update { it + 1 }
+    }
 
     /** 预览阶段下载的字节只存在这里，不落盘、不写日志。 */
     private var pendingBytes: ByteArray? = null
@@ -288,7 +316,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun loadCurrentKeybox(path: String) {
-        val result = Shell.su("cat ${quotePath(path)}")
+        // sensitive：cat 出来的是完整 keybox（含私钥），绝不能让输出进诊断日志。
+        val result = Shell.su("cat ${quotePath(path)}", sensitive = true)
         if (!result.ok) {
             _state.update { it.copy(currentMeta = null, currentError = "读取失败：${result.brief()}") }
             return
@@ -298,11 +327,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(currentMeta = null, currentError = "文件为空或不存在") }
             return
         }
-        val meta = KeyboxParser.parse(bytes)
+        // 解析里含私钥↔证书签名验签，放到 IO，别压主线程。
+        val meta = withContext(Dispatchers.IO) { KeyboxParser.parse(bytes) }
         _state.update { it.copy(currentMeta = meta, currentError = meta.error) }
     }
 
     fun selectTarget(path: String) {
+        // 写入目标是 root 级路径，这里再拦一道：任何调用点都不能把路径带到 /data/adb 之外，
+        // 也不能借 .. 或非 keybox.xml 文件名去覆盖别的文件。
+        if (!path.startsWith("/") || !path.endsWith("keybox.xml") || path.contains("..")) {
+            _state.update {
+                it.copy(message = "路径不合法：必须是 / 开头的绝对路径、以 keybox.xml 结尾，且不能包含 ..")
+            }
+            return
+        }
         updateSettings { it.copy(savedTarget = path) }
         _state.update { it.copy(targetPath = path) }
         viewModelScope.launch {
@@ -447,7 +485,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         item: KeyboxItem?,
         target: String,
     ): InstallPreview {
-        val meta = KeyboxParser.parse(bytes)
+        val meta = withContext(Dispatchers.IO) { KeyboxParser.parse(bytes) }
         val current = _state.value.currentMeta
         val currentSha = readCurrentSha(target)
         val issues = mutableListOf<String>()
@@ -489,7 +527,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun readCurrentSha(path: String): String? {
         if (_state.value.root?.granted != true) return null
-        val result = Shell.su("cat ${quotePath(path)} 2>/dev/null")
+        // sensitive：同上，正文是完整 keybox。
+        val result = Shell.su("cat ${quotePath(path)} 2>/dev/null", sensitive = true)
         if (!result.ok || result.out.isEmpty()) return null
         return KeyboxMeta.sha256Hex(result.out.toByteArray(Charsets.UTF_8))
     }
@@ -498,6 +537,63 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         pendingBytes = null
         _state.update { it.copy(preview = null) }
         DiagLog.info("preview", "用户取消了预览，未写入任何内容")
+    }
+
+    /** 导出到 Download 用的时间戳格式：keybox202612032318.xml。 */
+    private val exportStamp = SimpleDateFormat("yyyyMMddHHmm", Locale.US)
+
+    /**
+     * 把当前预览的 keybox 另存到公共 `Download` 目录，默认文件名 `keybox<年月日时分>.xml`。
+     *
+     * 安全提醒：keybox 内含私钥，写到公共目录后任何具备存储读取权限的应用都可能读到它，
+     * 只建议用于自己的备份 / 换机迁移；界面上的按钮旁会给出同样的提示。
+     */
+    fun savePreviewToDownloads() {
+        val bytes = pendingBytes
+        if (bytes == null) {
+            _state.update { it.copy(message = "预览内容已失效，请重新选择") }
+            return
+        }
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val fileName = "keybox" + synchronized(exportStamp) { exportStamp.format(Date()) } + ".xml"
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    val resolver = app.contentResolver
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                        put(MediaStore.MediaColumns.MIME_TYPE, "text/xml")
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        // 先标记 pending，写完再发布，避免其它应用读到半截文件。
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: error("无法在 Download 目录创建文件")
+                    try {
+                        resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                            ?: error("无法写入文件")
+                        resolver.update(
+                            uri,
+                            ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+                            null,
+                            null,
+                        )
+                    } catch (t: Throwable) {
+                        // 写失败就把半成品删掉，别在 Download 里留一个坏文件。
+                        runCatching { resolver.delete(uri, null, null) }
+                        throw t
+                    }
+                    fileName
+                }
+            }
+            outcome.onSuccess { name ->
+                DiagLog.info("preview", "keybox 已另存到 Download/$name（${bytes.size}B）")
+                _state.update { it.copy(message = "已保存到 Download/$name") }
+            }.onFailure { t ->
+                DiagLog.warn("preview", "另存到 Download 失败：${t.message}")
+                _state.update { it.copy(message = "保存失败：${t.message ?: "未知错误"}") }
+            }
+        }
     }
 
     /** 阶段 B：用户确认后才真正落盘，仍走 KeyboxInstaller 的备份 -> 写入 -> 校验 -> 回滚。 */
@@ -683,13 +779,53 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun runAttestation() {
         if (_state.value.attestationRunning) return
         viewModelScope.launch {
+            val started = System.currentTimeMillis()
             _state.update { it.copy(attestationRunning = true) }
+
+            // 先确认吊销列表可用：缺失或超过 24 小时就不出结论，要求先更新。
+            // 这样「有效/无效」永远不会建立在过期数据上。
+            val snapshot = withContext(Dispatchers.IO) { RevocationStore.load(getApplication()) }
+            if (snapshot == null || snapshot.isStale()) {
+                awaitMinSpin(started)
+                _state.update {
+                    it.copy(
+                        attestationRunning = false,
+                        attestation = null,
+                        revocationAt = snapshot?.fetchedAt ?: 0L,
+                        revocationCount = snapshot?.count ?: 0,
+                        revocationBlocked = true,
+                        message = if (snapshot == null) {
+                            "还没有吊销列表，请先获取最新列表再检测"
+                        } else {
+                            "吊销列表已超过 24 小时，请更新后再检测"
+                        },
+                    )
+                }
+                DiagLog.warn("attest", "吊销列表缺失或已过期，已跳过检测")
+                return@launch
+            }
+
             val timeoutMs = _settings.value.attestationTimeoutSec * 1000L
             val result = AttestationChecker.check(getApplication(), timeoutMs)
-            _state.update { it.copy(attestation = result, attestationRunning = false) }
-            // 首次检测可能顺带拉到了吊销列表，同步一下缓存元信息。
+            // 缓存命中时检测可能几十毫秒就结束，刷新图标一闪而过会让人以为没刷新。
+            awaitMinSpin(started)
+            _state.update {
+                it.copy(
+                    attestation = result,
+                    attestationRunning = false,
+                    revocationBlocked = false,
+                    revocationAt = snapshot.fetchedAt,
+                    revocationCount = snapshot.count,
+                )
+            }
             refreshRevocationInfo()
         }
+    }
+
+    /** 刷新按钮至少转这么久，避免「点了没反应」的错觉。 */
+    private suspend fun awaitMinSpin(startedAt: Long) {
+        val elapsed = System.currentTimeMillis() - startedAt
+        if (elapsed < MIN_ATTEST_SPIN_MS) delay(MIN_ATTEST_SPIN_MS - elapsed)
     }
 
     /** 读取本地缓存的元信息（更新时间 / 条数），不联网。 */
@@ -723,13 +859,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         revocationAt = snapshot.fetchedAt,
                         revocationCount = snapshot.count,
+                        revocationBlocked = false,
                         message = "吊销列表已更新：${snapshot.count} 条",
                     )
                 }
-                if (_state.value.attestation != null) {
-                    // 列表变了，重新算一次结论。
-                    runAttestation()
-                }
+                // 列表变了就重新算一次结论；之前被「列表过期」拦下没出结果的，也在这里恢复检测。
+                runAttestation()
             } catch (t: kotlinx.coroutines.CancellationException) {
                 // 用户主动取消：不报错、不改状态。
                 throw t
@@ -752,13 +887,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---------------------------------------------------------------- dex2oat 编译
 
-    fun loadDexoptApps() {
+    /** 应用列表上次加载时间；5 分钟内进页面直接复用，不重复扫几百个包。 */
+    private var dexoptAppsLoadedAt = 0L
+
+    fun loadDexoptApps(force: Boolean = false) {
         if (_state.value.dexopt.loadingApps) return
+        val cached = _state.value.dexopt.apps
+        val fresh = cached.isNotEmpty() &&
+            System.currentTimeMillis() - dexoptAppsLoadedAt < 5 * 60_000L
+        if (!force && fresh) return
         viewModelScope.launch {
             _state.update { it.copy(dexopt = it.dexopt.copy(loadingApps = true, error = null)) }
             val apps = withContext(Dispatchers.IO) {
                 runCatching { listDexoptApps(getApplication(), includeSystem = true) }
             }
+            if (apps.isSuccess) dexoptAppsLoadedAt = System.currentTimeMillis()
             _state.update { state ->
                 val list = apps.getOrNull().orEmpty()
                 state.copy(
@@ -827,27 +970,43 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      * 无障碍保活自动开启：第一次由用户手动开启，之后若被系统关闭且已有 Root，
      * 直接用 Root 写入 Settings.Secure 重新开启，无需再手动进设置页。
      */
+    private var accessibilityJob: Job? = null
+
+    /**
+     * 用 Root 把无障碍保活写回系统设置。
+     *
+     * 幂等：已经开启时直接返回；同时只允许一个任务在跑，避免「进入页面」与「Root 就绪」
+     * 两个时机同时触发。无论结果如何都会通知页面重读一次——否则会出现「系统已写入、
+     * 界面仍显示未开启」。
+     */
     fun autoEnableAccessibility() {
         if (_state.value.root?.granted != true) return
-        viewModelScope.launch {
-            val app = getApplication<Application>()
-            val component = "${app.packageName}/dev.mochi.rootbox.core.KeepAliveService"
-            val current = withContext(Dispatchers.IO) {
-                Settings.Secure.getString(
-                    app.contentResolver,
-                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-                ).orEmpty()
-            }
-            if (current.split(':').any { it.trim() == component }) return@launch
-            val merged = if (current.isBlank()) component else "$current:$component"
-            val result = Shell.su(
-                "settings put secure enabled_accessibility_services '$merged' && " +
-                    "settings put secure accessibility_enabled 1",
-            )
-            if (result.ok) {
-                DiagLog.info("accessibility", "已用 Root 自动开启无障碍保活")
-            } else {
-                DiagLog.warn("accessibility", "自动开启无障碍失败：${result.brief()}")
+        if (accessibilityJob?.isActive == true) return
+        accessibilityJob = viewModelScope.launch {
+            try {
+                val app = getApplication<Application>()
+                val component = "${app.packageName}/dev.mochi.rootbox.core.KeepAliveService"
+                val current = withContext(Dispatchers.IO) {
+                    Settings.Secure.getString(
+                        app.contentResolver,
+                        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                    ).orEmpty()
+                }
+                if (current.split(':').any { it.trim() == component }) return@launch
+                val merged = if (current.isBlank()) component else "$current:$component"
+                // 必须用 shQuote 包裹：内容来自系统设置，里面若带单引号会闭合引号并注入额外命令。
+                val result = Shell.su(
+                    "settings put secure enabled_accessibility_services ${quotePath(merged)} && " +
+                        "settings put secure accessibility_enabled 1",
+                )
+                if (result.ok) {
+                    DiagLog.info("accessibility", "已用 Root 自动开启无障碍保活")
+                } else {
+                    DiagLog.warn("accessibility", "自动开启无障碍失败：${result.brief()}")
+                }
+            } finally {
+                // 成功、失败、本来就开着，都让页面重新读一次系统状态。
+                bumpSystemState()
             }
         }
     }
@@ -1281,6 +1440,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAttestationTimeout(seconds: Int) =
         updateSettings { it.copy(attestationTimeoutSec = seconds.coerceIn(5, 30)) }
+
+    fun setSecureScreen(enabled: Boolean) = updateSettings { it.copy(secureScreen = enabled) }
 
     fun setShowArchivedDefault(enabled: Boolean) {
         updateSettings { it.copy(showArchivedByDefault = enabled) }

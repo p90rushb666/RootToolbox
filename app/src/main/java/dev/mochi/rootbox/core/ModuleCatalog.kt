@@ -331,6 +331,8 @@ data class CatalogDownload(
     val path: String,
     val size: Long,
     val modifiedAt: Long,
+    /** 下载完成时算出的 SHA-256；旧版本下载的文件没有旁注，显示「未知」。 */
+    val sha256: String? = null,
 )
 
 object CatalogDownloadStore {
@@ -338,10 +340,27 @@ object CatalogDownloadStore {
     private fun dir(context: Context): File =
         File(context.filesDir, "module-downloads").apply { mkdirs() }
 
+    /** 每个包旁边放一个同名 `.sha256` 旁注文件；列目录时必须排除它本身。 */
+    private fun sidecarOf(file: File): File = File(file.parentFile, "${file.name}.sha256")
+
+    private fun readSidecar(file: File): String? = runCatching {
+        val sidecar = sidecarOf(file)
+        if (!sidecar.isFile) return null
+        sidecar.readText().trim().takeIf { it.length == 64 }
+    }.getOrNull()
+
     fun list(context: Context): List<CatalogDownload> =
         dir(context).listFiles().orEmpty()
-            .filter { it.isFile }
-            .map { CatalogDownload(it.name, it.absolutePath, it.length(), it.lastModified()) }
+            .filter { it.isFile && !it.name.endsWith(".sha256", ignoreCase = true) }
+            .map {
+                CatalogDownload(
+                    name = it.name,
+                    path = it.absolutePath,
+                    size = it.length(),
+                    modifiedAt = it.lastModified(),
+                    sha256 = readSidecar(it),
+                )
+            }
             .sortedByDescending { it.modifiedAt }
 
     fun fileName(moduleId: String, tag: String, assetName: String): String {
@@ -358,11 +377,18 @@ object CatalogDownloadStore {
         withContext(Dispatchers.IO) {
             val file = File(dir(context), fileName)
             file.writeBytes(bytes)
-            DiagLog.info("catalog", "已下载 $fileName (${bytes.size}B)")
+            // 模块包没有签名可验，至少记录 SHA-256 让用户能核对拿到的是什么。
+            val digest = KeyboxMeta.sha256Hex(bytes)
+            runCatching { sidecarOf(file).writeText(digest) }
+            DiagLog.info("catalog", "已下载 $fileName (${bytes.size}B) sha256=${digest.take(16)}…")
             file
         }
 
-    fun delete(path: String): Boolean = runCatching { File(path).delete() }.getOrDefault(false)
+    fun delete(path: String): Boolean = runCatching {
+        val file = File(path)
+        sidecarOf(file).delete()
+        file.delete()
+    }.getOrDefault(false)
 
     fun clear(context: Context): Int {
         val files = list(context)
