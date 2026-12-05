@@ -53,13 +53,21 @@ fun ModuleScreen(
     }
 
     val module = state.scan?.module
+    val omk = state.scan?.omk
+    val omkRunning = state.scan?.omkRunning == true
     val meta = state.currentMeta
     val candidates = state.scan?.candidates.orEmpty()
     val load = state.moduleLoad
     val backupCount = state.backups?.entries?.size
 
     MochiLazyCompactTitleScaffold(
-        title = "Tricky Store",
+        // 只装 OMK 的用户不该看到「Tricky Store」，两者都装时也要一眼看清是谁在接管。
+        title = when {
+            module?.installed == true && omk != null -> "TS + OMK"
+            module?.installed == true -> "Tricky Store"
+            omk != null -> "Oh My Keymint"
+            else -> "密钥模块"
+        },
         subtitle = "模块与当前 keybox",
         navigationIcon = navigationIcon,
     ) {
@@ -114,26 +122,32 @@ fun ModuleScreen(
         mochiListSection(
             key = "module",
             header = "模块",
-            footer = if (module?.installed == true) null else "未发现模块目录，确认已刷入并重启。",
+            footer = if (module?.installed == true || omk != null) null else "未发现模块目录，确认已刷入并重启。",
         ) {
             row(key = "state") {
                 MochiListRow(
-                    title = "安装状态",
-                    subtitle = module?.installDir,
+                    title = "Tricky Store",
+                    subtitle = module?.moduleName ?: module?.installDir,
                     value = when {
                         state.scanning -> "扫描中"
-                        module?.installed == true -> "已安装"
+                        module?.installed == true -> module.version?.let { "v$it" } ?: "已安装"
                         state.scan == null -> "—"
                         else -> "未安装"
                     },
                 )
             }
-            row(key = "version") {
-                MochiListRow(
-                    title = "模块版本",
-                    subtitle = module?.moduleName,
-                    value = module?.version?.let { "v$it" } ?: "未知",
-                )
+            // OMK 行只在确实装了的时候出现，不给 Tricky Store 用户多一行噪音。
+            if (omk != null) {
+                row(key = "omk") {
+                    MochiListRow(
+                        title = "Oh My Keymint",
+                        subtitle = when {
+                            omkRunning -> "daemon 运行中 · 正在接管密钥服务"
+                            else -> "已安装，daemon 未运行"
+                        },
+                        value = omk.version?.let { "v$it" } ?: "已安装",
+                    )
+                }
             }
             row(key = "rescan") {
                 MochiListButton("重新扫描模块", onClick = { viewModel.rescan() })

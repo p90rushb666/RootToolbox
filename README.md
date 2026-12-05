@@ -6,7 +6,7 @@
 [![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/p90rushb666/RootToolbox#运行环境)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.3-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org)
 
-一个面向 Android Root 环境的 **Tricky Store `keybox.xml` 查看与管理工具**，使用 Kotlin + Jetpack Compose 编写，界面基于 [mochi-compose](https://github.com/feice11/mochi-compose)。
+一个面向 Android Root 环境的 **`keybox.xml` 查看与管理工具**，同时支持 **Tricky Store** 与 **Oh My Keymint (OMK)** 两种密钥模块，使用 Kotlin + Jetpack Compose 编写，界面基于 [mochi-compose](https://github.com/feice11/mochi-compose)。
 
 > [!WARNING]
 > **使用前请阅读 [免责声明](#免责声明)。** 本工具需要 Root 权限并会写入 `/data/adb`，请务必自行备份数据；本项目不托管、不生成、不分发任何密钥材料。
@@ -14,7 +14,7 @@
 ## 功能
 
 - **Root 环境检测**：授权状态、Shell 身份（uid）、`su` 路径、SELinux 状态、Root 管理方式、系统版本与设备型号；每次回到前台自动复测。
-- **模块扫描**：识别 Tricky Store 模块是否安装及其版本，扫描 `/data/adb/modules/tricky_store`、`modules_update`、`teesimulator` 等候选目录。
+- **模块扫描**：识别 Tricky Store / Oh My Keymint 模块是否安装及其版本，扫描 `/data/adb/modules/tricky_store`、`modules_update`、`teesimulator`、`oh_my_keymint` 等候选目录；已支持 OMK 的 `keybox.xml`（`/data/adb/omk/omkdata/`，属主 `keystore`），写入时按模块设置正确的属主与目录权限，并在 OMK 场景提示重启生效。
 - **模块加载确认**：只读检查模块目录、`module.prop`、`disable` / `remove` / `update` 标记、待重启更新目录与 keybox 的 mtime / size / SHA-256，输出 **已加载 / 待重启 / 未安装 / 状态未知** 四态并给出原因。文件写成功不会被当成「已加载」；证据不足时一律显示「状态未知」。不再读取 Zygisk 开关——`magisk --sqlite` 在 KernelSU / APatch / Zygisk Next 等场景读不到或读到过期值，会把已启用的设备误判成未加载。
 - **Keybox 在线索引**：聚合 `evoker.qzz.io` 与 `keybox.kowx712.cc` 两个第三方目录，展示状态（有效 / 已过期 / 已吊销 / 未知）、三绿评级、更新时间、到期时间、证书链数量与 SHA-256。前者提供直链，可在应用内下载；后者的下载端点受 Cloudflare Turnstile 保护，应用会跳转浏览器，**不尝试绕过验证**。
 - **安装预览（两阶段提交）**：点条目先下载到内存并解析，展示来源、大小、SHA-256、DeviceID、算法、证书数、最早到期、索引评级、完整目标路径、设备当前文件摘要与差异；校验不通过时禁止进入确认态。**会先用私钥签一段数据、再用证书公钥验签，确认私钥与证书确实配对**——不配对的 keybox 即使结构完整也判定无效（加密私钥等无法判定的情况不误杀）。确认后才真正写入，也可从本地导入 `xml` 走同一条预览链路。

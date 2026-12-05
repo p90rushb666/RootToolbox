@@ -53,7 +53,14 @@ object BackupStore {
 
     /** Directories worth scanning: the active target's folder and the user's saved target's folder. */
     fun directories(targetPath: String?, savedTarget: String?): List<String> = buildList {
-        listOfNotNull(targetPath, savedTarget, TrickyStoreScanner.PRIMARY_TARGET)
+        // 同时扫 Tricky Store 与 Oh My Keymint 的目录：用户可能两个模块都装过，
+        // 备份散落在两边，只看当前目标就会漏掉另一半。
+        listOfNotNull(
+            targetPath,
+            savedTarget,
+            TrickyStoreScanner.TS_TARGET,
+            TrickyStoreScanner.OMK_TARGET,
+        )
             .map { it.substringBeforeLast('/', "") }
             .filter { it.startsWith("/") }
             .distinct()

@@ -91,7 +91,7 @@ fun HomeScreen(
     ) {
     MochiLazyLargeTitleScaffold(
         title = "Root 工具箱",
-        subtitle = "Tricky Store keybox 管理",
+        subtitle = "Tricky Store / OMK keybox 管理",
         actions = {
             MochiBarGroup(navId = "home.actions") {
                 MochiBarGroupItem(
@@ -218,13 +218,28 @@ fun HomeScreen(
             ) {
                 HomeGridCard(
                     modifier = Modifier.weight(1f),
-                    title = "Tricky Store",
-                    summary = "模块状态、备份与替换目标",
+                    // 两种密钥模块都支持：只装 OMK 的用户也要看到「已识别」，不能显示成 Tricky Store 未安装。
+                    title = when {
+                        module?.installed == true && state.scan?.omk != null -> "TS + OMK"
+                        module?.installed == true -> "Tricky Store"
+                        state.scan?.omk != null -> "Oh My Keymint"
+                        else -> "密钥模块"
+                    },
+                    summary = when {
+                        state.scan?.omkRunning == true -> "OMK 接管中 · 备份与替换"
+                        module?.installed == true -> "模块状态、备份与替换目标"
+                        state.scan?.omk != null -> "模块状态、备份与替换目标"
+                        else -> "Tricky Store / Oh My Keymint"
+                    },
                     icon = "cube",
                     iconContainer = scheme.primaryContainer,
                     iconContent = scheme.onPrimaryContainer,
                     sourceKey = SourceModule,
-                    badge = if (module?.installed == true) "已识别" else null,
+                    badge = when {
+                        state.scan?.omkRunning == true -> "OMK 接管"
+                        module?.installed == true || state.scan?.omk != null -> "已识别"
+                        else -> null
+                    },
                     onClick = onOpenModule,
                 )
                 val attestation = state.attestation

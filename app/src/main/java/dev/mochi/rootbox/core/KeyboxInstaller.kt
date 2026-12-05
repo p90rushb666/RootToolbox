@@ -26,6 +26,29 @@ object KeyboxInstaller {
 
     private val stampFormat = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
 
+    /**
+     * 不同模块对 keybox 的属主 / 权限要求不同，写错就会「装了不生效」：
+     * - **Tricky Store**：root:root，目录 700，文件 600。
+     * - **Oh My Keymint**：`/data/adb/omk/omkdata` 指向 `/data/misc/keystore/omk`，
+     *   属主是 **keystore 用户**，目录 770、文件 600；它的 keymint daemon 以 keystore 身份读取，
+     *   如果按 root 写，daemon 会因权限被拒而继续用旧 keybox。
+     */
+    private data class TargetProfile(
+        val label: String,
+        val owner: String,
+        val fileMode: String,
+        val dirMode: String,
+        /** keybox 是否需要重启服务/设备才被重新加载。 */
+        val needsRestart: Boolean,
+    )
+
+    private fun profileFor(target: String): TargetProfile = when {
+        target.startsWith("/data/adb/omk/") || target.startsWith("/data/misc/keystore/omk/") ->
+            TargetProfile("Oh My Keymint", "keystore:keystore", "600", "770", needsRestart = true)
+        else ->
+            TargetProfile("Tricky Store", "0:0", "600", "700", needsRestart = false)
+    }
+
     suspend fun install(
         target: String,
         bytes: ByteArray,
@@ -58,8 +81,13 @@ object KeyboxInstaller {
         }
 
         val dir = target.substringBeforeLast('/')
+        val profile = profileFor(target)
         onProgress(InstallProgress("准备目标目录", 0.10f))
-        val prepare = Shell.su("mkdir -p ${shQuote(dir)} && chmod 700 ${shQuote(dir)} && echo OK")
+        // 目录已存在时不要改权限：OMK 的目录是 keystore:keystore 770，
+        // 按 Tricky Store 的 700 改会把 keystore 用户挡在门外。
+        val prepare = Shell.su(
+            "[ -d ${shQuote(dir)} ] || { mkdir -p ${shQuote(dir)} && chmod ${profile.dirMode} ${shQuote(dir)}; } && echo OK",
+        )
         if (!prepare.ok || !prepare.out.contains("OK")) {
             return InstallResult(
                 success = false,
@@ -115,7 +143,7 @@ object KeyboxInstaller {
 
         onProgress(InstallProgress("替换目标文件", 0.80f))
         val move = Shell.su(
-            "chmod 600 ${shQuote(temp)} && chown 0:0 ${shQuote(temp)} && " +
+            "chmod ${profile.fileMode} ${shQuote(temp)} && chown ${profile.owner} ${shQuote(temp)} && " +
                 "mv -f ${shQuote(temp)} ${shQuote(target)} && " +
                 "{ restorecon ${shQuote(target)} 2>/dev/null || true; } && echo OK",
         )
@@ -179,13 +207,17 @@ object KeyboxInstaller {
         DiagLog.info("install", "替换成功 $target sha256=${meta.sha256} backup=${backupPath ?: "-"}")
         return InstallResult(
             success = true,
-            title = "已替换 keybox.xml",
+            title = "已替换 ${profile.label} 的 keybox",
             detail = buildString {
                 appendLine("目标：$target")
+                appendLine("模块：${profile.label}")
                 appendLine("设备 ID：${meta.deviceId ?: "未声明"}")
                 appendLine("证书：${meta.certificateCount} 张 · 最早到期 ${meta.expiryText()}")
                 appendLine("SHA-256：${meta.sha256.take(16)}…")
-                if (backupPath != null) append("备份：$backupPath") else append("备份：原文件不存在，无备份")
+                appendLine(if (backupPath != null) "备份：$backupPath" else "备份：原文件不存在，无备份")
+                if (profile.needsRestart) {
+                    append("注意：${profile.label} 在 daemon 启动时加载 keybox，重启设备后才会生效。")
+                }
             },
             target = target,
             backupPath = backupPath,
