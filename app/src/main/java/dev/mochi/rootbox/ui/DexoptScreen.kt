@@ -354,8 +354,10 @@ fun DexoptScreen(
                 header = "编译报告",
                 footer = "记录每次编译的范围、模式、线程与成功 / 失败数量（保留最近 50 次）。",
             ) {
-                ui.reports.asReversed().take(10).forEach { report ->
-                    row(key = "report-${report.id}") {
+                // 历史数据里可能已经存在同 id 的报告（旧版本 append 不去重），
+                // 这里再用下标兜底：组合 key 必须唯一，否则下滑触发组合时直接闪退。
+                ui.reports.asReversed().take(10).forEachIndexed { index, report ->
+                    row(key = "report-${report.id}-$index") {
                         MochiListRow(
                             title = formatDateTime(report.finishedAt),
                             subtitle = "成功 ${report.done} · 失败 ${report.failed} · ${threadLabel(report.threads)}",

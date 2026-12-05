@@ -373,11 +373,19 @@ object DexoptReportStore {
                 failedDetail = failedDetail,
             )
         }
-    }.getOrDefault(emptyList())
+    }.getOrDefault(emptyList()).let { list ->
+        // 旧版本在同一个任务「中断后继续」时会写入多条同 id 的报告，
+        // 同 id 的列表项在 LazyColumn 里 key 重复会直接闪退。
+        // 这里按 id 去重并保留最后一条（最新状态），历史脏数据也能正常显示。
+        list.reversed().distinctBy { it.id }.reversed()
+    }
 
     fun append(context: Context, report: DexoptReport) {
         runCatching {
-            val list = (load(context) + report).takeLast(50)
+            // 同一个任务「暂停后继续」再完成一次时，报告 id 会和上次相同。
+            // 直接追加会让列表出现重复 key，LazyColumn 组合时抛
+            // "Key ... was already used" 并闪退，所以这里按 id 覆盖。
+            val list = (load(context).filterNot { it.id == report.id } + report).takeLast(50)
             val arr = org.json.JSONArray()
             list.forEach { r ->
                 arr.put(org.json.JSONObject().apply {
