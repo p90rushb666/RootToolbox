@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -12,9 +14,29 @@ android {
         applicationId = "dev.mochi.rootbox"
         minSdk = 29
         targetSdk = 36
-        versionCode = 9
-        versionName = "2.4.1"
+        versionCode = 10
+        versionName = "2.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    // 正式签名：项目根目录存在 keystore.properties 时启用，否则回退 debug 签名（保持本地可直接安装）。
+    // keystore.properties 与 *.keystore 已在 .gitignore 中；正式分发必须配置，
+    // 否则任何人用公开口令的 debug keystore 都能伪造同签名的更新包。
+    val keystorePropsFile = rootProject.file("keystore.properties")
+    val hasReleaseSigning = keystorePropsFile.isFile
+    val keystoreProps = Properties().apply {
+        if (hasReleaseSigning) keystorePropsFile.inputStream().use { load(it) }
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -24,8 +46,12 @@ android {
             // 图标资源按名字动态读取，别裁资源。
             isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // 用 debug 签名，方便直接安装（分发时再换正式签名）。
-            signingConfig = signingConfigs.getByName("debug")
+            // 有正式签名就用正式签名，没有则回退 debug（本地构建仍可直接安装）。
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 

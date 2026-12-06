@@ -6,11 +6,13 @@ import android.content.pm.PackageManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 
@@ -255,14 +257,20 @@ object DexoptRunner {
             }
         } finally {
             if (threadValue != null) {
-                val restore = originalThreads?.takeIf { it.isNotBlank() } ?: ""
-                Shell.su(
-                    if (restore.isNotEmpty()) {
-                        "setprop dalvik.vm.dex2oat-threads $restore"
-                    } else {
-                        "setprop dalvik.vm.dex2oat-threads 0"
-                    },
-                )
+                // 用户取消或杀进程时协程已不 active，suspend 的 Shell.su 会立刻抛
+                // CancellationException，还原语句被跳过 → dalvik.vm.dex2oat-threads 永久
+                // 停留在本次档位，影响设备上所有后续 dex2oat。用 NonCancellable 保证写回去。
+                withContext(NonCancellable) {
+                    val restore = originalThreads?.takeIf { it.isNotBlank() }
+                    Shell.su(
+                        if (restore != null) {
+                            "setprop dalvik.vm.dex2oat-threads $restore"
+                        } else {
+                            // 原值缺失：写 0（各 ROM 都认的「自动」档位）。setprop 没有删除语法。
+                            "setprop dalvik.vm.dex2oat-threads 0"
+                        },
+                    )
+                }
             }
             val finalJob = job.copy(status = if (cancelled) "paused" else "finished")
             DexoptStore.save(context, finalJob)

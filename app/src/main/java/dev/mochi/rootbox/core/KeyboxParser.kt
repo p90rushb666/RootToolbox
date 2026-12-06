@@ -206,8 +206,19 @@ object KeyboxParser {
                 .generateCertificate(ByteArrayInputStream(certDer)) as X509Certificate
         }.getOrNull() ?: return null
 
+        // 摘要算法必须跟着曲线位长走：P-384 / P-521 用 SHA-256 签名会导致长度不匹配、
+        // 验签直接失败，把合法的 keybox 误判成「私钥与证书不配对」。
         val signatureAlgorithm = when (privateKey.algorithm.uppercase(Locale.US)) {
-            "EC", "ECDSA" -> "SHA256withECDSA"
+            "EC", "ECDSA" -> {
+                val bits = runCatching {
+                    (privateKey as? java.security.interfaces.ECPrivateKey)?.params?.curve?.field?.fieldSize
+                }.getOrNull()
+                when {
+                    bits == null || bits <= 256 -> "SHA256withECDSA"
+                    bits <= 384 -> "SHA384withECDSA"
+                    else -> "SHA512withECDSA"
+                }
+            }
             "RSA" -> "SHA256withRSA"
             else -> return null
         }

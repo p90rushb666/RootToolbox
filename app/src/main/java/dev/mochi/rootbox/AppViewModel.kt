@@ -180,6 +180,9 @@ data class AppState(
     val allItems: List<KeyboxItem> get() = sources.flatMap { it.items }
 }
 
+/** 模块安装包常见 10~30 MB；沿用默认 8 MB 上限会把多数真实模块挡在门外。 */
+private const val MODULE_DOWNLOAD_MAX_BYTES = 256L * 1024 * 1024
+
 class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val settingsStore = SettingsStore(application)
@@ -335,9 +338,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun selectTarget(path: String) {
         // 写入目标是 root 级路径，这里再拦一道：任何调用点都不能把路径带到 /data/adb 之外，
         // 也不能借 .. 或非 keybox.xml 文件名去覆盖别的文件。
-        if (!path.startsWith("/") || !path.endsWith("keybox.xml") || path.contains("..")) {
+        // 前缀白名单覆盖两个模块的运行时目录与模块目录；/data/local/tmp、/system 等一律拒绝。
+        val inAllowedRoot = path.startsWith("/data/adb/") || path.startsWith("/data/misc/keystore/omk/")
+        if (!path.startsWith("/") || !path.endsWith("keybox.xml") || path.contains("..") || !inAllowedRoot) {
             _state.update {
-                it.copy(message = "路径不合法：必须是 / 开头的绝对路径、以 keybox.xml 结尾，且不能包含 ..")
+                it.copy(message = "路径不合法：只允许 /data/adb/ 或 /data/misc/keystore/omk/ 下的 keybox.xml，且不能包含 ..")
             }
             return
         }
@@ -768,7 +773,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (_state.value.moduleLoadChecking) return
         viewModelScope.launch {
             _state.update { it.copy(moduleLoadChecking = true) }
-            val status = ModuleLoadChecker.check(lastWrittenSha, _state.value.root)
+            val status = ModuleLoadChecker.check(lastWrittenSha, _state.value.root, _state.value.targetPath)
             _state.update { it.copy(moduleLoad = status, moduleLoadChecking = false) }
         }
     }
@@ -981,6 +986,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun autoEnableAccessibility() {
         if (_state.value.root?.granted != true) return
+        // 用户可在设置里关掉自动恢复：显式关闭无障碍服务后，下次进入页面不应被静默打开。
+        if (!_settings.value.autoRestoreAccessibility) return
         if (accessibilityJob?.isActive == true) return
         accessibilityJob = viewModelScope.launch {
             try {
@@ -1138,7 +1145,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             try {
-                val bytes = Http.getBytes(asset.url) { read, total ->
+                val bytes = Http.getBytes(asset.url, maxBytes = MODULE_DOWNLOAD_MAX_BYTES) { read, total ->
                     val fraction = if (total > 0) read.toFloat() / total.toFloat() else 0f
                     _state.update { state ->
                         val current = state.catalog.downloading[id] ?: return@update state
@@ -1310,7 +1317,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             try {
-                val bytes = Http.getBytes(url) { read, total ->
+                val bytes = Http.getBytes(url, maxBytes = MODULE_DOWNLOAD_MAX_BYTES) { read, total ->
                         val fraction = if (total > 0) read.toFloat() / total.toFloat() else 0f
                         _state.update { state ->
                             val current = state.moduleUpdates.downloading[id] ?: return@update state
@@ -1442,6 +1449,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         updateSettings { it.copy(attestationTimeoutSec = seconds.coerceIn(5, 30)) }
 
     fun setSecureScreen(enabled: Boolean) = updateSettings { it.copy(secureScreen = enabled) }
+
+    fun setAutoRestoreAccessibility(enabled: Boolean) =
+        updateSettings { it.copy(autoRestoreAccessibility = enabled) }
 
     fun setShowArchivedDefault(enabled: Boolean) {
         updateSettings { it.copy(showArchivedByDefault = enabled) }

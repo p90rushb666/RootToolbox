@@ -264,6 +264,18 @@ fun SettingsScreen(
                     trailing = { MochiSwitch(settings.secureScreen, { viewModel.setSecureScreen(it) }) },
                 )
             }
+            row(key = "auto-accessibility") {
+                MochiListRow(
+                    title = "自动恢复无障碍保活",
+                    subtitle = "被系统关闭后用 Root 重新开启；关闭后只在你手动开启时生效",
+                    trailing = {
+                        MochiSwitch(
+                            settings.autoRestoreAccessibility,
+                            { viewModel.setAutoRestoreAccessibility(it) },
+                        )
+                    },
+                )
+            }
         }
 
         mochiListSection(

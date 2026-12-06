@@ -7,8 +7,6 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -23,6 +21,7 @@ import java.security.cert.X509Certificate
 import java.security.spec.ECGenParameterSpec
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.concurrent.TimeUnit
 import java.util.Locale
 
 /** 证书链里的一张证书，按「根 → 叶」顺序展示。 */
@@ -149,33 +148,44 @@ object AttestationChecker {
     private var oemKeys: List<ByteArray>? = null
 
     /** 冷启动或手动点「重新检测」时调用；超时返回错误结果而不是一直转圈。 */
-    suspend fun check(context: Context, timeoutMs: Long): AttestationResult = coroutineScope {
+    suspend fun check(context: Context, timeoutMs: Long): AttestationResult = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()
-        val work = async(Dispatchers.IO) {
-            // 吊销列表缓存优先：有缓存（哪怕过期）就直接用，检测不会因为联网而变慢；
-            // 只有从来没拉取过（首次安装 / 清数据）时才联网拉一次。
-            // 联网单独设上限（最多 8 秒），否则网络差时会把整次检测拖过用户设置的超时。
-            val cached = RevocationStore.load(context)
-            val snapshot = cached ?: withTimeoutOrNull(minOf(8_000L, timeoutMs)) {
-                try {
-                    RevocationStore.fetch(context)
-                } catch (t: kotlinx.coroutines.CancellationException) {
-                    // 超时 / 取消必须继续向上抛，不能被当成普通失败吞掉。
-                    throw t
-                } catch (_: Throwable) {
-                    null
-                }
-            }
-            runCheck(context, snapshot)
+        // Keystore 的 generateKeyPair / getCertificateChain 是阻塞 JNI，协程取消打断不了。
+        // 之前用 coroutineScope + async + withTimeoutOrNull，超时后 coroutineScope 仍要等子协程结束，
+        // 「超时返回」实际不成立。改为独立线程 + Future.get(timeout)，超时立刻返回错误结果。
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "attestation-check").apply { isDaemon = true }
         }
-        // Keystore 是阻塞调用，用独立协程 + 超时，卡住时也能先把结果返回给界面。
-        val result = withTimeoutOrNull(timeoutMs) { work.await() }
-        result ?: errorResult(
-            "无法认证",
-            "密钥认证在 ${timeoutMs / 1000} 秒内没有返回。可能是系统 Keystore 无响应，可在设置里调大超时时间后重试。",
-        ).also {
-            work.cancel()
-            DiagLog.warn("attest", "检测超时 ${System.currentTimeMillis() - started}ms")
+        try {
+            val future = executor.submit<AttestationResult> {
+                // 吊销列表缓存优先：有缓存（哪怕过期）就直接用，检测不会因为联网而变慢；
+                // 只有从来没拉取过（首次安装 / 清数据）时才联网拉一次。
+                // 联网单独设上限（最多 8 秒），否则网络差时会把整次检测拖过用户设置的超时。
+                val cached = RevocationStore.load(context)
+                val snapshot = cached ?: kotlinx.coroutines.runBlocking {
+                    withTimeoutOrNull(minOf(8_000L, timeoutMs)) {
+                        try {
+                            RevocationStore.fetch(context)
+                        } catch (t: Throwable) {
+                            null
+                        }
+                    }
+                }
+                runCheck(context, snapshot)
+            }
+            runCatching { future.get(timeoutMs, TimeUnit.MILLISECONDS) }.getOrElse { cause ->
+                future.cancel(true)
+                DiagLog.warn(
+                    "attest",
+                    "检测未完成 ${System.currentTimeMillis() - started}ms: ${cause.javaClass.simpleName}",
+                )
+                errorResult(
+                    "无法认证",
+                    "密钥认证在 ${timeoutMs / 1000} 秒内没有返回。可能是系统 Keystore 无响应，可在设置里调大超时时间后重试。",
+                )
+            }
+        } finally {
+            executor.shutdownNow()
         }
     }
 

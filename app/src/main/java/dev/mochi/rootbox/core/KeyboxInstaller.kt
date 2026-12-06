@@ -106,22 +106,23 @@ object KeyboxInstaller {
             onProgress(InstallProgress("备份原文件", 0.25f))
             val stamp = synchronized(stampFormat) { stampFormat.format(Date()) }
             val backup = "$target.bak.$stamp"
-            val originalSize = existsSize(target)
+            val originalHash = contentHash(target)
             val backupResult = Shell.su("cp -p ${shQuote(target)} ${shQuote(backup)} && echo OK")
-            val backupSize = Shell.su("[ -f ${shQuote(backup)} ] && stat -c %s ${shQuote(backup)}").out.trim().toLongOrNull()
-            if (!backupResult.ok || !backupResult.out.contains("OK") || originalSize == null || backupSize == null || backupSize != originalSize) {
-                DiagLog.error("install", "备份失败 ${backupResult.brief()} original=$originalSize backup=$backupSize")
+            val backupHash = contentHash(backup)
+            // 只比大小会放过「大小恰好相同的损坏备份」（磁盘写满等场景），这里比内容摘要。
+            if (!backupResult.ok || !backupResult.out.contains("OK") || originalHash == null || backupHash == null || backupHash != originalHash) {
+                DiagLog.error("install", "备份失败 ${backupResult.brief()} original=$originalHash backup=$backupHash")
                 return InstallResult(
                     success = false,
                     title = "备份失败，已中止",
-                    detail = "无法创建或校验备份 $backup（原 ${originalSize ?: -1}B / 备份 ${backupSize ?: -1}B）。原文件未改动。\n${backupResult.brief()}",
+                    detail = "无法创建或校验备份 $backup（原 ${originalHash?.take(12) ?: "?"} / 备份 ${backupHash?.take(12) ?: "?"}）。原文件未改动。\n${backupResult.brief()}",
                     target = target,
                     backupPath = null,
                     sha256 = meta.sha256,
                 )
             }
             backupPath = backup
-            DiagLog.info("install", "备份完成 -> $backup (${backupSize}B)")
+            DiagLog.info("install", "备份完成 -> $backup")
         } else {
             DiagLog.warn("install", "目标不存在，将新建 $target")
         }
@@ -130,6 +131,9 @@ object KeyboxInstaller {
         onProgress(InstallProgress("写入新密钥", 0.55f))
         val write = Shell.suWrite(temp, bytes)
         if (!write.ok) {
+            // 失败也要清掉半成品：临时文件里是**未写完的私钥片段**，
+            // 留在 OMK 的 770 目录里对同组进程可读，不能不管。
+            Shell.su("rm -f ${shQuote(temp)}")
             restore(backupPath, target)
             return InstallResult(
                 success = false,
@@ -225,12 +229,28 @@ object KeyboxInstaller {
         )
     }
 
-    private suspend fun existsSize(target: String): Long? =
-        Shell.su("stat -c %s ${shQuote(target)}").out.trim().toLongOrNull()
+    /**
+     * 取文件内容摘要用于「备份是否与原件一致」的判断。
+     * 只比大小挡不住「大小恰好相同的损坏备份」，这里用与写入环节同级的摘要校验。
+     */
+    private suspend fun contentHash(path: String): String? =
+        Shell.su(
+            "sha256sum ${shQuote(path)} 2>/dev/null || md5sum ${shQuote(path)} 2>/dev/null",
+            sensitive = true,
+        ).out.trim().lineSequence()
+            .firstOrNull()
+            ?.split(Regex("\\s+"))
+            ?.firstOrNull()
+            ?.takeIf { it.isNotBlank() }
 
     private suspend fun restore(backupPath: String?, target: String) {
         if (backupPath == null) return
-        val result = Shell.su("cp -p ${shQuote(backupPath)} ${shQuote(target)} && echo OK")
+        // cp -p 保留属主与权限，但不保留 SELinux 标签；回滚后必须 restorecon，
+        // 否则 keystore / keymint daemon 可能因上下文错误拒绝读取回滚后的文件。
+        val result = Shell.su(
+            "cp -p ${shQuote(backupPath)} ${shQuote(target)} && " +
+                "{ restorecon ${shQuote(target)} 2>/dev/null || true; } && echo OK",
+        )
         if (result.out.contains("OK")) {
             DiagLog.warn("install", "已从备份回滚 $target")
         } else {

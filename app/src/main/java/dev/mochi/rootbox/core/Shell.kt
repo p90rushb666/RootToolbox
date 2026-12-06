@@ -11,12 +11,15 @@ data class ShellResult(
     val out: String,
     val err: String,
     val timedOut: Boolean = false,
+    /** 输出超过内部上限被截断：调用方必须把它当作「数据不完整」处理，不能照常解析。 */
+    val truncated: Boolean = false,
 ) {
     val ok: Boolean get() = code == 0 && !timedOut
 
     fun brief(): String = buildString {
         append("exit=").append(code)
         if (timedOut) append(" (timeout)")
+        if (truncated) append(" (truncated)")
         if (out.isNotBlank()) append(" | out=").append(out.trim().take(400))
         if (err.isNotBlank()) append(" | err=").append(err.trim().take(400))
     }
@@ -73,6 +76,7 @@ object Shell {
                     out = outStream.text(),
                     err = errStream.text(),
                     timedOut = !finished,
+                    truncated = outStream.truncated || errStream.truncated,
                 )
             } catch (t: Throwable) {
                 ShellResult(code = -2, out = "", err = "${t.javaClass.simpleName}: ${t.message}")
@@ -115,6 +119,7 @@ object Shell {
                 out = outStream.text(),
                 err = errStream.text(),
                 timedOut = !finished,
+                truncated = outStream.truncated || errStream.truncated,
             )
         } catch (t: Throwable) {
             ShellResult(code = -2, out = "", err = "${t.javaClass.simpleName}: ${t.message}")

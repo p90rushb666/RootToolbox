@@ -28,8 +28,23 @@ object ModuleLoadChecker {
 
     const val MODULE_DIR = "/data/adb/modules/tricky_store"
     const val UPDATE_DIR = "/data/adb/modules_update/tricky_store"
+    private const val TS_KEYBOX = "/data/adb/tricky_store/keybox.xml"
 
-    suspend fun check(expectedSha256: String?, root: RootInfo?): ModuleLoadStatus {
+    /** Oh My Keymint：模块 id 不同，keybox 落在 keystore 属主的目录里。 */
+    private const val OMK_MODULE_DIR = "/data/adb/modules/oh_my_keymint"
+    private const val OMK_UPDATE_DIR = "/data/adb/modules_update/oh_my_keymint"
+    private const val OMK_KEYBOX = "/data/adb/omk/omkdata/keybox.xml"
+
+    /** 目标路径属于 OMK 时，加载判定要查 OMK 的模块目录与 keybox，否则结论完全错位。 */
+    private fun isOmkTarget(targetPath: String?): Boolean =
+        targetPath != null &&
+            (targetPath.startsWith("/data/adb/omk/") || targetPath.startsWith("/data/misc/keystore/omk/"))
+
+    suspend fun check(
+        expectedSha256: String?,
+        root: RootInfo?,
+        targetPath: String? = null,
+    ): ModuleLoadStatus {
         val now = System.currentTimeMillis()
         if (root?.granted != true) {
             return ModuleLoadStatus(
@@ -45,7 +60,18 @@ object ModuleLoadChecker {
             )
         }
 
-        val result = Shell.su(script())
+        val omk = isOmkTarget(targetPath)
+        // 诊断文案里的模块名与路径都跟随目标走，否则 OMK 用户会看到「刷入 Tricky Store」这类错位提示。
+        val moduleLabel = if (omk) "Oh My Keymint" else "Tricky Store"
+        val moduleDirLabel = if (omk) OMK_MODULE_DIR else MODULE_DIR
+        val updateDirLabel = if (omk) OMK_UPDATE_DIR else UPDATE_DIR
+        val result = Shell.su(
+            script(
+                moduleDir = if (omk) OMK_MODULE_DIR else MODULE_DIR,
+                updateDir = if (omk) OMK_UPDATE_DIR else UPDATE_DIR,
+                keyboxPath = if (omk) OMK_KEYBOX else TS_KEYBOX,
+            ),
+        )
         if (!result.ok) {
             return ModuleLoadStatus(
                 state = ModuleLoadState.UNKNOWN,
@@ -116,14 +142,14 @@ object ModuleLoadChecker {
         when {
             moduleDir.isBlank() && keyboxSize == null -> {
                 state = ModuleLoadState.NOT_INSTALLED
-                reasons += "既没有 $MODULE_DIR，也没有 keybox.xml。"
-                advice = "刷入 Tricky Store 模块并重启后再检查。"
+                reasons += "既没有 $moduleDirLabel，也没有 keybox.xml。"
+                advice = "刷入 $moduleLabel 模块并重启后再检查。"
             }
 
             updateDir.isNotBlank() || updateFlag -> {
                 state = ModuleLoadState.PENDING_REBOOT
                 needsReboot = true
-                reasons += "存在待生效的模块更新（$UPDATE_DIR 或 update 标记）。"
+                reasons += "存在待生效的模块更新（$updateDirLabel 或 update 标记）。"
                 reasons += "Magisk / KernelSU 只会在下次启动时把更新目录合并进模块，当前运行的仍是旧版本。"
                 advice = "重启设备使其生效，重启后再检查一次。"
             }
@@ -131,7 +157,7 @@ object ModuleLoadChecker {
             keyboxSize == null -> {
                 state = ModuleLoadState.UNKNOWN
                 reasons += "模块目录存在，但没有找到可读的 keybox.xml。"
-                advice = "确认 Tricky Store 已生成配置；必要时重新刷入模块。"
+                advice = "确认 $moduleLabel 已生成配置；必要时重新刷入模块。"
             }
 
             disable || remove -> {
@@ -192,10 +218,10 @@ object ModuleLoadChecker {
         "仅重启 zygote（可能不足以重载模块）" to "su -c 'setprop ctl.restart zygote'",
     )
 
-    private fun script(): String = """
-        M=$MODULE_DIR
-        U=$UPDATE_DIR
-        K=/data/adb/tricky_store/keybox.xml
+    private fun script(moduleDir: String, updateDir: String, keyboxPath: String): String = """
+        M=$moduleDir
+        U=$updateDir
+        K=$keyboxPath
         [ -d "${'$'}M" ] && echo "MODDIR|${'$'}M" || echo "MODDIR|"
         [ -d "${'$'}U" ] && echo "UPDATEDIR|${'$'}U" || echo "UPDATEDIR|"
         [ -f "${'$'}M/disable" ] && echo "DISABLE|1" || echo "DISABLE|0"

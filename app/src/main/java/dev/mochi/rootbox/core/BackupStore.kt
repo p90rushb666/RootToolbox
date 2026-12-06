@@ -93,6 +93,17 @@ object BackupStore {
         // sensitive：每个备份文件都整份 base64 输出，正文含私钥；日志只记长度。
         val result = Shell.su(script, sensitive = true)
         val warnings = mutableListOf<String>()
+        if (result.truncated) {
+            // 触及 8MB 输出上限时 base64 行会被切断，解码出错误字节 → 备份 SHA-256 失真 →
+            // 恢复时必然被「备份内容已变化」拒绝。宁可整体报错，也不要列出不可用的备份。
+            DiagLog.error("backup", "扫描输出被截断（超过 8MB），已放弃解析")
+            return BackupScan(
+                entries = emptyList(),
+                directories = dirs,
+                warnings = listOf("备份列表输出超过 8MB 上限，结果已放弃。请先清理部分旧备份后重试。"),
+                rootAvailable = true,
+            )
+        }
         if (!result.ok) {
             warnings += "读取备份目录失败：${result.brief()}"
             DiagLog.warn("backup", "扫描失败 ${result.brief()}")
@@ -188,7 +199,11 @@ object BackupStore {
             return 0 to listOf(result.brief())
         }
         val failures = mutableListOf<String>()
-        val check = Shell.su(entries.joinToString("\n") { "[ -f ${shQuote(it.path)} ] && echo \"LEFT|${it.path}\"" })
+        // 路径可能含引号 / $ / 反引号：echo 的双引号插值会被 shell 解释，
+        // 改用 printf 的 %s 参数位，路径本身再走 shQuote。
+        val check = Shell.su(
+            entries.joinToString("\n") { "[ -f ${shQuote(it.path)} ] && printf 'LEFT|%s\\n' ${shQuote(it.path)}" },
+        )
         check.out.lineSequence().filter { it.startsWith("LEFT|") }.forEach {
             failures += "仍存在：${it.removePrefix("LEFT|")}"
         }

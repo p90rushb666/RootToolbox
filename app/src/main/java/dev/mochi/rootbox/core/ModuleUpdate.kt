@@ -187,7 +187,14 @@ object ModuleUpdateChecker {
                 }
             } catch (t: Throwable) {
                 // GitHub 只是交叉验证，失败不覆盖 updateJson 的结果。
-                DiagLog.warn("update", "${module.id} GitHub Release 查询失败：${t.message}")
+                // 限流单独记一条，方便用户在诊断页看清「不是模块坏了，是配额用完了」。
+                if (t is dev.mochi.rootbox.data.Http.HttpException &&
+                    Regex("""HTTP (403|429)""").containsMatchIn(t.message.orEmpty())
+                ) {
+                    DiagLog.warn("update", "${module.id} GitHub API 限流，本次跳过交叉验证")
+                } else {
+                    DiagLog.warn("update", "${module.id} GitHub Release 查询失败：${t.message}")
+                }
             }
         }
 
@@ -221,7 +228,30 @@ object ModuleUpdateChecker {
         val current = module.version?.trim()?.removePrefix("v").orEmpty()
         val latest = version?.trim()?.removePrefix("v").orEmpty()
         if (current.isBlank() || latest.isBlank()) return false
-        return current != latest
+        // 逐段数字比较：本地 2.5 / 远端 2.4 不应提示「有更新」（否则会把用户引导去降级），
+        // v1.0 与 1.0.0 这类等价写法也不该报更新。
+        val cmp = compareVersions(current, latest) ?: return false
+        return cmp < 0
+    }
+
+    /**
+     * 逐段比较版本号，返回 -1 / 0 / 1；任一段不是纯数字时退回字典序比较。
+     * 无法判断时返回 null（调用方按「没有更新」处理，避免误报）。
+     */
+    private fun compareVersions(a: String, b: String): Int? {
+        val partsA = a.split('.', '-', '_').map { it.toIntOrNull() }
+        val partsB = b.split('.', '-', '_').map { it.toIntOrNull() }
+        if (partsA.any { it == null } || partsB.any { it == null }) {
+            val byString = a.compareTo(b)
+            return if (byString < 0) -1 else if (byString > 0) 1 else 0
+        }
+        val n = maxOf(partsA.size, partsB.size)
+        for (i in 0 until n) {
+            val x = partsA.getOrNull(i) ?: 0
+            val y = partsB.getOrNull(i) ?: 0
+            if (x != y) return if (x > y) 1 else -1
+        }
+        return 0
     }
 
     private val githubRepo = Regex("""github\.com[/:]([^/]+)/([^/#?]+)""")

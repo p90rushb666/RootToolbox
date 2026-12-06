@@ -20,6 +20,9 @@ object Http {
     /** 默认上限：索引 / JSON / keybox 都远小于此；大文件（模块 zip）由调用方显式放宽。 */
     const val DEFAULT_MAX_BYTES = 8L * 1024 * 1024
 
+    /** 最多跟随多少次重定向；每一跳都会重新校验协议。 */
+    private const val MAX_REDIRECTS = 5
+
     /**
      * 只允许 HTTPS。第三方 updateJson 若给出 `http://` 地址，直接拒绝而不是让系统静默失败，
      * 避免中间人替换 keybox / 模块内容。
@@ -30,6 +33,42 @@ object Http {
             "只允许 https 地址，已拒绝 ${url.protocol}://${url.host}"
         }
         return url
+    }
+
+    /**
+     * 打开连接并**手动**跟随重定向。
+     *
+     * 不能用 `instanceFollowRedirects = true`：Android 的 HttpURLConnection 默认允许
+     * `https → http` 的降级重定向，等于绕过 [checkedUrl] 的协议校验。这里每一跳都重新校验。
+     */
+    private fun openChecked(url: String): HttpURLConnection {
+        var current = checkedUrl(url)
+        var redirects = 0
+        while (true) {
+            val connection = (current.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", USER_AGENT)
+                setRequestProperty("Accept", "application/json, application/xml, text/plain, */*")
+            }
+            val code = connection.responseCode
+            if (code in 300..399 && code != HttpURLConnection.HTTP_NOT_MODIFIED) {
+                val location = connection.getHeaderField("Location")
+                connection.disconnect()
+                if (location.isNullOrBlank()) {
+                    throw HttpException("HTTP $code 但缺少 Location 头，已中止")
+                }
+                if (++redirects > MAX_REDIRECTS) {
+                    throw HttpException("重定向次数超过 $MAX_REDIRECTS，已中止（可能存在重定向循环）")
+                }
+                // URL(base, location)：location 为绝对地址时直接取，为相对地址时按 base 解析
+                current = checkedUrl(URL(current, location).toString())
+                continue
+            }
+            return connection
+        }
     }
 
     suspend fun getText(url: String, maxBytes: Long = DEFAULT_MAX_BYTES): String =
@@ -44,14 +83,8 @@ object Http {
         var connection: HttpURLConnection? = null
         var completionHandle: kotlinx.coroutines.DisposableHandle? = null
         try {
-            connection = (checkedUrl(url).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 15_000
-                readTimeout = 30_000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", USER_AGENT)
-                setRequestProperty("Accept", "application/json, application/xml, text/plain, */*")
-            }
+            // 重定向交给 openChecked 逐跳处理并复检协议，不使用系统默认的自动跟随
+            connection = openChecked(url)
             // cancel 时断开连接，避免阻塞的 read 一直等到超时。
             completionHandle = currentCoroutineContext().job.invokeOnCompletion { cause ->
                 if (cause != null) runCatching { connection?.disconnect() }
@@ -122,48 +155,6 @@ object Http {
             throw t
         } finally {
             completionHandle?.dispose()
-            connection?.disconnect()
-        }
-    }
-
-    /**
-     * POSTs [body] as JSON and returns the response text.
-     *
-     * The body is **never** written to the diagnostics log, so callers can safely post sensitive
-     * payloads (tokens, certificates) without them ending up in the in-memory report.
-     */
-    suspend fun postJson(
-        url: String,
-        body: ByteArray,
-        headers: Map<String, String> = emptyMap(),
-        timeoutMs: Int = 30_000,
-    ): String = withContext(Dispatchers.IO) {
-        var connection: HttpURLConnection? = null
-        try {
-            connection = (checkedUrl(url).openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 15_000
-                readTimeout = timeoutMs
-                doOutput = true
-                instanceFollowRedirects = false
-                setRequestProperty("User-Agent", USER_AGENT)
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("Accept", "application/json")
-                headers.forEach { (key, value) -> setRequestProperty(key, value) }
-            }
-            connection.outputStream.use { it.write(body) }
-            val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val text = stream?.readBytes()?.toString(Charsets.UTF_8).orEmpty()
-            DiagLog.info("http", "POST ${URL(url).host} -> HTTP $code (${body.size}B 已省略)")
-            if (code !in 200..299) {
-                throw HttpException("HTTP $code ${connection.responseMessage.orEmpty()}".trim() + if (text.isNotBlank()) " | ${text.take(180)}" else "")
-            }
-            text
-        } catch (t: Throwable) {
-            DiagLog.error("http", "POST ${runCatching { URL(url).host }.getOrDefault("?")} 失败: ${t.javaClass.simpleName}: ${t.message}")
-            throw t
-        } finally {
             connection?.disconnect()
         }
     }

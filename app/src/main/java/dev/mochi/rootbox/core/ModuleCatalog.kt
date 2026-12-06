@@ -66,9 +66,7 @@ object ModuleCatalogStore {
         "https://cdn.jsdelivr.net/gh/p90rushb666/RootToolbox@main/modules/index.json",
     )
 
-    private const val INDEX_TTL_MS = 24 * 60 * 60 * 1000L
     private const val RELEASE_TTL_MS = 6 * 60 * 60 * 1000L
-    private const val ASSET_TTL_MS = 6 * 60 * 60 * 1000L
 
     /** 资产名里的 debug 标记（前后不能紧贴字母，避免误伤 nodebug 之类的名字）。 */
     private val DEBUG_NAME = Regex("(^|[^a-z])debug([^a-z]|$)", RegexOption.IGNORE_CASE)
@@ -105,9 +103,6 @@ object ModuleCatalogStore {
             else -> IndexResult(CatalogIndex(1, null, emptyList(), emptyList()), "内置", 0L)
         }
     }
-
-    fun isIndexStale(result: IndexResult?, now: Long = System.currentTimeMillis()): Boolean =
-        result == null || result.fetchedAt <= 0 || now - result.fetchedAt > INDEX_TTL_MS
 
     suspend fun refreshIndex(context: Context): IndexResult = withContext(Dispatchers.IO) {
         var lastError: Throwable? = null
@@ -222,6 +217,17 @@ object ModuleCatalogStore {
     }
 
     /**
+     * GitHub 未认证请求每小时只有 60 次；命中限流时给出可操作的提示，
+     * 避免用户误以为是模块本身坏了。
+     */
+    class GitHubRateLimitException :
+        Exception("GitHub API 限流（未登录每小时 60 次）。请稍后再试，或等缓存刷新后再查。")
+
+    private fun isRateLimited(t: Throwable): Boolean =
+        t is dev.mochi.rootbox.data.Http.HttpException &&
+            Regex("""HTTP (403|429)""").containsMatchIn(t.message.orEmpty())
+
+    /**
      * 先看 Release 列表：取最新的**正式版**；只有预发布时才退回最新的预发布。
      *
      * 不用 `releases/latest` 的原因：某些仓库（例如 fork 或长期发 canary 的项目）
@@ -230,6 +236,9 @@ object ModuleCatalogStore {
     private suspend fun fetchReleaseJson(repo: String): JSONObject {
         val listText = runCatching {
             Http.getText("https://api.github.com/repos/$repo/releases?per_page=20")
+        }.onFailure { t ->
+            // 已限流时不再打第二个端点：那只会继续消耗配额，且必然同样失败。
+            if (isRateLimited(t)) throw GitHubRateLimitException()
         }.getOrNull()
         val list = listText?.let { runCatching { JSONArray(it) }.getOrNull() }
         if (list != null && list.length() > 0) {
@@ -321,8 +330,6 @@ object ModuleCatalogStore {
         }
         runCatching { releasesPath(context).writeText(root.toString()) }
     }
-
-    fun assetTtlMs(): Long = ASSET_TTL_MS
 }
 
 /** 模块下载文件（apk / zip），独立于「模块更新」的临时目录。 */
@@ -336,6 +343,9 @@ data class CatalogDownload(
 )
 
 object CatalogDownloadStore {
+
+    /** 允许作为下载文件扩展名的取值；其余一律降级为 zip。 */
+    private val ALLOWED_ASSET_EXTS = setOf("apk", "zip", "jar")
 
     private fun dir(context: Context): File =
         File(context.filesDir, "module-downloads").apply { mkdirs() }
@@ -364,7 +374,10 @@ object CatalogDownloadStore {
             .sortedByDescending { it.modifiedAt }
 
     fun fileName(moduleId: String, tag: String, assetName: String): String {
+        // 扩展名必须走白名单：assetName 来自第三方 Release API，由仓库维护者可控。
+        // 放任原样拼接可构造出含路径分隔符的「扩展名」，越过下载目录边界。
         val ext = assetName.substringAfterLast('.', "zip").lowercase(Locale.US)
+            .takeIf { it in ALLOWED_ASSET_EXTS } ?: "zip"
         val safeTag = tag.replace(Regex("""[^A-Za-z0-9._-]"""), "_").ifBlank { "latest" }
         val safeId = moduleId.replace(Regex("""[^A-Za-z0-9._-]"""), "_")
         return "$safeId-$safeTag.$ext"

@@ -89,7 +89,9 @@ object KeyboxRepository {
             val serials = entry.optJSONArray("serials")?.length() ?: 0
 
             items += KeyboxItem(
-                uid = "$EVOKER_ID:${entry.optString("sha256_xml", filename)}",
+                // optString 在字段存在但为空串时不会回退到默认值，会导致 uid 退化成 "evoker:"；
+                // 同源同名文件也会撞。回退值带上数组下标，保证绝对唯一。
+                uid = "$EVOKER_ID:${entry.optString("sha256_xml").ifBlank { "#$index:$filename" }}",
                 sourceId = EVOKER_ID,
                 sourceTitle = EVOKER_TITLE,
                 name = filename,

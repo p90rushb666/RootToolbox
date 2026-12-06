@@ -92,7 +92,24 @@ object RevocationStore {
             val text = try {
                 val code = connection.responseCode
                 if (code !in 200..299) throw IllegalStateException("HTTP $code")
-                connection.inputStream.bufferedReader().use { it.readText() }
+                // 这里绕过 Http 自己建连接，必须自己加大小上限：吊销列表正常几百 KB，
+                // 异常或劫持的响应不应把内存吃满。
+                val limit = 16L * 1024 * 1024
+                val declared = connection.contentLengthLong
+                if (declared > limit) throw IllegalStateException("响应过大（$declared 字节，上限 $limit）")
+                val out = java.io.ByteArrayOutputStream()
+                connection.inputStream.use { input ->
+                    val buf = ByteArray(16 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > limit) throw IllegalStateException("响应超过 $limit 字节上限，已中止")
+                        out.write(buf, 0, n)
+                    }
+                }
+                out.toByteArray().toString(Charsets.UTF_8)
             } finally {
                 connection.disconnect()
             }
