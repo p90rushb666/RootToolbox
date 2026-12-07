@@ -27,6 +27,8 @@ import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.list.MochiListButton
 import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.MochiSwipeAction
+import ui.feice.mochi.list.MochiSwipeRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.list.rows
 import ui.feice.mochi.navigation.MochiLazyLargeTitleScaffold
@@ -132,34 +134,56 @@ fun BackupScreen(
                 footer = "点条目查看详情；恢复会用当前文件再备份一次，然后写入并回读校验。",
             ) {
                 rows(entries, key = { it.path }) { entry ->
-                    MochiListRow(
-                        title = entry.fileName,
-                        subtitle = buildString {
-                            append(formatDateTime(entry.timestamp))
-                            append(" · ")
-                            append(formatBytes(entry.size))
-                            if (entry.timeSource == BackupTimeSource.STAT) append(" · 时间取自文件属性")
-                            append("\nSHA-256 ")
-                            append(entry.sha256.take(16))
-                            append("…")
-                            entry.meta?.let { meta ->
-                                append(" · ${meta.certificateCount} 张证书")
-                                meta.earliestExpiry?.let { append(" · 到期 ${formatDate(it)}") }
-                            }
-                        },
-                        leading = { MochiIonicon("archive") },
-                        status = {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (entry.valid) {
-                                    StatusPill("结构有效", MochiTheme.colorScheme.primaryContainer, MochiTheme.colorScheme.onPrimaryContainer)
-                                } else {
-                                    StatusPill("结构异常", MochiTheme.colorScheme.errorContainer, MochiTheme.colorScheme.onErrorContainer)
+                    // 左滑显示操作（iOS 列表习惯）：删除在最外侧，恢复靠内。
+                    // 删除只负责弹确认，不预先移除行——确认后由 refreshBackups() 让行消失。
+                    MochiSwipeRow(
+                        actions = persistentListOf(
+                            MochiSwipeAction(
+                                label = "删除",
+                                color = MochiTheme.colorScheme.error,
+                                icon = { tint -> MochiIonicon("trash", tint = tint) },
+                                // 不要用 removesRow：它会在弹确认框之前就把整行滑出并塌陷高度，
+                                // 用户点「取消」后这一行回不来（得退出重进才恢复）。
+                                // 交给确认之后的 refreshBackups() 让行自然消失即可。
+                                onClick = { pendingDelete = listOf(entry) },
+                            ),
+                            MochiSwipeAction(
+                                label = "恢复",
+                                color = MochiTheme.colorScheme.primary,
+                                icon = { tint -> MochiIonicon("refresh", tint = tint) },
+                                onClick = { pendingRestore = entry },
+                            ),
+                        ),
+                    ) {
+                        MochiListRow(
+                            title = entry.fileName,
+                            subtitle = buildString {
+                                append(formatDateTime(entry.timestamp))
+                                append(" · ")
+                                append(formatBytes(entry.size))
+                                if (entry.timeSource == BackupTimeSource.STAT) append(" · 时间取自文件属性")
+                                append("\nSHA-256 ")
+                                append(entry.sha256.take(16))
+                                append("…")
+                                entry.meta?.let { meta ->
+                                    append(" · ${meta.certificateCount} 张证书")
+                                    meta.earliestExpiry?.let { append(" · 到期 ${formatDate(it)}") }
                                 }
-                            }
-                        },
-                        chevron = true,
-                        onClick = { selected = entry },
-                    )
+                            },
+                            leading = { MochiIonicon("archive") },
+                            status = {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (entry.valid) {
+                                        StatusPill("结构有效", MochiTheme.colorScheme.primaryContainer, MochiTheme.colorScheme.onPrimaryContainer)
+                                    } else {
+                                        StatusPill("结构异常", MochiTheme.colorScheme.errorContainer, MochiTheme.colorScheme.onErrorContainer)
+                                    }
+                                }
+                            },
+                            chevron = true,
+                            onClick = { selected = entry },
+                        )
+                    }
                 }
             }
 

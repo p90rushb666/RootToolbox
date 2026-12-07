@@ -74,7 +74,7 @@ import java.util.Date
 import java.util.Locale
 
 /** 密钥检测刷新按钮的最短旋转时间：缓存命中时也要转够这么久，避免「点了没刷新」的错觉。 */
-private const val MIN_ATTEST_SPIN_MS = 1_200L
+private const val MIN_ATTEST_SPIN_MS = 800L
 
 data class InstallUi(    val uid: String,
     val name: String,

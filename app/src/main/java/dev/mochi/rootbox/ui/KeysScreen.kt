@@ -2,21 +2,33 @@ package dev.mochi.rootbox.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
@@ -25,6 +37,7 @@ import dev.mochi.rootbox.data.KeyboxItem
 import dev.mochi.rootbox.data.KeyboxRepository
 import dev.mochi.rootbox.data.KeyboxStatus
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.delay
 import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiButton
@@ -32,7 +45,10 @@ import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiEmptyState
+import ui.feice.mochi.basic.MochiSearchBar
 import ui.feice.mochi.basic.MochiSegmentedControl
+import ui.feice.mochi.basic.MochiSkeleton
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.list.MochiListButton
@@ -60,6 +76,15 @@ fun KeysScreen(
     var selected by remember { mutableStateOf<KeyboxItem?>(null) }
     var lastShown by remember { mutableStateOf<KeyboxItem?>(null) }
     if (selected != null) lastShown = selected
+
+    var query by remember { mutableStateOf("") }
+    // 整页只起一个秒级时钟：到期时间轴倒计时共用，避免每条各起一个计时器。
+    val nowMs by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(1_000)
+            value = System.currentTimeMillis()
+        }
+    }
 
     // 本地导入：选一个 xml，同样先进预览页，不直接写。
     val importLauncher = rememberLauncherForActivityResult(
@@ -130,6 +155,15 @@ fun KeysScreen(
             )
         }
 
+        item(key = "search") {
+            MochiSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = "搜索文件名、SHA-256 或特征",
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
         val hasFailure = state.sources.any { it.error != null }
         if (hasFailure && !state.keysLoading) {
             item(key = "retry") {
@@ -145,7 +179,18 @@ fun KeysScreen(
         if (state.keysLoading && !state.keysLoadedOnce) {
             item(key = "loading") {
                 MochiListCard {
-                    MochiListRow("正在获取密钥列表", subtitle = "同时请求 evoker.qzz.io 与 keybox.kowx712.cc", loading = true)
+                    // 骨架屏：比「转圈 + 一行说明」安静，也不会让人以为已经出结果了。
+                    Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                        repeat(3) { index ->
+                            MochiSkeleton(
+                                loading = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp),
+                            ) { }
+                            if (index < 2) Spacer(Modifier.height(12.dp))
+                        }
+                    }
                 }
             }
         }
@@ -188,9 +233,17 @@ fun KeysScreen(
         }
 
         state.sources.forEach { source ->
+            val q = query.trim()
             val visibleRows = allItems
                 .filter { it.sourceId == source.sourceId }
                 .filter { state.showArchived || it.usable }
+                .filter {
+                    q.isBlank() ||
+                        it.name.contains(q, ignoreCase = true) ||
+                        it.uid.contains(q, ignoreCase = true) ||
+                        it.sha256.orEmpty().contains(q, ignoreCase = true) ||
+                        it.detail.contains(q, ignoreCase = true)
+                }
                 .sortedWith(compareByDescending<KeyboxItem> { it.usable }.thenByDescending { it.updatedAt ?: 0L })
 
             mochiListSection(
@@ -212,25 +265,68 @@ fun KeysScreen(
                     }
                 } else if (visibleRows.isEmpty()) {
                     row(key = "empty") {
-                        MochiListRow(
-                            title = if (state.showArchived) "暂无条目" else "没有可用密钥",
-                            subtitle = if (state.showArchived) null else "切换到“全部”查看已过期与已吊销的归档",
+                        MochiEmptyState(
+                            title = when {
+                                q.isNotBlank() -> "没有匹配的密钥"
+                                state.showArchived -> "暂无条目"
+                                else -> "没有可用密钥"
+                            },
+                            message = when {
+                                q.isNotBlank() -> "换个关键词试试，或清除搜索"
+                                state.showArchived -> "该来源这次没有返回任何条目"
+                                else -> "切到「全部」可以看到已过期与已吊销的归档"
+                            },
+                            icon = { MochiIonicon("key") },
+                            action = {
+                                if (q.isNotBlank()) {
+                                    MochiButton(
+                                        onClick = { query = "" },
+                                        style = MochiButtonStyle.Tonal,
+                                    ) { Text("清除搜索") }
+                                } else {
+                                    MochiButton(
+                                        onClick = { viewModel.loadKeys() },
+                                        style = MochiButtonStyle.Tonal,
+                                    ) { Text("重新拉取") }
+                                }
+                            },
                         )
                     }
                 } else {
-                    rows(visibleRows, key = { it.uid }) { item ->
-                        MochiListRow(
-                            title = item.name,
-                            subtitle = subtitleOf(item),
-                            leading = { MochiIonicon("key") },
-                            status = {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    if (showGreenBadge) GreenChip(item.green)
-                                    StatusChip(item)
-                                }
-                            },
-                            onClick = { selected = item },
-                        )
+                    rows(visibleRows, key = { it.uid }) { entry ->
+                        // 颜色必须在 Composable 上下文里先算好：drawWithContent 的 lambda 不是 @Composable
+                        val barColor = statusBarColor(entry)
+                        Column(Modifier.fillMaxWidth()) {
+                            MochiListRow(
+                                title = entry.name,
+                                subtitle = subtitleOf(entry),
+                                modifier = Modifier.drawWithContent {
+                                    drawContent()
+                                    // 左缘 3dp 状态色条：比彩色胶囊安静，也更容易一眼扫读
+                                    drawRect(
+                                        color = barColor,
+                                        size = Size(3.dp.toPx(), size.height),
+                                    )
+                                },
+                                leading = { MochiIonicon("key") },
+                                status = {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (showGreenBadge) GreenChip(entry.green)
+                                        StatusChip(entry)
+                                    }
+                                },
+                                onClick = { selected = entry },
+                            )
+                            entry.expiresAt?.let { expiry ->
+                                ExpiryGauge(
+                                    expiresAt = expiry,
+                                    nowMs = nowMs,
+                                    modifier = Modifier
+                                        .padding(horizontal = 18.dp)
+                                        .padding(bottom = 12.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -272,6 +368,18 @@ private fun subtitleOf(item: KeyboxItem): String {
     val updated = item.updatedAt?.let { "${formatDateTime(it)} 更新" } ?: "更新时间未知"
     val expires = item.expiresAt?.let { "${formatDate(it)} 到期" }
     return if (expires != null) "$updated，$expires" else updated
+}
+
+/** 状态色条颜色：吊销/过期用错误色，可用用主题色，未知用描边色。 */
+@Composable
+private fun statusBarColor(item: KeyboxItem): Color {
+    val scheme = MochiTheme.colorScheme
+    return when (item.status) {
+        KeyboxStatus.REVOKED -> scheme.error
+        KeyboxStatus.EXPIRED -> scheme.error.copy(alpha = 0.65f)
+        KeyboxStatus.USABLE -> scheme.primary
+        else -> scheme.outline.copy(alpha = 0.45f)
+    }
 }
 
 private fun describe(item: KeyboxItem): String {

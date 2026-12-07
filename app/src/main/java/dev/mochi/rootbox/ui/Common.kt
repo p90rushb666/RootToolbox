@@ -11,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -29,6 +31,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -288,5 +291,56 @@ fun formatBytes(bytes: Long?): String {
         bytes < 1024 -> "${bytes}B"
         bytes < 1024 * 1024 -> String.format(Locale.US, "%.1fKB", bytes / 1024.0)
         else -> String.format(Locale.US, "%.1fMB", bytes / (1024.0 * 1024.0))
+    }
+}
+
+/**
+ * 到期时间轴：渐变剩余条 + 秒级倒计时。
+ *
+ * 以 30 天为满格；剩余不足 14 天转橙、不足 7 天转红，过期后整条变错误色并显示「已过期」。
+ * 不用 MochiLinearGauge：它会强制显示 value 的整数（例如「24」），对倒计时没有意义。
+ */
+@Composable
+fun ExpiryGauge(expiresAt: Long, nowMs: Long, modifier: Modifier = Modifier) {
+    val remaining = expiresAt - nowMs
+    val expired = remaining <= 0
+    val days = (remaining / 86_400_000L).coerceAtLeast(0)
+    val hours = ((remaining % 86_400_000L) / 3_600_000L).coerceAtLeast(0)
+    val minutes = ((remaining % 3_600_000L) / 60_000L).coerceAtLeast(0)
+    val seconds = ((remaining % 60_000L) / 1_000L).coerceAtLeast(0)
+    val fraction = (remaining.toFloat() / (30f * 86_400_000f)).coerceIn(0f, 1f)
+    val scheme = MochiTheme.colorScheme
+    val color = when {
+        expired -> scheme.error
+        remaining < 7L * 86_400_000L -> scheme.error
+        remaining < 14L * 86_400_000L -> Color(0xFFE8A33D)
+        else -> scheme.primary
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
+        Box(
+            Modifier
+                .weight(1f)
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(scheme.surfaceVariant),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(fraction)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(color.copy(alpha = 0.55f), color),
+                        ),
+                    ),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = if (expired) "已过期" else "剩余 ${days}d %02d:%02d:%02d".format(hours, minutes, seconds),
+            style = MochiTheme.textStyles.footnote,
+            color = color,
+        )
     }
 }

@@ -11,12 +11,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -32,6 +35,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -437,8 +442,7 @@ private fun LazyListScope.DexoptStatusCard(
     }
 }
 
-private fun LazyListScope.runningItem(runtime: dev.mochi.rootbox.core.DexoptRuntime, onPause: () -> Unit) {
-    item {
+private fun LazyListScope.runningItem(runtime: dev.mochi.rootbox.core.DexoptRuntime, onPause: () -> Unit) {    item {
         val scheme = MochiTheme.colorScheme
         val fraction = if (runtime.total > 0) {
             (runtime.done + runtime.failed).toFloat() / runtime.total.toFloat()
@@ -467,7 +471,13 @@ private fun LazyListScope.runningItem(runtime: dev.mochi.rootbox.core.DexoptRunt
                 MochiButton(onClick = onPause, style = MochiButtonStyle.Tonal) { Text("暂停") }
             }
             Spacer(Modifier.height(10.dp))
-            MochiProgressBar(animated)
+            // 分段进度：已编译用主题色、失败用错误色、剩余留轨道色，比单色条信息量大
+            val total = runtime.total.coerceAtLeast(1)
+            SegmentedProgress(
+                done = (runtime.done.toFloat() / total).coerceIn(0f, 1f),
+                failed = (runtime.failed.toFloat() / total).coerceIn(0f, 1f),
+                modifier = Modifier.fillMaxWidth(),
+            )
             runtime.currentPackage?.let {
                 Text(
                     it,
@@ -571,3 +581,23 @@ private val DexoptThreads.iconName: String
 
 private fun threadLabel(threads: Int): String =
     DexoptThreads.entries.firstOrNull { it.value == threads }?.label ?: "系统档位"
+
+/**
+ * 三段进度条：已编译（主题色）/ 失败（错误色）/ 剩余（轨道色）。
+ * MochiProgressBar 只有单色，这里自己拼三段，能一眼看出「有多少是失败掉的」。
+ */
+@Composable
+private fun SegmentedProgress(done: Float, failed: Float, modifier: Modifier = Modifier) {
+    val scheme = MochiTheme.colorScheme
+    val remain = (1f - done - failed).coerceAtLeast(0f)
+    Row(
+        modifier
+            .height(8.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(scheme.surfaceVariant),
+    ) {
+        if (done > 0f) Box(Modifier.weight(done).fillMaxHeight().background(scheme.primary))
+        if (failed > 0f) Box(Modifier.weight(failed).fillMaxHeight().background(scheme.error))
+        if (remain > 0f) Box(Modifier.weight(remain).fillMaxHeight())
+    }
+}

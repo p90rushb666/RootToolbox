@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.core.AttestationVerdict
+import dev.mochi.rootbox.core.DiagLog
+import kotlinx.coroutines.delay
 import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.basic.MochiButton
@@ -167,6 +171,34 @@ fun HomeScreen(
             }
         }
 
+        // 当前 keybox 的剩余时间：秒级倒计时 + 渐变条，比「到期某天」直观得多。
+        state.currentMeta?.earliestExpiry?.let { expiry ->
+            item(key = "keybox-expiry") {
+                val now by produceState(System.currentTimeMillis()) {
+                    while (true) {
+                        delay(1_000)
+                        value = System.currentTimeMillis()
+                    }
+                }
+                MochiListCard {
+                    Column {
+                        MochiListRow(
+                            title = "当前 keybox",
+                            subtitle = "到期 ${formatDate(expiry)}",
+                            leading = { MochiIonicon("time") },
+                        )
+                        ExpiryGauge(
+                            expiresAt = expiry,
+                            nowMs = now,
+                            modifier = Modifier
+                                .padding(horizontal = 18.dp)
+                                .padding(bottom = 14.dp),
+                        )
+                    }
+                }
+            }
+        }
+
         // 编译进行中 / 有上次任务时，在首页顶部醒目展示进度，点进 dex2oat 页。
         val dexoptUi = state.dexopt
         val savedJob = dexoptUi.savedJob
@@ -246,7 +278,12 @@ fun HomeScreen(
                 HomeGridCard(
                     modifier = Modifier.weight(1f),
                     title = "密钥检测",
-                    summary = "官方密钥认证 · 无需 Root",
+                    summary = when {
+                        state.attestationRunning -> "正在检测…"
+                        attestation == null -> "未检测 · 点开开始"
+                        attestation.valid -> "上次检测有效"
+                        else -> "上次检测未通过"
+                    },
                     icon = "shield-checkmark",
                     iconContainer = scheme.primaryContainer,
                     iconContent = scheme.onPrimaryContainer,
@@ -298,7 +335,14 @@ fun HomeScreen(
                 HomeGridCard(
                     modifier = Modifier.weight(1f),
                     title = "模块更新",
-                    summary = "检查新版本、下载与管理",
+                    summary = when {
+                        state.moduleUpdates.loading ->
+                            "检查中 ${state.moduleUpdates.checked}/${state.moduleUpdates.total}"
+                        state.moduleUpdates.checkedAt == null -> "未检查 · 点开开始"
+                        state.moduleUpdates.items.any { it.hasUpdate } ->
+                            "${state.moduleUpdates.items.count { it.hasUpdate }} 个可更新"
+                        else -> "全部已是最新"
+                    },
                     icon = "cloud-download",
                     iconContainer = scheme.primaryContainer,
                     iconContent = scheme.onPrimaryContainer,
@@ -312,7 +356,7 @@ fun HomeScreen(
                 HomeGridCard(
                     modifier = Modifier.weight(1f),
                     title = "模块下载",
-                    summary = "常见模块与管理器",
+                    summary = "7 大类 · 23 个模块",
                     icon = "download",
                     iconContainer = scheme.primaryContainer,
                     iconContent = scheme.onPrimaryContainer,
@@ -331,7 +375,14 @@ fun HomeScreen(
                 HomeGridCard(
                     modifier = Modifier.weight(1f),
                     title = "dex2oat 编译",
-                    summary = "应用编译 · 模式与线程",
+                    summary = when {
+                        dexoptUi.runtime.running ->
+                            "编译中 ${dexoptUi.runtime.done}/${dexoptUi.runtime.total}"
+                        savedJob?.finished == true ->
+                            "上次成功 ${savedJob.done.size} · 失败 ${savedJob.failed.size}"
+                        savedJob != null -> "上次未完成 · 剩余 ${savedJob.remaining().size}"
+                        else -> "未编译 · 点开开始"
+                    },
                     icon = "flash",
                     iconContainer = scheme.primaryContainer,
                     iconContent = scheme.onPrimaryContainer,
@@ -341,7 +392,7 @@ fun HomeScreen(
                 HomeGridCard(
                     modifier = Modifier.weight(1f),
                     title = "诊断",
-                    summary = "运行日志、崩溃报告与复制",
+                    summary = "${DiagLog.entries.collectAsState().value.size} 条日志",
                     icon = "document-text",
                     iconContainer = scheme.primaryContainer,
                     iconContent = scheme.onPrimaryContainer,

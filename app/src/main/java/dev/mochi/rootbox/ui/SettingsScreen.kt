@@ -281,7 +281,7 @@ fun SettingsScreen(
         mochiListSection(
             key = "attestation",
             header = "密钥检测",
-            footer = "使用 Android 官方密钥认证：生成一次性密钥、校验证书链到 Google 认证根，并核对登录吊销列表。无需 Root。",
+            footer = "无需 Root · 吊销列表联网获取",
         ) {
             row(key = "details") {
                 MochiListRow(

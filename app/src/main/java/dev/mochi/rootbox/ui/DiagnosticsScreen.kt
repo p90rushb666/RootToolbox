@@ -151,7 +151,7 @@ fun DiagnosticsScreen(
             },
         ) {
             if (visibleLog.isEmpty()) {
-                row(key = "empty") { MochiListRow("暂无日志") }
+                row(key = "empty") { MochiListRow("还没有日志", subtitle = "操作之后会在这里留下记录") }
             } else {
                 rows(count = visibleLog.size, key = { index -> index }) { index ->
                     val entry = visibleLog[index]
