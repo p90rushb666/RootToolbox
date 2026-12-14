@@ -1,5 +1,9 @@
 # Root 工具箱（RootToolbox）
 
+<p align="center">
+  <img src="docs/icon.png" width="128" alt="Root 工具箱图标" />
+</p>
+
 [![Stars](https://img.shields.io/github/stars/p90rushb666/RootToolbox?style=for-the-badge&logo=github&label=Stars&color=FFB300)](https://github.com/p90rushb666/RootToolbox/stargazers)
 [![Release](https://img.shields.io/github/v/release/p90rushb666/RootToolbox?style=for-the-badge&logo=github&label=Release&color=2EA043)](https://github.com/p90rushb666/RootToolbox/releases)
 [![License](https://img.shields.io/github/license/p90rushb666/RootToolbox?style=for-the-badge&label=License&color=3B82F6)](https://github.com/p90rushb666/RootToolbox/blob/main/LICENSE)
@@ -10,7 +14,6 @@
 
 > [!WARNING]
 > 需要 Root 并会写入 `/data/adb`。使用前请阅读[免责声明](#免责声明)并自行备份；本项目不托管、不生成、不分发任何密钥材料。
-
 ## 功能
 
 | 功能 | 说明 |
