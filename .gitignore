@@ -35,3 +35,4 @@ signing.properties
 
 # ---- 本地工作记录（非项目源码） ----
 .workbuddy/
+*.miora

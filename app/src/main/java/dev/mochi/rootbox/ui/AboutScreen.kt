@@ -36,6 +36,8 @@ import ui.feice.mochi.theme.MochiTheme
 fun AboutScreen(navigationIcon: @Composable () -> Unit) {
     val context = LocalContext.current
     // 用系统里的应用图标，保证和桌面上的 logo 完全一致（自适应图标由系统渲染）。
+    // 2.7.0 起桌面图标换成了粉色少女插画（mipmap/ic_launcher_*），
+    // 这里读的是同一份资源，无需单独维护。
     // PackageManager 读取图标可能阻塞，放到 IO 线程，避免进入关于页时卡住主线程。
     val appIcon by produceState<ImageBitmap?>(initialValue = null) {
         value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
