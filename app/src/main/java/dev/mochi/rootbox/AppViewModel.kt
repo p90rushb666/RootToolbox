@@ -335,16 +335,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(currentMeta = meta, currentError = meta.error) }
     }
 
-    fun selectTarget(path: String) {
-        // 写入目标是 root 级路径，这里再拦一道：任何调用点都不能把路径带到 /data/adb 之外，
-        // 也不能借 .. 或非 keybox.xml 文件名去覆盖别的文件。
-        // 前缀白名单覆盖两个模块的运行时目录与模块目录；/data/local/tmp、/system 等一律拒绝。
-        val inAllowedRoot = path.startsWith("/data/adb/") || path.startsWith("/data/misc/keystore/omk/")
-        if (!path.startsWith("/") || !path.endsWith("keybox.xml") || path.contains("..") || !inAllowedRoot) {
-            _state.update {
-                it.copy(message = "路径不合法：只允许 /data/adb/ 或 /data/misc/keystore/omk/ 下的 keybox.xml，且不能包含 ..")
-            }
-            return
+    /** 切换写入目标；路径不合法时返回 false（原因已写进 state.message 自动弹出）。 */
+    fun selectTarget(path: String): Boolean {
+        // 写入目标是 root 级路径，这里先拦一道；真正的写入边界（KeyboxInstaller.install）
+        // 会用同一份规则再校验一次（targetPathError），UI 不再是唯一防线。
+        val error = KeyboxInstaller.targetPathError(path)
+        if (error != null) {
+            _state.update { it.copy(message = "路径不合法：$error") }
+            return false
         }
         updateSettings { it.copy(savedTarget = path) }
         _state.update { it.copy(targetPath = path) }
@@ -352,6 +350,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             loadCurrentKeybox(path)
             loadBackups()
         }
+        return true
     }
 
     fun loadKeys() {

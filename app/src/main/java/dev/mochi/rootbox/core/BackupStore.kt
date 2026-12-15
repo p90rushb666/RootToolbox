@@ -51,6 +51,13 @@ object BackupStore {
     private val stampMinutes = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US)
     private val nameStamp = Regex("""\.bak\.(\d{8}-\d{4,6})$""")
 
+    /**
+     * 目录别名：`/data/adb/omk/omkdata` 是 OMK 安装脚本建的**目录符号链接**
+     * （`ln -s /data/misc/keystore/omk`），两者是同一个物理目录。
+     * 按字符串去重挡不住它，同一批备份会被列两次 —— 这里统一折叠成一个。
+     */
+    private val dirAliases = mapOf("/data/adb/omk/omkdata" to "/data/misc/keystore/omk")
+
     /** Directories worth scanning: the active target's folder and the user's saved target's folder. */
     fun directories(targetPath: String?, savedTarget: String?): List<String> = buildList {
         // 同时扫 Tricky Store 与 Oh My Keymint 的目录：用户可能两个模块都装过，
@@ -63,6 +70,7 @@ object BackupStore {
         )
             .map { it.substringBeforeLast('/', "") }
             .filter { it.startsWith("/") }
+            .map { dirAliases[it] ?: it }
             .distinct()
             .forEach { add(it) }
     }.distinct()
@@ -114,11 +122,13 @@ object BackupStore {
         while (lines.hasNext()) {
             val line = lines.next()
             if (!line.startsWith("F|")) continue
+            // 路径可能含 '|'（手填的自定义 target 目录）：size / mtime 固定在最后两段，
+            // 不能按 split("|") 取固定下标 —— 从右往左解析，中间全部拼回路径。
             val parts = line.split("|")
             if (parts.size < 4) continue
-            val path = parts[1]
-            val size = parts[2].toLongOrNull() ?: 0L
-            val statMillis = (parts[3].toLongOrNull() ?: 0L) * 1000L
+            val size = parts[parts.size - 2].toLongOrNull() ?: 0L
+            val statMillis = (parts[parts.size - 1].toLongOrNull() ?: 0L) * 1000L
+            val path = parts.subList(1, parts.size - 2).joinToString("|")
             val body = if (lines.hasNext()) lines.next() else ""
             val bytes = runCatching { Base64.decode(body, Base64.DEFAULT) }.getOrNull()
             if (bytes == null || bytes.isEmpty()) {
@@ -159,19 +169,31 @@ object BackupStore {
      */
     suspend fun restore(target: String, entry: BackupEntry, onProgress: suspend (InstallProgress) -> Unit): InstallResult {
         onProgress(InstallProgress("读取备份文件", 0.02f))
-        // sensitive：cat 出来的备份同样是完整 keybox（含私钥），不能进日志。
-        val read = Shell.su("cat ${shQuote(entry.path)}", sensitive = true)
-        if (!read.ok || read.out.isEmpty()) {
+        // sensitive：备份内容是完整 keybox（含私钥），不能进日志。
+        // 必须走 base64 二进制通道：之前用 `cat` 走 String(UTF-8)，非法 UTF-8 字节会被替换成
+        // U+FFFD，再 toByteArray 时摘要就变了 —— 合法的非 UTF-8 备份会被误判「内容已变化」。
+        // 与 scanBlocking 的读取方式保持一致。
+        val read = Shell.su("base64 ${shQuote(entry.path)} 2>/dev/null | tr -d '\\n'", sensitive = true)
+        val decoded = if (read.ok && !read.truncated && read.out.isNotBlank()) {
+            runCatching { Base64.decode(read.out.trim(), Base64.DEFAULT) }.getOrNull()
+        } else {
+            null
+        }
+        if (decoded == null || decoded.isEmpty()) {
             return InstallResult(
                 success = false,
                 title = "无法读取备份",
-                detail = "读取 ${entry.path} 失败：${read.brief()}",
+                detail = if (read.truncated) {
+                    "备份文件过大，读取输出超过上限。"
+                } else {
+                    "读取 ${entry.path} 失败：${read.brief()}"
+                },
                 target = target,
                 backupPath = null,
                 sha256 = null,
             )
         }
-        val bytes = read.out.toByteArray(Charsets.UTF_8)
+        val bytes = decoded
         val actual = KeyboxMeta.sha256Hex(bytes)
         if (!actual.equals(entry.sha256, ignoreCase = true)) {
             return InstallResult(

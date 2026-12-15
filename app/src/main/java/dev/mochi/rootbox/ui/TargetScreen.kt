@@ -85,7 +85,7 @@ fun TargetScreen(
         mochiListSection(
             key = "manual",
             header = "手动指定",
-            footer = "只在自动扫描找不到时使用。路径必须以 keybox.xml 结尾。",
+            footer = "只在自动扫描找不到时使用。路径必须是 /data/adb/ 或 /data/misc/keystore/omk/ 下的 keybox.xml。",
         ) {
             row(key = "input") {
                 Column(
@@ -101,16 +101,10 @@ fun TargetScreen(
                     Spacer(Modifier.height(12.dp))
                     MochiButton(
                         onClick = {
-                            val path = manual.trim()
-                            when {
-                                path.isBlank() -> showToast("请输入完整路径")
-                                !path.startsWith("/") -> showToast("路径必须以 / 开头（绝对路径）")
-                                !path.endsWith("keybox.xml") -> showToast("路径必须以 keybox.xml 结尾")
-                                path.contains("..") -> showToast("路径不能包含 ..")
-                                else -> {
-                                    viewModel.selectTarget(path)
-                                    showToast("已使用手动路径")
-                                }
+                            // 校验统一交给 viewModel.selectTarget（与写入边界同一份规则），
+                            // 不合法时它会把原因写进 state.message 弹 toast。
+                            if (viewModel.selectTarget(manual.trim())) {
+                                showToast("已使用手动路径")
                             }
                         },
                     ) { Text("使用此路径") }

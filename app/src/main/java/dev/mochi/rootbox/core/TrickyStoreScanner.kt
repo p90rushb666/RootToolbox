@@ -37,7 +37,9 @@ data class TrickyStoreScan(
  * 目前支持两种「密钥模块」：
  * - **Tricky Store**：`/data/adb/tricky_store/keybox.xml`（root:root 600）
  * - **Oh My Keymint (OMK)**：`/data/adb/omk/omkdata/keybox.xml`
- *   该路径是符号链接，指向 `/data/misc/keystore/omk/keybox.xml`，属主是 **keystore 用户**（770 目录 / 600 文件）。
+ *   其中 `/data/adb/omk/omkdata` 是**目录**符号链接（OMK customize.sh：`ln -s /data/misc/keystore/omk`），
+ *   keybox.xml 本身是 `/data/misc/keystore/omk/keybox.xml` 这个普通文件，属主是 **keystore 用户**
+ *   （770 目录 / 600 文件）。写入时路径经中间目录链接解析到真实文件，`mv` 不会顶掉链接。
  *   注意两者的属主与目录权限不同，写入时必须区分，否则 OMK 的 daemon 读不到文件。
  */
 object TrickyStoreScanner {

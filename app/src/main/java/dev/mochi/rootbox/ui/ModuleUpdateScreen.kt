@@ -383,6 +383,7 @@ private fun ModuleUpdateRow(item: ModuleUpdateItem, checking: Boolean) {
         checking -> "检查中" to false
         item.module.updateJson.isNullOrBlank() -> "无更新源" to false
         item.error != null && !item.canDownload -> "无法检查" to true
+        item.versionUndecidable -> "无法判断" to true
         item.hasUpdate -> "有新版本" to false
         else -> "已是最新" to false
     }
@@ -395,6 +396,7 @@ private fun ModuleUpdateRow(item: ModuleUpdateItem, checking: Boolean) {
         item.module.updateJson.isNullOrBlank() -> "无源"
         item.error != null -> "失败"
         item.latestVersion != null -> item.latestVersion
+        item.versionUndecidable -> "无法判断"
         else -> "最新"
     }
     MochiListRow(
