@@ -14,9 +14,8 @@ android {
         applicationId = "dev.mochi.rootbox"
         minSdk = 29
         targetSdk = 36
-        versionCode = 14
-        versionName = "2.7.1"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        versionCode = 15
+        versionName = "2.8.0"
     }
 
     // 正式签名：项目根目录存在 keystore.properties 时启用，否则回退 debug 签名（保持本地可直接安装）。
@@ -81,18 +80,25 @@ kotlin {
 // Windows + 含中文的工程路径：test worker 默认用系统编码（GBK）解析 classpath，
 // 会把中文目录名读坏导致 ClassNotFoundException，这里强制 UTF-8。
 tasks.withType<Test>().configureEach {
-    jvmArgs("-Dfile.encoding=UTF-8", "-Dsun.jnu.encoding=UTF-8")
+    // 只设 file.encoding=UTF-8：不要在 Windows 上改 sun.jnu.encoding（它必须与系统 ANSI 代码页一致，
+    // 改成 UTF-8 反而会让测试 worker 无法从含中文的工程路径加载 class —— ClassNotFoundException）。
+    jvmArgs("-Dfile.encoding=UTF-8")
     systemProperty("file.encoding", "UTF-8")
 }
 
 dependencies {
-    // mochi-compose 0.3.0 仍以 Compose 1.10 为基线（POM 的 BOM 与 0.2.0 相同），整条 Compose 栈保持 1.10。
+    // mochi-compose 0.3.0 的 POM 以 Compose BOM 2025.04.01（Compose 1.8.x）为编译基线；
+    // 本项目固定用 Compose 1.10.6 运行（Compose 1.12 会要求 AGP 9.1 与 compileSdk 37）。
+    // 库在 1.10.6 上的行为未经作者声明，升级 Compose 前请先在真机回归。
     val composeVersion = "1.10.6"
     implementation("androidx.compose.ui:ui:$composeVersion")
     implementation("androidx.compose.ui:ui-graphics:$composeVersion")
     implementation("androidx.compose.foundation:foundation:$composeVersion")
     implementation("androidx.compose.runtime:runtime:$composeVersion")
     implementation("androidx.activity:activity-compose:1.12.4")
+    // FileProvider / ContextCompat 等直接使用的 API：显式声明，不再只靠传递依赖。
+    implementation("androidx.core:core:1.16.0")
+    implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
@@ -101,10 +107,7 @@ dependencies {
     implementation("io.github.feice11:mochi-compose:0.3.0")
     implementation("io.github.feice11:mochi-icons:0.3.0")
 
-    // 纯 JVM 单测：验证日志脱敏等不依赖 Android 框架的逻辑。
+    // 纯 JVM 单测（app/src/test，JUnit 4）：日志脱敏、路径校验、版本比较、模块文件名等纯逻辑。
+    // 运行：./gradlew :app:testDebugUnitTest（CI 同此命令）。
     testImplementation("junit:junit:4.13.2")
-
-    // 设备端测试：中文工程路径下 JVM test worker 无法加载测试类，改用 instrumentation 跑。
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
-    androidTestImplementation("androidx.test:runner:1.6.2")
 }

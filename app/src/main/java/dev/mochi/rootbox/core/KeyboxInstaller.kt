@@ -1,5 +1,6 @@
 package dev.mochi.rootbox.core
 
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -28,6 +29,14 @@ data class InstallResult(
     /** 失败路径上的回滚结果；成功时恒为 NOT_NEEDED。 */
     val rollback: RollbackStatus = RollbackStatus.NOT_NEEDED,
 )
+
+/** 目标路径当前的真实状态；Unknown 表示检查命令本身失败，调用方不能把它当「不存在」。 */
+private sealed interface TargetState {
+    data object Missing : TargetState
+    data object Regular : TargetState
+    data class Symlink(val resolved: String) : TargetState
+    data class Unknown(val reason: String) : TargetState
+}
 
 /**
  * Replaces keybox.xml with a backup-first, verify-after write.
@@ -121,57 +130,130 @@ object KeyboxInstaller {
             )
         }
 
+        val requestedTarget = target
+
+        // 目标本身是符号链接时不能直接 `mv -f temp target`：那会把链接节点替换成普通文件，
+        // 回滚也恢复不了链接。这里沿链接解析出真实文件，后续所有操作都落在真实路径上 ——
+        // 链接继续指向它，内容被更新；真实路径同样受白名单约束。
+        var actual = target
+        var linkedTo: String? = null
+        var exists = false
+        var linkGuard = 0
+        while (true) {
+            when (val state = inspectTarget(actual)) {
+                is TargetState.Regular -> {
+                    exists = true
+                    break
+                }
+                is TargetState.Missing -> {
+                    exists = false
+                    break
+                }
+                is TargetState.Symlink -> {
+                    val err = targetPathError(state.resolved)
+                    if (err != null) {
+                        return InstallResult(
+                            success = false,
+                            title = "目标符号链接不可写",
+                            detail = "符号链接 $actual 指向 ${state.resolved}：$err。未对设备做任何修改。",
+                            target = requestedTarget,
+                            backupPath = null,
+                            sha256 = meta.sha256,
+                        )
+                    }
+                    if (++linkGuard > 5) {
+                        return InstallResult(
+                            success = false,
+                            title = "目标符号链接层级过深",
+                            detail = "沿着 $requestedTarget 解析符号链接超过 5 层，已中止。未对设备做任何修改。",
+                            target = requestedTarget,
+                            backupPath = null,
+                            sha256 = meta.sha256,
+                        )
+                    }
+                    if (linkedTo == null) linkedTo = state.resolved
+                    DiagLog.info("install", "目标 $actual 是符号链接，解析为 ${state.resolved}")
+                    actual = state.resolved
+                }
+                is TargetState.Unknown -> {
+                    return InstallResult(
+                        success = false,
+                        title = "无法确认目标状态",
+                        detail = "检查 $actual 失败：${state.reason}。未对设备做任何修改。",
+                        target = requestedTarget,
+                        backupPath = null,
+                        sha256 = meta.sha256,
+                    )
+                }
+            }
+        }
+
         onProgress(InstallProgress("检查 Root 权限", 0.05f))
         val rootCheck = Shell.su("id")
-        if (!rootCheck.ok || !rootCheck.out.contains("uid=0")) {
+        if (!rootCheck.ok || rootCheck.truncated || !rootCheck.out.contains("uid=0")) {
             return InstallResult(
                 success = false,
                 title = "Root 权限不可用",
                 detail = "无法以 root 执行写入：${rootCheck.brief()}",
-                target = target,
+                target = requestedTarget,
                 backupPath = null,
                 sha256 = meta.sha256,
             )
         }
 
-        val dir = target.substringBeforeLast('/')
-        val profile = profileFor(target)
+        val dir = actual.substringBeforeLast('/')
+        val profile = profileFor(actual)
         onProgress(InstallProgress("准备目标目录", 0.10f))
         // 目录已存在时不要改权限：OMK 的目录是 keystore:keystore 770，
         // 按 Tricky Store 的 700 改会把 keystore 用户挡在门外。
         val prepare = Shell.su(
             "[ -d ${shQuote(dir)} ] || { mkdir -p ${shQuote(dir)} && chmod ${profile.dirMode} ${shQuote(dir)}; } && echo OK",
         )
-        if (!prepare.ok || !prepare.out.contains("OK")) {
+        if (!prepare.ok || prepare.truncated || !prepare.out.contains("OK")) {
             return InstallResult(
                 success = false,
                 title = "目标目录不可写",
                 detail = "mkdir/chmod 失败：${prepare.brief()}",
-                target = target,
+                target = requestedTarget,
                 backupPath = null,
                 sha256 = meta.sha256,
             )
         }
 
-        val exists = Shell.su("[ -f ${shQuote(target)} ] && echo YES || echo NO").out.contains("YES")
         var backupPath: String? = null
         var originalHash: String? = null
 
         if (exists) {
             onProgress(InstallProgress("备份原文件", 0.25f))
             val stamp = synchronized(stampFormat) { stampFormat.format(Date()) }
-            val backup = "$target.bak.$stamp"
-            originalHash = contentHash(target)
-            val backupResult = Shell.su("cp -p ${shQuote(target)} ${shQuote(backup)} && echo OK")
+            // 同一秒内多次操作会撞名：已存在同名备份时追加 -1 / -2 …
+            val backup = uniqueBackupPath(actual, stamp)
+            if (backup == null) {
+                DiagLog.error("install", "无法生成唯一备份文件名：$actual.bak.$stamp")
+                return InstallResult(
+                    success = false,
+                    title = "准备备份失败",
+                    detail = "无法为 $actual 生成唯一的备份文件名。原文件未改动。",
+                    target = requestedTarget,
+                    backupPath = null,
+                    sha256 = meta.sha256,
+                )
+            }
+            originalHash = contentHash(actual)
+            val backupResult = Shell.su("cp -p ${shQuote(actual)} ${shQuote(backup)} && echo OK")
             val backupHash = contentHash(backup)
             // 只比大小会放过「大小恰好相同的损坏备份」（磁盘写满等场景），这里比内容摘要。
-            if (!backupResult.ok || !backupResult.out.contains("OK") || originalHash == null || backupHash == null || backupHash != originalHash) {
+            if (!backupResult.ok || backupResult.truncated || !backupResult.out.contains("OK") ||
+                originalHash == null || backupHash == null || !backupHash.equals(originalHash, ignoreCase = true)
+            ) {
+                // 失败时清掉写了一半 / 校验不一致的 .bak 残件，别把坏备份留在备份中心。
+                Shell.su("rm -f ${shQuote(backup)}")
                 DiagLog.error("install", "备份失败 ${backupResult.brief()} original=$originalHash backup=$backupHash")
                 return InstallResult(
                     success = false,
                     title = "备份失败，已中止",
                     detail = "无法创建或校验备份 $backup（原 ${originalHash?.take(12) ?: "?"} / 备份 ${backupHash?.take(12) ?: "?"}）。原文件未改动。\n${backupResult.brief()}",
-                    target = target,
+                    target = requestedTarget,
                     backupPath = null,
                     sha256 = meta.sha256,
                 )
@@ -179,10 +261,10 @@ object KeyboxInstaller {
             backupPath = backup
             DiagLog.info("install", "备份完成 -> $backup")
         } else {
-            DiagLog.warn("install", "目标不存在，将新建 $target")
+            DiagLog.warn("install", "目标不存在，将新建 $actual")
         }
 
-        val temp = "$target.tmp"
+        val temp = "$actual.tmp"
         onProgress(InstallProgress("写入新密钥", 0.55f))
         val write = Shell.suWrite(temp, bytes)
         if (!write.ok) {
@@ -194,7 +276,7 @@ object KeyboxInstaller {
                 success = false,
                 title = "写入失败",
                 detail = "写入临时文件失败：${write.brief()}\n原文件未改动。",
-                target = target,
+                target = requestedTarget,
                 backupPath = backupPath,
                 sha256 = meta.sha256,
             )
@@ -203,17 +285,17 @@ object KeyboxInstaller {
         onProgress(InstallProgress("替换目标文件", 0.80f))
         val move = Shell.su(
             "chmod ${profile.fileMode} ${shQuote(temp)} && chown ${profile.owner} ${shQuote(temp)} && " +
-                "mv -f ${shQuote(temp)} ${shQuote(target)} && " +
-                "{ restorecon ${shQuote(target)} 2>/dev/null || true; } && echo OK",
+                "mv -f ${shQuote(temp)} ${shQuote(actual)} && " +
+                "{ restorecon ${shQuote(actual)} 2>/dev/null || true; } && echo OK",
         )
-        if (!move.ok || !move.out.contains("OK")) {
+        if (!move.ok || move.truncated || !move.out.contains("OK")) {
             Shell.su("rm -f ${shQuote(temp)}")
-            val rollback = rollback(backupPath, target, originalHash)
+            val rollback = rollback(backupPath, actual, originalHash)
             return InstallResult(
                 success = false,
                 title = failureTitle("替换失败", rollback),
                 detail = "mv/chmod 失败：${move.brief()}\n${rollbackNote(rollback, backupPath)}",
-                target = target,
+                target = requestedTarget,
                 backupPath = backupPath,
                 sha256 = meta.sha256,
                 rollback = rollback,
@@ -221,30 +303,49 @@ object KeyboxInstaller {
         }
 
         onProgress(InstallProgress("校验写入结果", 0.92f))
-        // 校验必须有结论：设备没有 sha256sum 时退回 md5sum（只用于确认「读到了哈希」），
-        // 再不行就用字节数兜底。三条都失败时按「校验失败」回滚，绝不在无校验的情况下报成功。
+        // 校验必须有结论：sha256sum 优先，没有则用 md5sum（同样做真实比对），再不行才用字节数兜底。
+        // 三条都失败时按「校验失败」回滚，绝不在无校验的情况下报成功。
         val hashOut = Shell.su(
-            "sha256sum ${shQuote(target)} 2>/dev/null || md5sum ${shQuote(target)} 2>/dev/null || echo NOHASH",
+            "sha256sum ${shQuote(actual)} 2>/dev/null || md5sum ${shQuote(actual)} 2>/dev/null || echo NOHASH",
             sensitive = true,
-        ).out.trim()
-        val remoteHash = hashOut.lineSequence().firstOrNull()
-            ?.split(Regex("\\s+"))?.firstOrNull().orEmpty()
+        )
+        val hashUnreliable = !hashOut.ok || hashOut.timedOut || hashOut.truncated
+        val remoteHash = if (hashUnreliable) {
+            ""
+        } else {
+            hashOut.out.trim().lineSequence().firstOrNull()
+                ?.split(Regex("\\s+"))?.firstOrNull().orEmpty()
+        }
         val shaKnown = remoteHash.length == 64
         val shaMatches = shaKnown && remoteHash.equals(meta.sha256, ignoreCase = true)
+        val md5Known = remoteHash.length == 32
+        val localMd5 = if (md5Known) md5Hex(bytes) else null
+        val md5Matches = md5Known && localMd5 != null && remoteHash.equals(localMd5, ignoreCase = true)
 
         // `wc -c < file` 比 `stat` 更普及；两者任一拿到字节数即可。
         val sizeOut = Shell.su(
-            "wc -c < ${shQuote(target)} 2>/dev/null || stat -c %s ${shQuote(target)} 2>/dev/null",
+            "wc -c < ${shQuote(actual)} 2>/dev/null || stat -c %s ${shQuote(actual)} 2>/dev/null",
             sensitive = true,
-        ).out
-        val size = sizeOut.lineSequence().mapNotNull { it.trim().toLongOrNull() }.firstOrNull()
+        )
+        val size = if (!sizeOut.ok || sizeOut.timedOut || sizeOut.truncated) {
+            null
+        } else {
+            sizeOut.out.lineSequence().mapNotNull { it.trim().toLongOrNull() }.firstOrNull()
+        }
         val sizeMatches = size == bytes.size.toLong()
 
-        val verified = if (shaKnown) shaMatches else sizeMatches
+        val verified = when {
+            hashUnreliable -> false
+            shaKnown -> shaMatches
+            md5Known -> md5Matches
+            else -> size != null && sizeMatches
+        }
         if (!verified) {
-            val rollback = rollback(backupPath, target, originalHash)
+            val rollback = rollback(backupPath, actual, originalHash)
             val reason = when {
-                shaKnown -> "SHA-256 不一致（设备 $remoteHash / 本地 ${meta.sha256}）"
+                hashUnreliable -> "读取设备校验值失败：${hashOut.brief()}"
+                shaKnown && !shaMatches -> "SHA-256 不一致（设备 $remoteHash / 本地 ${meta.sha256}）"
+                md5Known && !md5Matches -> "MD5 不一致（设备 $remoteHash / 本地 ${localMd5 ?: "?"}）"
                 size != null -> "字节数不一致（设备 ${size}B / 本地 ${bytes.size}B）"
                 else -> "设备既没有 sha256sum 也读不到文件大小，无法确认写入结果"
             }
@@ -253,24 +354,34 @@ object KeyboxInstaller {
                 success = false,
                 title = failureTitle("校验失败", rollback),
                 detail = "$reason。\n${rollbackNote(rollback, backupPath)}",
-                target = target,
+                target = requestedTarget,
                 backupPath = backupPath,
                 sha256 = meta.sha256,
                 rollback = rollback,
             )
         }
         if (!shaKnown) {
-            // 只有字节数能对上：这次写入是「弱校验」通过的，记下来方便排查。
-            DiagLog.warn("install", "设备无 sha256sum/md5sum，仅以字节数校验通过（${bytes.size}B）")
+            // 只有 md5 / 字节数能对上：这次写入是「弱校验」通过的，记下来方便排查。
+            DiagLog.warn(
+                "install",
+                if (md5Known) {
+                    "设备无 sha256sum，仅以 MD5 校验通过（${bytes.size}B）"
+                } else {
+                    "设备无 sha256sum/md5sum，仅以字节数校验通过（${bytes.size}B）"
+                },
+            )
         }
 
         onProgress(InstallProgress("完成", 1f))
-        DiagLog.info("install", "替换成功 $target sha256=${meta.sha256} backup=${backupPath ?: "-"}")
+        DiagLog.info("install", "替换成功 $actual sha256=${meta.sha256} backup=${backupPath ?: "-"}${linkedTo?.let { " link=$linkedTo" } ?: ""}")
         return InstallResult(
             success = true,
             title = "已替换 ${profile.label} 的 keybox",
             detail = buildString {
-                appendLine("目标：$target")
+                appendLine("目标：$requestedTarget")
+                if (linkedTo != null) {
+                    appendLine("符号链接：$requestedTarget → $linkedTo（保留链接，写入其指向的文件）")
+                }
                 appendLine("模块：${profile.label}")
                 appendLine("设备 ID：${meta.deviceId ?: "未声明"}")
                 appendLine("证书：${meta.certificateCount} 张 · 最早到期 ${meta.expiryText()}")
@@ -280,7 +391,7 @@ object KeyboxInstaller {
                     append("注意：${profile.label} 在 daemon 启动时加载 keybox，重启设备后才会生效。")
                 }
             },
-            target = target,
+            target = requestedTarget,
             backupPath = backupPath,
             sha256 = meta.sha256,
         )
@@ -289,16 +400,67 @@ object KeyboxInstaller {
     /**
      * 取文件内容摘要用于「备份是否与原件一致」的判断。
      * 只比大小挡不住「大小恰好相同的损坏备份」，这里用与写入环节同级的摘要校验。
+     * 输出被截断 / 超时 / 失败时返回 null（视同「拿不到摘要」）。
      */
-    private suspend fun contentHash(path: String): String? =
-        Shell.su(
+    private suspend fun contentHash(path: String): String? {
+        val r = Shell.su(
             "sha256sum ${shQuote(path)} 2>/dev/null || md5sum ${shQuote(path)} 2>/dev/null",
             sensitive = true,
-        ).out.trim().lineSequence()
+        )
+        if (!r.ok || r.truncated) return null
+        return r.out.trim().lineSequence()
             .firstOrNull()
             ?.split(Regex("\\s+"))
             ?.firstOrNull()
             ?.takeIf { it.isNotBlank() }
+    }
+
+    private fun md5Hex(bytes: ByteArray): String =
+        MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    /** 判断路径当前状态；命令失败 / 超时 / 截断返回 [TargetState.Unknown]，绝不当「不存在」。 */
+    private suspend fun inspectTarget(path: String): TargetState {
+        val r = Shell.su(
+            "if [ -L ${shQuote(path)} ]; then printf 'LINK:%s\\n' \"\$(readlink -f ${shQuote(path)})\"; " +
+                "elif [ -f ${shQuote(path)} ]; then echo FILE; else echo MISSING; fi",
+        )
+        if (!r.ok || r.truncated) return TargetState.Unknown(r.brief())
+        val out = r.out.trim().lineSequence().firstOrNull().orEmpty()
+        return when {
+            out == "FILE" -> TargetState.Regular
+            out == "MISSING" -> TargetState.Missing
+            out.startsWith("LINK:") -> {
+                val resolved = out.removePrefix("LINK:").trim()
+                if (resolved.startsWith("/")) TargetState.Symlink(resolved) else TargetState.Unknown("无法解析符号链接目标")
+            }
+            else -> TargetState.Unknown("无法识别的结果：${out.take(80)}")
+        }
+    }
+
+    /** 路径是否存在；命令失败 / 截断返回 null（未知），调用方不能把它当成「不存在」。 */
+    private suspend fun pathExists(path: String): Boolean? {
+        val r = Shell.su("[ -e ${shQuote(path)} ] && echo YES || echo NO")
+        if (!r.ok || r.truncated) return null
+        return when {
+            r.out.contains("YES") -> true
+            r.out.contains("NO") -> false
+            else -> null
+        }
+    }
+
+    /** 已存在同名备份时追加 `-1` / `-2` …，避免同一秒两次操作互相覆盖。 */
+    private suspend fun uniqueBackupPath(target: String, stamp: String): String? {
+        val base = "$target.bak.$stamp"
+        val prefix = "$base-"
+        val r = Shell.su(
+            "b=${shQuote(base)}; i=1; " +
+                "while [ -e \"\$b\" ]; do b=${shQuote(prefix)}\"\$i\"; i=\$((i+1)); done; " +
+                "printf '%s\\n' \"\$b\"",
+        )
+        if (!r.ok || r.truncated) return null
+        val out = r.out.trim().lineSequence().firstOrNull().orEmpty()
+        return out.takeIf { it.startsWith(base) }
+    }
 
     /**
      * 失败后把目标恢复到替换前状态，并**如实**返回结果（不能只写日志）。
@@ -309,15 +471,19 @@ object KeyboxInstaller {
      */
     private suspend fun rollback(backupPath: String?, target: String, originalHash: String?): RollbackStatus {
         if (backupPath == null) {
-            val existsNow = Shell.su("[ -e ${shQuote(target)} ] && echo YES || echo NO").out.contains("YES")
+            val existsNow = pathExists(target)
+            if (existsNow == null) {
+                DiagLog.error("install", "无备份可回滚，且无法确认 $target 是否存在")
+                return RollbackStatus.FAILED
+            }
             if (!existsNow) return RollbackStatus.NOT_NEEDED
             Shell.su("rm -f ${shQuote(target)}")
-            val still = Shell.su("[ -e ${shQuote(target)} ] && echo YES || echo NO").out.contains("YES")
-            if (!still) {
+            val still = pathExists(target)
+            if (still == false) {
                 DiagLog.warn("install", "无备份可回滚：已删除新创建的 $target")
                 return RollbackStatus.REMOVED
             }
-            DiagLog.error("install", "无备份可回滚，且无法删除 $target")
+            DiagLog.error("install", "无备份可回滚，且无法删除或确认已删除 $target")
             return RollbackStatus.FAILED
         }
         // cp -p 保留属主与权限，但不保留 SELinux 标签；回滚后必须 restorecon，
@@ -326,13 +492,13 @@ object KeyboxInstaller {
             "cp -p ${shQuote(backupPath)} ${shQuote(target)} && " +
                 "{ restorecon ${shQuote(target)} 2>/dev/null || true; } && echo OK",
         )
-        if (!result.ok || !result.out.contains("OK")) {
+        if (!result.ok || result.truncated || !result.out.contains("OK")) {
             DiagLog.error("install", "回滚失败 ${result.brief()}")
             return RollbackStatus.FAILED
         }
         // 不能只信 cp 的退出码：回读摘要必须与替换前一致，否则目标仍可能不是原内容。
         val after = contentHash(target)
-        if (originalHash != null && !originalHash.equals(after, ignoreCase = true)) {
+        if (originalHash == null || after == null || !originalHash.equals(after, ignoreCase = true)) {
             DiagLog.error("install", "回滚后校验不一致 expected=$originalHash actual=$after")
             return RollbackStatus.FAILED
         }

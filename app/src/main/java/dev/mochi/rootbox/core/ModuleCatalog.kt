@@ -68,6 +68,9 @@ object ModuleCatalogStore {
 
     private const val RELEASE_TTL_MS = 6 * 60 * 60 * 1000L
 
+    /** 查询失败（限流 / 网络错误等）只缓存 1 分钟：旧实现把 403 也按 6 小时缓存，用户无法重试。 */
+    private const val RELEASE_ERROR_TTL_MS = 60 * 1000L
+
     /** 资产名里的 debug 标记（前后不能紧贴字母，避免误伤 nodebug 之类的名字）。 */
     private val DEBUG_NAME = Regex("(^|[^a-z])debug([^a-z]|$)", RegexOption.IGNORE_CASE)
 
@@ -180,20 +183,29 @@ object ModuleCatalogStore {
         val cached = loadReleases(context).toMutableMap()
         val now = System.currentTimeMillis()
         val targets = repos.distinct().filter { repo ->
-            force || cached[repo]?.let { now - it.fetchedAt > RELEASE_TTL_MS } != false
+            if (force) return@filter true
+            val entry = cached[repo] ?: return@filter true
+            val ttl = if (entry.error != null) RELEASE_ERROR_TTL_MS else RELEASE_TTL_MS
+            now - entry.fetchedAt > ttl
         }
         var done = 0
         onProgress?.invoke(0, targets.size)
+        var rateLimited = false
         for (chunk in targets.chunked(4)) {
+            // 已经限流就别再打后面的仓库了：只会继续消耗配额、且必然同样失败。
+            if (rateLimited) break
             val results = coroutineScope {
                 chunk.map { repo -> async { repo to queryRelease(repo) } }.awaitAll()
             }
+            var hitLimit = false
             results.forEach { (repo, release) ->
                 cached[repo] = release
+                if (release.error?.contains("限流") == true) hitLimit = true
                 done++
                 onProgress?.invoke(done, targets.size)
             }
             saveReleases(context, cached)
+            if (hitLimit) rateLimited = true
         }
         saveReleases(context, cached)
         cached.filterKeys { it in repos }
@@ -202,6 +214,9 @@ object ModuleCatalogStore {
     private suspend fun queryRelease(repo: String): ModuleRelease {
         return try {
             toRelease(repo, fetchReleaseJson(repo))
+        } catch (t: kotlinx.coroutines.CancellationException) {
+            // 取消不是查询失败：不能吞掉（否则搜索/刷新被取消后还继续跑完所有仓库）。
+            throw t
         } catch (t: Throwable) {
             val message = t.message.orEmpty()
             ModuleRelease(
@@ -210,7 +225,10 @@ object ModuleCatalogStore {
                 error = when {
                     message.contains("403") -> "GitHub API 限流，请稍后再试"
                     message.contains("404") -> "仓库或 Release 不存在"
-                    else -> "查询失败：${t.javaClass.simpleName}"
+                    else -> {
+                        val detail = t.message?.replace('\n', ' ')?.trim()?.take(120)
+                        "查询失败：${detail?.ifBlank { null } ?: t.javaClass.simpleName}"
+                    }
                 },
             )
         }
@@ -234,20 +252,25 @@ object ModuleCatalogStore {
      * 的 latest 会指向一个很旧的版本，和实际在维护的版本线不一致。
      */
     private suspend fun fetchReleaseJson(repo: String): JSONObject {
-        val listText = runCatching {
+        val listText = try {
             Http.getText("https://api.github.com/repos/$repo/releases?per_page=20")
-        }.onFailure { t ->
+        } catch (t: kotlinx.coroutines.CancellationException) {
+            throw t
+        } catch (t: Throwable) {
             // 已限流时不再打第二个端点：那只会继续消耗配额，且必然同样失败。
             if (isRateLimited(t)) throw GitHubRateLimitException()
-        }.getOrNull()
-        val list = listText?.let { runCatching { JSONArray(it) }.getOrNull() }
-        if (list != null && list.length() > 0) {
+            throw t
+        }
+        val list = runCatching { JSONArray(listText) }.getOrNull()
+        if (list != null) {
             val all = (0 until list.length())
                 .mapNotNull { list.optJSONObject(it) }
                 .filter { !it.optBoolean("draft") }
                 .sortedByDescending { it.optString("published_at") }
             val chosen = all.firstOrNull { !it.optBoolean("prerelease") } ?: all.firstOrNull()
             if (chosen != null) return chosen
+            // 列表已成功拿到但没有可用 Release：不再打 /releases/latest（结果只会一样空/404），省一次配额。
+            throw IllegalStateException("该仓库没有可用的 Release")
         }
         return JSONObject(Http.getText("https://api.github.com/repos/$repo/releases/latest"))
     }
@@ -289,8 +312,21 @@ object ModuleCatalogStore {
         val pool = assets.filter(::usable)
         if (pool.isEmpty()) return null
         val preferred = pool.filterNot(::isDebug).ifEmpty { pool }
-        preferred.filter { it.name.endsWith(".apk", true) }.maxByOrNull { it.size }?.let { return it }
-        return preferred.filter { it.name.endsWith(".zip", true) }.maxByOrNull { it.size }
+        // 拆包仓库会为多个 ABI 各发一份（arm64-v8a / armeabi-v7a / x86_64…），
+        // 只按体积最大选会选错：优先挑名称匹配设备主 ABI 的资产，没有匹配再按原规则。
+        val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+        val abiKey = abi.substringBefore('-')
+        val abiMatched = if (abi.isNotEmpty()) {
+            preferred.filter {
+                it.name.contains(abi, ignoreCase = true) ||
+                    (abiKey.isNotEmpty() && it.name.contains(abiKey, ignoreCase = true))
+            }
+        } else {
+            emptyList()
+        }
+        val candidates = abiMatched.ifEmpty { preferred }
+        candidates.filter { it.name.endsWith(".apk", true) }.maxByOrNull { it.size }?.let { return it }
+        return candidates.filter { it.name.endsWith(".zip", true) }.maxByOrNull { it.size }
     }
 
     private fun parseRelease(repo: String, item: JSONObject): ModuleRelease {
@@ -361,7 +397,10 @@ object CatalogDownloadStore {
 
     fun list(context: Context): List<CatalogDownload> =
         dir(context).listFiles().orEmpty()
-            .filter { it.isFile && !it.name.endsWith(".sha256", ignoreCase = true) }
+            .filter {
+                it.isFile && !it.name.endsWith(".sha256", ignoreCase = true) &&
+                    !it.name.endsWith(".part", ignoreCase = true)
+            }
             .map {
                 CatalogDownload(
                     name = it.name,
@@ -373,18 +412,59 @@ object CatalogDownloadStore {
             }
             .sortedByDescending { it.modifiedAt }
 
+    /**
+     * 文件名里模块 id 与 tag 之间的分隔符。
+     *
+     * 不能用 `-`：模块 id 自己就带 `-`（索引里有 5 对前缀重叠：magisk / magisk-alpha、
+     * kernelsu / kernelsu-next、hma / hma-oss、tricky-store / tricky-store-oss、
+     * teesimulator / teesimulator-rs），`magisk-alpha-1.0.zip` 会同时命中两个模块的前缀匹配，
+     * 导致「Magisk 行显示打开却指向 Alpha 的 zip，且无法再下载」。
+     * `@` 不在清洗后的字符集 [A-Za-z0-9._-] 里 —— 清洗过的 id 与 tag 都不可能出现它，天然唯一。
+     */
+    private const val ID_TAG_SEP = "@"
+
+    private fun sanitizeId(moduleId: String): String =
+        moduleId.replace(Regex("""[^A-Za-z0-9._-]"""), "_")
+
     fun fileName(moduleId: String, tag: String, assetName: String): String {
         // 扩展名必须走白名单：assetName 来自第三方 Release API，由仓库维护者可控。
         // 放任原样拼接可构造出含路径分隔符的「扩展名」，越过下载目录边界。
         val ext = assetName.substringAfterLast('.', "zip").lowercase(Locale.US)
             .takeIf { it in ALLOWED_ASSET_EXTS } ?: "zip"
         val safeTag = tag.replace(Regex("""[^A-Za-z0-9._-]"""), "_").ifBlank { "latest" }
-        val safeId = moduleId.replace(Regex("""[^A-Za-z0-9._-]"""), "_")
-        return "$safeId-$safeTag.$ext"
+        return "${sanitizeId(moduleId)}$ID_TAG_SEP$safeTag.$ext"
     }
 
-    fun find(context: Context, moduleId: String): CatalogDownload? =
-        list(context).firstOrNull { it.name.startsWith("$moduleId-") }
+    fun find(context: Context, moduleId: String): CatalogDownload? = findIn(list(context), moduleId)
+
+    /**
+     * 在已列出的下载里找属于 [moduleId] 的文件。
+     * 优先新格式 `id@tag.ext`；旧版本下载的 `id-tag.ext` 仅在没有新格式文件时才回退，
+     * 并且传了 [knownIds] 时会排除「其实属于更长模块 id」的旧文件（如前缀重叠的 magisk / magisk-alpha）。
+     */
+    fun findIn(
+        files: List<CatalogDownload>,
+        moduleId: String,
+        knownIds: List<String> = emptyList(),
+    ): CatalogDownload? {
+        val safeId = sanitizeId(moduleId)
+        files.firstOrNull { it.name.startsWith("$safeId$ID_TAG_SEP") }?.let { return it }
+        return files.firstOrNull { f ->
+            // 旧格式名里没有 `@`：带 `@` 的是新格式（属于别的模块），不能被 `$id-` 前缀误命中。
+            !f.name.contains(ID_TAG_SEP) && f.name.startsWith("$safeId-") && knownIds.none { other ->
+                other != moduleId && other.length > moduleId.length &&
+                    f.name.startsWith("${sanitizeId(other)}-")
+            }
+        }
+    }
+
+    /** 流式下载的目标文件。 */
+    fun fileFor(context: Context, fileName: String): File = File(dir(context), fileName)
+
+    /** 写入 SHA-256 旁注（流式下载完成后由调用方调用）。 */
+    fun writeSidecar(file: File, sha256: String) {
+        runCatching { sidecarOf(file).writeText(sha256) }
+    }
 
     suspend fun save(context: Context, fileName: String, bytes: ByteArray): File =
         withContext(Dispatchers.IO) {

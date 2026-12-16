@@ -34,6 +34,7 @@ import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.MochiIconButton
@@ -187,6 +188,15 @@ fun ModuleCategoryScreen(
         },
         navigationIcon = navigationIcon,
     ) {
+        if (modules.isEmpty()) {
+            item(key = "empty") {
+                MochiEmptyState(
+                    title = "该分类暂无模块",
+                    message = "模块索引可能已更新，返回刷新后再试。",
+                    icon = { MochiIonicon("cube") },
+                )
+            }
+        }
         mochiListSection(key = "modules") {
             modules.forEach { module ->
                 row(key = module.id) {
@@ -194,7 +204,9 @@ fun ModuleCategoryScreen(
                         module = module,
                         release = ui.releases[module.repo],
                         progress = ui.downloading[module.id],
-                        file = ui.files.firstOrNull { it.name.startsWith("${module.id}-") },
+                        file = dev.mochi.rootbox.core.CatalogDownloadStore.findIn(
+                            ui.files, module.id, modules.map { it.id },
+                        ),
                         onDownload = { viewModel.downloadCatalogModule(module) },
                         onCancel = { viewModel.cancelCatalogDownload(module.id) },
                         onOpen = { file ->

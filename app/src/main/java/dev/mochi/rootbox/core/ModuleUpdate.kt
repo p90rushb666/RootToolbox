@@ -59,9 +59,6 @@ object ModuleUpdateChecker {
     /** 同时在跑的模块检查上限：模块多时也不会瞬间打出一大堆连接。 */
     private val concurrency = Semaphore(4)
 
-    /** 本轮检查内 GitHub API 一旦返回 403/429（配额用完），后面模块不再访问 GitHub，只靠 updateJson。 */
-    private val githubLimited = AtomicBoolean(false)
-
     private data class CacheEntry(val at: Long, val item: ModuleUpdateItem)
 
     /** 短时缓存（按模块指纹：id + version + versionCode + updateJson）：重复点「检查更新」不重复拉全量。 */
@@ -145,14 +142,16 @@ object ModuleUpdateChecker {
         val total = modules.size
         val done = AtomicInteger(0)
         val now = System.currentTimeMillis()
-        githubLimited.set(false)
+        // 本轮检查专属的限流标志（局部变量）：旧实现是 object 级全局 flag，并发/交错的两次 check
+        // 会互相把对方的标志重置掉。
+        val githubLimited = AtomicBoolean(false)
         onProgress?.invoke(0, total)
         val items = coroutineScope {
             modules.map { module ->
                 async {
                     val key = cacheKey(module)
                     val cached = cache[key]?.takeIf { now - it.at < ttlOf(it.item) }?.item
-                    val item = cached ?: concurrency.withPermit { resolve(module) }
+                    val item = cached ?: concurrency.withPermit { resolve(module, githubLimited) }
                     if (cached == null) cache[key] = CacheEntry(now, item)
                     onProgress?.invoke(done.incrementAndGet(), total)
                     item
@@ -173,7 +172,7 @@ object ModuleUpdateChecker {
         else -> 2
     }
 
-    private suspend fun resolve(module: InstalledModule): ModuleUpdateItem {
+    private suspend fun resolve(module: InstalledModule, githubLimited: AtomicBoolean): ModuleUpdateItem {
         if (module.updateJson.isNullOrBlank()) {
             return ModuleUpdateItem(module, error = "模块未提供 updateJson，无法自动检查更新")
         }
@@ -188,6 +187,9 @@ object ModuleUpdateChecker {
             jsonVersion = json.optString("version").takeIf { it.isNotBlank() }
             jsonCode = json.optString("versionCode").toLongOrNull()
             jsonZip = json.optString("zipUrl").takeIf { it.startsWith("http") }
+        } catch (t: kotlinx.coroutines.CancellationException) {
+            // 取消不能当成「读取失败」：会被写进 30 秒负缓存，还会让调用方以为检查已完成。
+            throw t
         } catch (t: Throwable) {
             jsonError = "updateJson 读取失败：${t.javaClass.simpleName}: ${t.message}"
             DiagLog.warn("update", "${module.id} updateJson 失败：${t.message}")
@@ -208,14 +210,20 @@ object ModuleUpdateChecker {
                 releaseNote = release.optString("name").takeIf { it.isNotBlank() }
                 val assets = release.optJSONArray("assets")
                 if (assets != null) {
-                    for (i in 0 until assets.length()) {
-                        val url = assets.optJSONObject(i)?.optString("browser_download_url").orEmpty()
+                    val zips = (0 until assets.length()).mapNotNull { i ->
+                        val obj = assets.optJSONObject(i) ?: return@mapNotNull null
+                        val name = obj.optString("name")
+                        val url = obj.optString("browser_download_url")
                         if (url.endsWith(".zip", ignoreCase = true)) {
-                            releaseZip = url
-                            break
+                            Triple(name, url, obj.optLong("size", 0L))
+                        } else {
+                            null
                         }
                     }
+                    releaseZip = pickZipAsset(zips)
                 }
+            } catch (t: kotlinx.coroutines.CancellationException) {
+                throw t
             } catch (t: Throwable) {
                 // GitHub 只是交叉验证，失败不覆盖 updateJson 的结果。
                 // 限流单独记一条，方便用户在诊断页看清「不是模块坏了，是配额用完了」。
@@ -232,12 +240,25 @@ object ModuleUpdateChecker {
             }
         }
 
-        val latestVersion = releaseTag ?: jsonVersion ?: releaseNote
-        val latestCode = jsonCode
-        val zip = releaseZip ?: jsonZip
+        // 按来源成套取字段，不能混用（旧实现：版本号取 GitHub tag、zip 取 GitHub 资产，
+        // latestCode 却仍取 updateJson 的旧值 —— 模块两个渠道不同步时，版本显示与下载包对不上，
+        // 还可能因为旧的 versionCode 把「确实有新版本」误判成已是最新）。
+        val latestVersion: String?
+        val latestCode: Long?
+        val zip: String?
+        if (releaseTag != null) {
+            // GitHub Release 有 tag：以 GitHub 为准；versionCode 只来自 updateJson，混用会误判，置空。
+            latestVersion = releaseTag
+            latestCode = null
+            zip = releaseZip ?: jsonZip
+        } else {
+            latestVersion = jsonVersion ?: releaseNote
+            latestCode = jsonCode
+            zip = jsonZip
+        }
         val sources = buildList {
-            if (jsonVersion != null || jsonZip != null) add("updateJson")
-            if (releaseTag != null || releaseZip != null) add("GitHub Release")
+            if (releaseTag != null) add("GitHub Release")
+            if (jsonVersion != null || jsonCode != null || jsonZip != null) add("updateJson")
         }
         if (latestVersion == null && latestCode == null && zip == null) {
             return ModuleUpdateItem(module, error = jsonError ?: "更新源未返回版本信息")
@@ -317,9 +338,13 @@ object ModuleUpdateChecker {
     private class ParsedVersion(val core: List<Long>, val pre: List<String>)
 
     private fun parseVersion(raw: String): ParsedVersion? {
-        val s = raw.trim().removePrefix("v").removePrefix("V")
+        val rawS = raw.trim().removePrefix("v").removePrefix("V")
+        if (rawS.isEmpty()) return null
+        // semver：`+` 之后的构建元数据不参与优先级比较（1.0.0+build5 == 1.0.0），先去掉。
+        val plusAt = rawS.indexOf('+')
+        val s = if (plusAt >= 0) rawS.substring(0, plusAt) else rawS
         if (s.isEmpty()) return null
-        val cut = s.indexOfFirst { it == '-' || it == '_' || it == '+' }
+        val cut = s.indexOfFirst { it == '-' || it == '_' }
         val coreStr = if (cut >= 0) s.substring(0, cut) else s
         val preStr = if (cut >= 0) s.substring(cut + 1) else ""
         if (coreStr.isEmpty()) return null
@@ -330,6 +355,26 @@ object ModuleUpdateChecker {
         val pre = if (preStr.isEmpty()) emptyList()
         else preStr.split('.', '-', '_').filter { it.isNotEmpty() }
         return ParsedVersion(core, pre)
+    }
+
+    /**
+     * 从 Release 资产里挑一个 zip：排除 debug 命名 → 优先匹配设备主 ABI →
+     * 都不匹配时取体积最大的（通常是完整包）。
+     * 旧实现直接取第一个 .zip：按架构/变体拆包发布的仓库（多个 zip）会选错。
+     */
+    private fun pickZipAsset(assets: List<Triple<String, String, Long>>): String? {
+        if (assets.isEmpty()) return null
+        val usable = assets.filterNot { Regex("""(?i)\bdebug\b""").containsMatchIn(it.first) }
+            .ifEmpty { assets }
+        val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+        if (abi.isNotEmpty()) {
+            val abiKey = abi.substringBefore('-')
+            usable.firstOrNull {
+                it.first.contains(abi, ignoreCase = true) ||
+                    (abiKey.isNotEmpty() && it.first.contains(abiKey, ignoreCase = true))
+            }?.let { return it.second }
+        }
+        return usable.maxByOrNull { it.third }?.second ?: usable.firstOrNull()?.second
     }
 
     private val githubRepo = Regex("""github\.com[/:]([^/]+)/([^/#?]+)""")
@@ -373,6 +418,17 @@ object ModuleDownloadStore {
             }
             .sortedByDescending { it.modifiedAt }
 
+    /** 流式下载的目标文件：与 [save] 相同的文件名清洗规则。 */
+    fun fileFor(context: Context, fileName: String): File {
+        val safe = fileName.replace(Regex("""[^A-Za-z0-9._-]"""), "_")
+        return File(dir(context), safe)
+    }
+
+    /** 写入 SHA-256 旁注（流式下载完成后由调用方调用）。 */
+    fun writeSidecar(file: File, sha256: String) {
+        runCatching { sidecarOf(file).writeText(sha256) }
+    }
+
     suspend fun save(context: Context, fileName: String, bytes: ByteArray): File =
         withContext(Dispatchers.IO) {
             val safe = fileName.replace(Regex("""[^A-Za-z0-9._-]"""), "_")
@@ -396,19 +452,44 @@ object ModuleDownloadStore {
         return files.count { delete(it.path) }
     }
 
+    /**
+     * 模块 id 与版本之间的分隔符。不能用 `-`：id 自带 `-`（magisk / magisk-alpha 这类
+     * 前缀重叠的 5 对 id 会互相命中），`magisk-alpha-1.0.zip` 会被 magisk 当成自己的文件。
+     * `@` 不在清洗后的字符集 [A-Za-z0-9._-] 里，清洗过的 id / version 都不会包含它。
+     */
+    private const val ID_VERSION_SEP = "@"
+
+    private fun safeIdOf(moduleId: String): String =
+        moduleId.replace(Regex("""[^A-Za-z0-9._-]"""), "_").ifBlank { "module" }
+
     fun safeFileName(moduleId: String, version: String?): String {
         // version 来自远端 tag，可能含 "/" 或 ".."；和 moduleId 一样只保留安全字符。
-        val safeId = moduleId.replace(Regex("""[^A-Za-z0-9._-]"""), "_").ifBlank { "module" }
+        val safeId = safeIdOf(moduleId)
         val safeVersion = (version ?: "latest")
             .replace(Regex("""[^A-Za-z0-9._-]"""), "_")
             .ifBlank { "latest" }
-        return "$safeId-$safeVersion.zip"
+        return "$safeId$ID_VERSION_SEP$safeVersion.zip"
     }
 
-    /** 找出某个模块最近一次下载的 zip（文件名按 `<模块id>-<版本>.zip` 生成）。 */
-    fun forModule(files: List<DownloadedModule>, moduleId: String): DownloadedModule? {
-        val prefix = moduleId.replace(Regex("""[^A-Za-z0-9._-]"""), "_") + "-"
-        return files.firstOrNull { it.name.startsWith(prefix) }
+    /**
+     * 找出某个模块最近一次下载的 zip。
+     * 优先新格式 `<模块id>@<版本>.zip`；旧格式 `<模块id>-<版本>.zip` 只在没有新格式文件时回退，
+     * 且会排除「其实属于更长模块 id」的文件（[knownIds] 传全部已安装模块 id）。
+     */
+    fun forModule(
+        files: List<DownloadedModule>,
+        moduleId: String,
+        knownIds: List<String> = emptyList(),
+    ): DownloadedModule? {
+        val safeId = safeIdOf(moduleId)
+        files.firstOrNull { it.name.startsWith("$safeId$ID_VERSION_SEP") }?.let { return it }
+        return files.firstOrNull { f ->
+            // 旧格式名里没有 `@`：带 `@` 的是新格式（属于别的模块），不能被 `$id-` 前缀误命中。
+            !f.name.contains(ID_VERSION_SEP) && f.name.startsWith("$safeId-") && knownIds.none { other ->
+                other != moduleId && other.length > moduleId.length &&
+                    f.name.startsWith("${safeIdOf(other)}-")
+            }
+        }
     }
 }
 

@@ -147,45 +147,43 @@ object AttestationChecker {
     @Volatile
     private var oemKeys: List<ByteArray>? = null
 
+    /**
+     * 共享的单线程 Keystore 执行器。
+     *
+     * Keystore 的 generateKeyPair / getCertificateChain 是阻塞 JNI，future.cancel(true) 打断不了。
+     * 旧实现每次检测都新建一个 executor 再 shutdownNow：超时一次就留下一个卡死在 JNI 里的线程，
+     * 重试多次会不断累积。改成共享单线程后最多只有一个线程被旧调用占住；取消后的排队任务
+     * 会被 FutureTask 直接跳过，不会再泄漏新线程。
+     */
+    private val checkExecutor: java.util.concurrent.ExecutorService by lazy {
+        java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "attestation-check").apply { isDaemon = true }
+        }
+    }
+
     /** 冷启动或手动点「重新检测」时调用；超时返回错误结果而不是一直转圈。 */
     suspend fun check(context: Context, timeoutMs: Long): AttestationResult = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()
-        // Keystore 的 generateKeyPair / getCertificateChain 是阻塞 JNI，协程取消打断不了。
-        // 之前用 coroutineScope + async + withTimeoutOrNull，超时后 coroutineScope 仍要等子协程结束，
-        // 「超时返回」实际不成立。改为独立线程 + Future.get(timeout)，超时立刻返回错误结果。
-        val executor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
-            Thread(r, "attestation-check").apply { isDaemon = true }
+        // 吊销列表缓存优先：有缓存（哪怕过期）就直接用，检测不会因为联网而变慢；
+        // 只有从来没拉取过（首次安装 / 清数据）时才联网拉一次（最多 8 秒）。
+        // 联网在 IO 协程里完成，不能放在 Keystore 执行器线程里 runBlocking ——
+        // 那会把 Keystore 线程白白占住最多 8 秒。
+        val cached = RevocationStore.load(context)
+        val snapshot = cached ?: withTimeoutOrNull(minOf(8_000L, timeoutMs)) {
+            runCatching { RevocationStore.fetch(context) }.getOrNull()
         }
-        try {
-            val future = executor.submit<AttestationResult> {
-                // 吊销列表缓存优先：有缓存（哪怕过期）就直接用，检测不会因为联网而变慢；
-                // 只有从来没拉取过（首次安装 / 清数据）时才联网拉一次。
-                // 联网单独设上限（最多 8 秒），否则网络差时会把整次检测拖过用户设置的超时。
-                val cached = RevocationStore.load(context)
-                val snapshot = cached ?: kotlinx.coroutines.runBlocking {
-                    withTimeoutOrNull(minOf(8_000L, timeoutMs)) {
-                        try {
-                            RevocationStore.fetch(context)
-                        } catch (t: Throwable) {
-                            null
-                        }
-                    }
-                }
-                runCheck(context, snapshot)
-            }
-            runCatching { future.get(timeoutMs, TimeUnit.MILLISECONDS) }.getOrElse { cause ->
-                future.cancel(true)
-                DiagLog.warn(
-                    "attest",
-                    "检测未完成 ${System.currentTimeMillis() - started}ms: ${cause.javaClass.simpleName}",
-                )
-                errorResult(
-                    "无法认证",
-                    "密钥认证在 ${timeoutMs / 1000} 秒内没有返回。可能是系统 Keystore 无响应，可在设置里调大超时时间后重试。",
-                )
-            }
-        } finally {
-            executor.shutdownNow()
+        val remaining = (timeoutMs - (System.currentTimeMillis() - started)).coerceAtLeast(1_000L)
+        val future = checkExecutor.submit<AttestationResult> { runCheck(context, snapshot) }
+        runCatching { future.get(remaining, TimeUnit.MILLISECONDS) }.getOrElse { cause ->
+            future.cancel(true)
+            DiagLog.warn(
+                "attest",
+                "检测未完成 ${System.currentTimeMillis() - started}ms: ${cause.javaClass.simpleName}",
+            )
+            errorResult(
+                "无法认证",
+                "密钥认证在 ${timeoutMs / 1000} 秒内没有返回。可能是系统 Keystore 无响应，可在设置里调大超时时间后重试。",
+            )
         }
     }
 
@@ -211,7 +209,10 @@ object AttestationChecker {
                 "无法生成认证密钥：${brief(t)}。设备可能不支持密钥认证，或 Keystore 暂时不可用。",
             )
         } finally {
-            runCatching { keyStore.deleteEntry(alias) }
+            val cleanup = runCatching { keyStore.deleteEntry(alias) }
+            if (cleanup.isFailure) {
+                DiagLog.warn("attest", "清理临时认证密钥失败：$alias（${cleanup.exceptionOrNull()?.message}）")
+            }
         }
 
         if (chain.isEmpty()) {
@@ -255,7 +256,7 @@ object AttestationChecker {
         val softwareLevel = description?.securityLevel == 0
         val bootSummary = if (softwareLevel) "该设备不支持硬件级别的密钥认证。" else null
 
-        val revocation = if (description == null) null else checkRevocation(revocationSnapshot, leaf.serialNumber)
+        val revocation = if (description == null) null else checkRevocation(revocationSnapshot, ordered)
 
         // 参考应用的「可信执行环境」只给出「正常 / 异常」，判定依据是认证数据的标签顺序是否被改写。
         val teeStatus = when {
@@ -294,7 +295,7 @@ object AttestationChecker {
             }
             revocation?.revoked == true -> {
                 verdict = AttestationVerdict.INVALID
-                error = "证书序列号已在 Google 吊销列表中（${revocation.reason}）。"
+                error = "证书已被 Google 吊销：${revocation.reason}（${revocation.matched ?: "证书链"}）。"
             }
             !hardware -> {
                 verdict = AttestationVerdict.INVALID
@@ -381,7 +382,10 @@ object AttestationChecker {
             .build()
 
         fun generate(strongBox: Boolean, includeProps: Boolean): List<X509Certificate>? {
-            runCatching { keyStore.deleteEntry(alias) }
+            val preDelete = runCatching { keyStore.deleteEntry(alias) }
+            if (preDelete.isFailure) {
+                DiagLog.warn("attest", "清理旧别名失败：$alias（${preDelete.exceptionOrNull()?.message}）")
+            }
             val generator = KeyPairGenerator.getInstance(
                 KeyProperties.KEY_ALGORITHM_EC,
                 "AndroidKeyStore",
@@ -526,15 +530,23 @@ object AttestationChecker {
         val fetchedAt: Long?,
         val count: Int?,
         val text: String,
+        /** 命中时是哪张证书（如「签发者证书（证书链第 2/3 张 · CN=…）」），未命中为 null。 */
+        val matched: String? = null,
     )
 
     /**
      * 只做本地查询：列表来自 [RevocationStore] 的缓存，命中即已吊销。
      * 没有缓存时给出「未校验」，不假装通过。
+     *
+     * Google 吊销列表收录的是**签发链上的 keybox 证书 / 中间证书**，而不是每次由 TEE
+     * 重新生成的叶证书（叶证书序列号每次都不同，只查叶永远查不到被吊销的 keybox）。
+     * 与参考实现 vvb2060/KeyAttestation 一致：对证书链上**每张证书**的序列号都查一次。
+     *
+     * @param chain 「根 → 叶」顺序的证书链（即 [runCheck] 里的 ordered）。
      */
     private fun checkRevocation(
         snapshot: RevocationStore.Snapshot?,
-        serial: BigInteger,
+        chain: List<X509Certificate>,
     ): Revocation {
         if (snapshot == null) {
             return Revocation(
@@ -547,19 +559,41 @@ object AttestationChecker {
                 text = "未校验：还没有获取过 Google 吊销列表，需要联网获取",
             )
         }
-        val reason = snapshot.reasonFor(serial)
+        // 从叶到根找第一张命中的；命中的是哪一张要如实说出来。
+        var hitIndex = -1
+        var hitReason: String? = null
+        for (i in chain.indices.reversed()) {
+            val r = snapshot.reasonFor(chain[i].serialNumber)
+            if (r != null) {
+                hitIndex = i
+                hitReason = r
+                break
+            }
+        }
         val stale = snapshot.isStale()
         val days = snapshot.ageDays()
-        return when {
-            reason != null -> Revocation(
+        if (hitIndex >= 0) {
+            val cert = chain[hitIndex]
+            val role = when {
+                hitIndex == chain.lastIndex -> "叶证书"
+                hitIndex == 0 -> "根证书"
+                else -> "签发者证书"
+            }
+            val subject = cert.subjectX500Principal.name
+            val label = "$role（证书链第 ${hitIndex + 1}/${chain.size} 张 · $subject）"
+            val reason = hitReason.orEmpty().ifBlank { "REVOKED" }
+            return Revocation(
                 revoked = true,
-                reason = reason.ifBlank { "REVOKED" },
+                reason = reason,
                 known = true,
                 stale = stale,
                 fetchedAt = snapshot.fetchedAt,
                 count = snapshot.count,
-                text = "已吊销：${reason.ifBlank { "REVOKED" }}（列表更新于 ${formatTime(snapshot.fetchedAt)}）",
+                matched = label,
+                text = "已吊销：$reason —— 命中$label，列表更新于 ${formatTime(snapshot.fetchedAt)}",
             )
+        }
+        return when {
             stale -> Revocation(
                 revoked = false,
                 reason = "",
@@ -567,7 +601,7 @@ object AttestationChecker {
                 stale = true,
                 fetchedAt = snapshot.fetchedAt,
                 count = snapshot.count,
-                text = "未命中吊销记录，但列表已过期（${days} 天前更新），建议获取最新吊销列表",
+                text = "未命中吊销记录，但列表已过期（$days 天前更新），建议获取最新吊销列表",
             )
             else -> Revocation(
                 revoked = false,

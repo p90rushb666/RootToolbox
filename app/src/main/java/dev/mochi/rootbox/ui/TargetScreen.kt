@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -31,7 +31,8 @@ fun TargetScreen(
     navigationIcon: @Composable () -> Unit,
     showToast: (String) -> Unit,
 ) {
-    var manual by remember { mutableStateOf(state.targetPath.orEmpty()) }
+    // rememberSaveable：旋转 / 进程重建后保留输入内容（remember 旋转即丢）。
+    var manual by rememberSaveable(state.targetPath) { mutableStateOf(state.targetPath.orEmpty()) }
     val candidates = state.scan?.candidates.orEmpty()
 
     MochiLazyCompactTitleScaffold(

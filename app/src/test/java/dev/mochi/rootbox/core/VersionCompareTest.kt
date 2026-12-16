@@ -1,10 +1,8 @@
 package dev.mochi.rootbox.core
 
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import org.junit.runner.RunWith
 
 /**
  * v2.7.1 回归测试：模块版本比较。
@@ -12,7 +10,6 @@ import org.junit.runner.RunWith
  * 语义：数字主干按段数值比较；预发布后缀低于同号正式版；
  * 解析不了返回 null（UI 显示「无法判断」）—— 不再退回字典序冒充结论。
  */
-@RunWith(AndroidJUnit4::class)
 class VersionCompareTest {
 
     private fun cmp(a: String, b: String) = ModuleUpdateChecker.compareVersions(a, b)
@@ -31,6 +28,14 @@ class VersionCompareTest {
         assertEquals(1, cmp("2.0.0", "2.0.0-rc1"))
         assertEquals(-1, cmp("2.0.0-beta", "2.0.0-rc1"))
         assertEquals(-1, cmp("2.0.0-alpha.1", "2.0.0-alpha.2"))
+    }
+
+    @Test
+    fun buildMetadataIsIgnored() {
+        // semver：`+` 之后是构建元数据，不参与优先级比较。
+        assertEquals(0, cmp("1.0.0+build5", "1.0.0"))
+        assertEquals(1, cmp("1.0.0+build5", "1.0.0-rc1"))
+        assertEquals(-1, cmp("1.0.0-rc1", "1.0.0+build5"))
     }
 
     @Test

@@ -19,8 +19,8 @@ import kotlinx.coroutines.launch
 
 /**
  * dex2oat 的前台服务：编译期间持有前台通知，降低被系统回收的概率。
- * 通知同时尝试写入小米「焦点通知 / 超级岛」与 ColorOS「流体云」的 extras，
- * 系统不支持时会静默忽略，不影响编译。
+ * 只使用标准通知样式；**不写**厂商「岛」extras（miui.focus.param / com.oplus.* 曾导致
+ * 小米 SystemUI 反复崩溃，详见 [buildNotification] 内注释）。
  */
 class DexoptService : Service() {
 
@@ -28,19 +28,18 @@ class DexoptService : Service() {
         private const val CHANNEL_ID = "dexopt"
         private const val NOTIFICATION_ID = 0x2E01
 
-        fun start(context: Context) {
+        /**
+         * 启动前台服务；返回失败原因（例如后台启动限制抛出的
+         * ForegroundServiceStartNotAllowedException）。旧实现用 runCatching{} 吞掉异常，
+         * 调用方无从知道通知服务根本没起来。
+         */
+        fun start(context: Context): Result<Unit> = runCatching {
             val intent = Intent(context, DexoptService::class.java)
-            runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(intent)
-                } else {
-                    context.startService(intent)
-                }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
             }
-        }
-
-        fun stop(context: Context) {
-            runCatching { context.stopService(Intent(context, DexoptService::class.java)) }
         }
     }
 
@@ -99,10 +98,12 @@ class DexoptService : Service() {
     }
 
     private fun buildNotification(runtime: DexoptRuntime): Notification {
+        // FLAG_ACTIVITY_SINGLE_TOP：每次点通知都新建一个 Activity + ViewModel 会重跑启动流程，
+        // 已有实例时应该复用（onNewIntent）。
         val open = PendingIntent.getActivity(
             this,
             0,
-            Intent(this, MainActivity::class.java),
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val title = if (runtime.running) "dex2oat 编译中" else "dex2oat 已结束"
@@ -140,4 +141,26 @@ class DexoptService : Service() {
 class KeepAliveService : android.accessibilityservice.AccessibilityService() {
     override fun onAccessibilityEvent(event: android.view.accessibility.AccessibilityEvent?) = Unit
     override fun onInterrupt() = Unit
+}
+
+/** 全限定类名：`dev.mochi.rootbox.core.KeepAliveService`。 */
+private const val KEEP_ALIVE_CLASS = "dev.mochi.rootbox.core.KeepAliveService"
+
+/** 系统 Settings.Secure 写入的标准短形式：`<pkg>/.core.KeepAliveService`。 */
+fun keepAliveShortComponent(packageName: String): String = "$packageName/.core.KeepAliveService"
+
+/**
+ * 判断无障碍服务列表里的一项是否指向本应用的 [KeepAliveService]。
+ *
+ * 系统写入的是短形式（`pkg/.core.KeepAliveService`），旧代码拿长形式
+ * （`pkg/dev.mochi.rootbox.core.KeepAliveService`）做 == 比较 —— 永远不相等，
+ * 于是页面显示「未开启」，自动恢复还会把重复的一条追加进去。这里两种形式都认。
+ */
+fun isKeepAliveComponent(entry: String, packageName: String): Boolean {
+    val trimmed = entry.trim()
+    val slash = trimmed.indexOf('/')
+    if (slash <= 0) return false
+    if (trimmed.substring(0, slash) != packageName) return false
+    val cls = trimmed.substring(slash + 1)
+    return cls == KEEP_ALIVE_CLASS || cls == ".core.KeepAliveService" || cls == "core.KeepAliveService"
 }

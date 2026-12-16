@@ -17,14 +17,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -53,7 +51,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -210,18 +207,20 @@ private fun BoxScope.PullRefreshIndicator(
 @Composable
 fun MochiProgressBar(fraction: Float, modifier: Modifier = Modifier) {
     val scheme = MochiTheme.colorScheme
+    // 圆角走主题形状（full = 胶囊形），不再硬编码 4dp。
+    val shape = MochiTheme.shapes.full
     Box(
         modifier
             .fillMaxWidth()
             .height(8.dp)
-            .clip(RoundedCornerShape(4.dp))
+            .clip(shape)
             .background(scheme.surfaceVariant),
     ) {
         Box(
             Modifier
                 .fillMaxWidth(fraction.coerceIn(0f, 1f))
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(4.dp))
+                .clip(shape)
                 .background(scheme.primary),
         )
     }
@@ -310,25 +309,27 @@ fun ExpiryGauge(expiresAt: Long, nowMs: Long, modifier: Modifier = Modifier) {
     val seconds = ((remaining % 60_000L) / 1_000L).coerceAtLeast(0)
     val fraction = (remaining.toFloat() / (30f * 86_400_000f)).coerceIn(0f, 1f)
     val scheme = MochiTheme.colorScheme
+    // 「即将到期」用主题的 tertiary 色，不再硬编码 0xFFE8A33D（浅色/深色主题下都协调）。
     val color = when {
         expired -> scheme.error
         remaining < 7L * 86_400_000L -> scheme.error
-        remaining < 14L * 86_400_000L -> Color(0xFFE8A33D)
+        remaining < 14L * 86_400_000L -> scheme.tertiary
         else -> scheme.primary
     }
+    val shape = MochiTheme.shapes.full
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
         Box(
             Modifier
                 .weight(1f)
                 .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
+                .clip(shape)
                 .background(scheme.surfaceVariant),
         ) {
             Box(
                 Modifier
                     .fillMaxWidth(fraction)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(shape)
                     .background(
                         Brush.horizontalGradient(
                             listOf(color.copy(alpha = 0.55f), color),

@@ -81,6 +81,8 @@ fun HomeScreen(
 ) {
     val root = state.root
     val module = state.scan?.module
+    val catalogCategoryCount = state.catalog.index.categories.size
+    val catalogModuleCount = state.catalog.index.modules.size
     val scheme = MochiTheme.colorScheme
     val listState = rememberLazyListState()
     val canScroll = listState.canScrollForward || listState.canScrollBackward
@@ -356,7 +358,11 @@ fun HomeScreen(
                 HomeGridCard(
                     modifier = Modifier.weight(1f),
                     title = "模块下载",
-                    summary = "7 大类 · 23 个模块",
+                    summary = if (catalogModuleCount > 0) {
+                        "$catalogCategoryCount 大类 · $catalogModuleCount 个模块"
+                    } else {
+                        "浏览模块索引"
+                    },
                     icon = "download",
                     iconContainer = scheme.primaryContainer,
                     iconContent = scheme.onPrimaryContainer,

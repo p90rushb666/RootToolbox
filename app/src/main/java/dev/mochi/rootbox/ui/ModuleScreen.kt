@@ -150,7 +150,18 @@ fun ModuleScreen(
                 }
             }
             row(key = "rescan") {
-                MochiListButton("重新扫描模块", onClick = { viewModel.rescan() })
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                ) {
+                    MochiButton(
+                        onClick = { viewModel.rescan() },
+                        style = MochiButtonStyle.Tonal,
+                        enabled = !state.scanning,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(if (state.scanning) "扫描中…" else "重新扫描模块") }
+                }
             }
         }
 

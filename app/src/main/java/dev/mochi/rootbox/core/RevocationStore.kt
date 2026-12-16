@@ -1,15 +1,12 @@
 package dev.mochi.rootbox.core
 
 import android.content.Context
+import dev.mochi.rootbox.data.Http
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.math.BigInteger
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.Locale
 
 /**
@@ -70,70 +67,33 @@ object RevocationStore {
         if (map.isEmpty()) null else Snapshot(fetchedAt, map)
     }.getOrNull()
 
-    /** 联网拉取并写入缓存；失败抛异常，原缓存不动。支持协程取消（取消时断开连接）。 */
+    /**
+     * 联网拉取并写入缓存；失败抛异常，原缓存不动。支持协程取消（取消时断开连接）。
+     *
+     * 必须走 [Http.getText]：它逐跳校验重定向协议、强制 HTTPS 并带总时限与大小上限。
+     * 旧实现自己 `URL.openConnection()` 且默认跟随重定向，会放行 `https → http` 降级，
+     * 与 README「所有网络请求拒绝 http://」不符。
+     */
     suspend fun fetch(context: Context): Snapshot = withContext(Dispatchers.IO) {
-        var connection: HttpURLConnection? = null
-        // 协程被取消（用户点「取消」）时断开连接，让阻塞中的 read 立即返回，而不是等超时。
-        val completion = currentCoroutineContext()[kotlinx.coroutines.Job]
-            ?.invokeOnCompletion { cause ->
-                if (cause != null) runCatching { connection?.disconnect() }
-            }
-        try {
-            connection = (URL(STATUS_URL).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "RootToolbox")
-            }
-            if (currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == false) {
-                throw kotlinx.coroutines.CancellationException("吊销列表获取已取消")
-            }
-            val text = try {
-                val code = connection.responseCode
-                if (code !in 200..299) throw IllegalStateException("HTTP $code")
-                // 这里绕过 Http 自己建连接，必须自己加大小上限：吊销列表正常几百 KB，
-                // 异常或劫持的响应不应把内存吃满。
-                val limit = 16L * 1024 * 1024
-                val declared = connection.contentLengthLong
-                if (declared > limit) throw IllegalStateException("响应过大（$declared 字节，上限 $limit）")
-                val out = java.io.ByteArrayOutputStream()
-                connection.inputStream.use { input ->
-                    val buf = ByteArray(16 * 1024)
-                    var total = 0L
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        total += n
-                        if (total > limit) throw IllegalStateException("响应超过 $limit 字节上限，已中止")
-                        out.write(buf, 0, n)
-                    }
-                }
-                out.toByteArray().toString(Charsets.UTF_8)
-            } finally {
-                connection.disconnect()
-            }
+        val text = Http.getText(STATUS_URL, maxBytes = 16L * 1024 * 1024, totalTimeoutMs = 30_000L)
 
-            val root = JSONObject(text)
-            val entries = root.optJSONObject("entries") ?: throw IllegalStateException("返回内容缺少 entries")
-            val map = buildMap {
-                entries.keys().forEach { serial ->
-                    val item = entries.optJSONObject(serial)
-                    val status = item?.optString("status").orEmpty()
-                    if (status.isNotEmpty()) {
-                        put(serial.lowercase(Locale.US), item?.optString("reason").orEmpty())
-                    }
+        val root = JSONObject(text)
+        val entries = root.optJSONObject("entries") ?: throw IllegalStateException("返回内容缺少 entries")
+        val map = buildMap {
+            entries.keys().forEach { serial ->
+                val item = entries.optJSONObject(serial)
+                val status = item?.optString("status").orEmpty()
+                if (status.isNotEmpty()) {
+                    put(serial.lowercase(Locale.US), item?.optString("reason").orEmpty())
                 }
             }
-            if (map.isEmpty()) throw IllegalStateException("吊销列表为空")
-
-            val snapshot = Snapshot(System.currentTimeMillis(), map)
-            save(context, snapshot)
-            DiagLog.info("attest", "吊销列表已更新：${snapshot.count} 条")
-            snapshot
-        } finally {
-            completion?.dispose()
         }
+        if (map.isEmpty()) throw IllegalStateException("吊销列表为空")
+
+        val snapshot = Snapshot(System.currentTimeMillis(), map)
+        save(context, snapshot)
+        DiagLog.info("attest", "吊销列表已更新：${snapshot.count} 条")
+        snapshot
     }
 
     @Synchronized

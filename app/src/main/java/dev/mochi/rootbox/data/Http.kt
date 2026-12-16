@@ -7,8 +7,10 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 /** 用户主动取消下载：不算网络失败，不写错误日志。 */
 class DownloadCancelledException : Exception("下载已取消")
@@ -20,8 +22,14 @@ object Http {
     /** 默认上限：索引 / JSON / keybox 都远小于此；大文件（模块 zip）由调用方显式放宽。 */
     const val DEFAULT_MAX_BYTES = 8L * 1024 * 1024
 
+    /** 整个请求（连接 + 重定向 + 读完响应体）的总时限：单次读超时拦不住「慢慢滴」的服务端。 */
+    const val DEFAULT_TOTAL_TIMEOUT_MS = 120_000L
+
     /** 最多跟随多少次重定向；每一跳都会重新校验协议。 */
     private const val MAX_REDIRECTS = 5
+
+    /** 错误响应体最多读多少字节（之前用 readBytes() 无上限整读，恶意/异常响应可以吃满内存）。 */
+    private const val MAX_ERROR_BODY_BYTES = 4096
 
     /**
      * 只允许 HTTPS。第三方 updateJson 若给出 `http://` 地址，直接拒绝而不是让系统静默失败，
@@ -71,12 +79,59 @@ object Http {
         }
     }
 
-    suspend fun getText(url: String, maxBytes: Long = DEFAULT_MAX_BYTES): String =
-        String(getBytes(url, maxBytes), Charsets.UTF_8)
+    /**
+     * 读错误响应体并清洗：最多读 [MAX_ERROR_BODY_BYTES] 字节；
+     * 过滤控制字符（服务端错误体里可能带终端转义序列等，原样拼进异常会显示成乱码/不可见字符）。
+     */
+    private fun readErrorBody(connection: HttpURLConnection): String {
+        val stream = connection.errorStream ?: return ""
+        val buf = ByteArray(MAX_ERROR_BODY_BYTES)
+        val out = ByteArrayOutputStream()
+        var total = 0
+        try {
+            stream.use { input ->
+                while (total < buf.size) {
+                    val n = input.read(buf, 0, buf.size - total)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    total += n
+                }
+            }
+        } catch (_: Throwable) {
+            // 读不到错误体就只报状态码。
+        }
+        return out.toByteArray().toString(Charsets.UTF_8)
+            .filter { it == '\n' || it == '\t' || it.code in 0x20..0x7E || it.code >= 0xA0 }
+            .replace('\n', ' ')
+            .trim()
+            .take(180)
+    }
+
+    /** 组装可展示的 HTTP 错误文本：状态码 + 清洗过的状态短语 + 限长且去控制字符的响应体。 */
+    private fun httpErrorText(connection: HttpURLConnection, code: Int): String {
+        val reason = connection.responseMessage.orEmpty()
+            .filter { it.code in 0x20..0x7E }
+            .take(80)
+        val body = readErrorBody(connection)
+        val head = "HTTP $code${if (reason.isNotBlank()) " $reason" else ""}"
+        return if (body.isNotBlank()) "$head | $body" else head
+    }
+
+    private suspend fun isCancelled(): Boolean =
+        currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == false
+
+    suspend fun getText(
+        url: String,
+        maxBytes: Long = DEFAULT_MAX_BYTES,
+        totalTimeoutMs: Long = DEFAULT_TOTAL_TIMEOUT_MS,
+    ): String =
+        String(getBytes(url, maxBytes, totalTimeoutMs), Charsets.UTF_8)
 
     suspend fun getBytes(
         url: String,
         maxBytes: Long = DEFAULT_MAX_BYTES,
+        /** 整个请求的总时限；单次读超时（30s）挡不住「慢慢滴」的响应。 */
+        totalTimeoutMs: Long = DEFAULT_TOTAL_TIMEOUT_MS,
         /** 放在最后，保持 `getBytes(url) { read, total -> ... }` 的尾随 lambda 写法可用。 */
         onProgress: ((read: Long, total: Long) -> Unit)? = null,
     ): ByteArray = withContext(Dispatchers.IO) {
@@ -91,14 +146,14 @@ object Http {
             }
             val code = connection.responseCode
             if (code !in 200..299) {
-                val errorBody = connection.errorStream?.readBytes()?.toString(Charsets.UTF_8)?.take(180).orEmpty()
-                throw HttpException("HTTP $code ${connection.responseMessage.orEmpty()}".trim() + if (errorBody.isNotBlank()) " | $errorBody" else "")
+                throw HttpException(httpErrorText(connection, code))
             }
             val total = connection.contentLengthLong.takeIf { it > 0 } ?: -1L
             // 响应头先拦一道；同时避免 total 超过 Int.MAX 时 (toInt) 溢出成负数。
             if (total > maxBytes) {
                 throw HttpException("响应过大（$total 字节，上限 $maxBytes），已中止")
             }
+            val startedAt = System.currentTimeMillis()
             val initialSize = if (total in 1..Int.MAX_VALUE.toLong()) total.toInt() else 16 * 1024
             val output = ByteArrayOutputStream(initialSize)
             connection.inputStream.use { input ->
@@ -108,15 +163,15 @@ object Http {
                 var lastReported = -1L
                 while (true) {
                     // 用户取消时协程不再 active；抛专用异常，不记网络失败日志。
-                    val job = currentCoroutineContext()[kotlinx.coroutines.Job]
-                    if (job?.isActive == false) throw DownloadCancelledException()
+                    if (isCancelled()) throw DownloadCancelledException()
+                    if (System.currentTimeMillis() - startedAt > totalTimeoutMs) {
+                        throw HttpException("请求超过总时限 ${totalTimeoutMs / 1000} 秒，已中止")
+                    }
                     val read = try {
                         input.read(buffer)
                     } catch (t: Throwable) {
                         // cancel 会 disconnect 连接让阻塞的 read 立即返回，这里同样归类为取消。
-                        if (currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == false) {
-                            throw DownloadCancelledException()
-                        }
+                        if (isCancelled()) throw DownloadCancelledException()
                         throw t
                     }
                     if (read < 0) {
@@ -151,6 +206,105 @@ object Http {
         } catch (t: CancellationException) {
             throw t
         } catch (t: Throwable) {
+            DiagLog.error("http", "GET $url 失败", t)
+            throw t
+        } finally {
+            completionHandle?.dispose()
+            connection?.disconnect()
+        }
+    }
+
+    /**
+     * 流式下载到文件，边读边写盘并增量计算 SHA-256 —— **不把整包放进内存**。
+     *
+     * 模块 zip 上限 256MB：原实现用 ByteArrayOutputStream（扩容翻倍）+ toByteArray（再复制一份），
+     * 峰值内存可达两三倍包体，几十 MB 的包就可能 OOM；现在峰值只是一块 16KB 缓冲区。
+     *
+     * 先写 `<dest>.part`，读完整后再改名；失败或取消会把 .part 删掉，不留半成品。
+     *
+     * @return 下载内容的 SHA-256（小写十六进制）。
+     */
+    suspend fun downloadToFile(
+        url: String,
+        dest: File,
+        maxBytes: Long = DEFAULT_MAX_BYTES,
+        totalTimeoutMs: Long = 30 * 60_000L,
+        onProgress: ((read: Long, total: Long) -> Unit)? = null,
+    ): String = withContext(Dispatchers.IO) {
+        var connection: HttpURLConnection? = null
+        var completionHandle: kotlinx.coroutines.DisposableHandle? = null
+        dest.parentFile?.mkdirs()
+        val part = File(dest.parentFile, dest.name + ".part")
+        try {
+            connection = openChecked(url)
+            completionHandle = currentCoroutineContext().job.invokeOnCompletion { cause ->
+                if (cause != null) runCatching { connection?.disconnect() }
+            }
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                throw HttpException(httpErrorText(connection, code))
+            }
+            val total = connection.contentLengthLong.takeIf { it > 0 } ?: -1L
+            if (total > maxBytes) {
+                throw HttpException("响应过大（$total 字节，上限 $maxBytes），已中止")
+            }
+            val startedAt = System.currentTimeMillis()
+            val digest = MessageDigest.getInstance("SHA-256")
+            var readTotal = 0L
+            var lastReportAt = 0L
+            var lastReported = -1L
+            connection.inputStream.use { input ->
+                part.outputStream().use { out ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        if (isCancelled()) throw DownloadCancelledException()
+                        if (System.currentTimeMillis() - startedAt > totalTimeoutMs) {
+                            throw HttpException("下载超过总时限 ${totalTimeoutMs / 1000} 秒，已中止")
+                        }
+                        val read = try {
+                            input.read(buffer)
+                        } catch (t: Throwable) {
+                            if (isCancelled()) throw DownloadCancelledException()
+                            throw t
+                        }
+                        if (read < 0) {
+                            if (onProgress != null && lastReported != readTotal) {
+                                onProgress.invoke(readTotal, total)
+                            }
+                            break
+                        }
+                        readTotal += read
+                        if (readTotal > maxBytes) {
+                            throw HttpException("响应超过 $maxBytes 字节上限，已中止")
+                        }
+                        out.write(buffer, 0, read)
+                        digest.update(buffer, 0, read)
+                        if (onProgress != null) {
+                            val now = System.currentTimeMillis()
+                            if (now - lastReportAt >= 200) {
+                                lastReportAt = now
+                                lastReported = readTotal
+                                onProgress.invoke(readTotal, total)
+                            }
+                        }
+                    }
+                }
+            }
+            if (!part.renameTo(dest)) {
+                part.copyTo(dest, overwrite = true)
+                part.delete()
+            }
+            val sha = digest.digest().joinToString("") { "%02x".format(it) }
+            DiagLog.info("http", "GET $url -> ${readTotal}B -> ${dest.name} sha256=${sha.take(16)}…")
+            sha
+        } catch (t: DownloadCancelledException) {
+            part.delete()
+            throw t
+        } catch (t: CancellationException) {
+            part.delete()
+            throw t
+        } catch (t: Throwable) {
+            part.delete()
             DiagLog.error("http", "GET $url 失败", t)
             throw t
         } finally {

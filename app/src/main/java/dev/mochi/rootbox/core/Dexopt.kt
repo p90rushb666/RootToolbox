@@ -164,21 +164,41 @@ object DexoptRunner {
     @Volatile
     private var cancelled = false
 
-    fun isRunning(): Boolean = runningJob?.isActive == true
+    /**
+     * 「还在跑」要包括 cancel 之后的收尾阶段。
+     *
+     * `Job.cancel()` 之后 isActive 立刻变 false，但旧协程可能还阻塞在 `Shell.su` 的
+     * `waitFor`（最长 600s）里；直到那条 su 返回才会进 finally 还原属性、写 job.json。
+     * 收尾期若放行新任务，旧协程迟到的 finally 会覆盖新任务的属性/状态/报告 ——
+     * 所以这里用 isCompleted（真正跑完才算结束），new start 必须等旧任务彻底收尾。
+     */
+    fun isRunning(): Boolean = runningJob?.let { !it.isCompleted } ?: false
 
-    fun start(context: Context, job: DexoptJob) {
-        if (isRunning()) return
+    /**
+     * 启动编译任务。上一轮还在收尾（取消后阻塞在 su 里）时返回 false，调用方需要提示用户稍候。
+     */
+    fun start(context: Context, job: DexoptJob): Boolean {
+        if (isRunning()) return false
         cancelled = false
-        DexoptStore.save(context, job.copy(status = "running"))
-        runningJob = scope.launch { runJob(context.applicationContext, job) }
+        val appContext = context.applicationContext
+        // 落盘放进 IO 协程：start() 由界面线程调用，不能在这里同步读写 job.json。
+        // 状态判定与 runningJob 赋值仍在调用线程同步完成，快速连点不会并发穿透。
+        runningJob = scope.launch {
+            withContext(Dispatchers.IO) { DexoptStore.save(appContext, job.copy(status = "running")) }
+            runJob(appContext, job)
+        }
+        return true
     }
 
-    fun cancel(context: Context) {
+    suspend fun cancel(context: Context) {
         cancelled = true
         runningJob?.cancel()
-        val job = DexoptStore.load(context)
-        if (job != null) DexoptStore.save(context, job.copy(status = "paused"))
         _state.value = _state.value.copy(running = false, message = "已暂停")
+        // job.json 读写放到 IO：取消操作可能来自界面线程。
+        withContext(Dispatchers.IO) {
+            val job = DexoptStore.load(context)
+            if (job != null) DexoptStore.save(context, job.copy(status = "paused"))
+        }
     }
 
     private suspend fun runJob(context: Context, initial: DexoptJob) {
@@ -193,17 +213,38 @@ object DexoptRunner {
             DexoptThreads.ALL -> Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
             else -> threads.value
         }
-        val originalThreads = if (threadValue != null) getProp("dalvik.vm.dex2oat-threads") else null
+        // 原值必须走 root 读：应用身份读 dalvik.* 属性可能被 SELinux 拒掉，拿不到原值就只能瞎猜 0。
+        // 读失败（null）就不动属性 —— 避免「改了却还原不回去」；空串（""）是合法的「未设置」。
+        val originalThreads: String? = if (threadValue != null) readPropAsRoot(THREADS_PROP) else null
         // setprop 不是所有 ROM 都生效，这里读一下真实结果；失败要在界面上说清楚。
-        val threadNote: String? = if (threadValue != null) {
-            val applied = Shell.su("setprop dalvik.vm.dex2oat-threads $threadValue")
-            if (applied.ok) {
-                null
-            } else {
-                DiagLog.warn("dexopt", "线程设置未生效：${applied.brief()}")
-                "线程设置未生效，该 ROM 可能忽略 dalvik.vm.dex2oat-threads"
+        val threadNote: String? = when {
+            threadValue == null -> null
+            originalThreads == null -> {
+                DiagLog.warn("dexopt", "读取 $THREADS_PROP 失败，已跳过线程设置")
+                "无法读取当前线程属性，已跳过线程档位（不影响编译）"
             }
-        } else null
+            else -> {
+                // 先落盘「待还原」记录：进程被杀时会在下次启动补写回去，不会一直停在本次档位。
+                savePendingThreadsRestore(context, originalThreads)
+                val applied = Shell.su("setprop $THREADS_PROP ${shQuote(threadValue.toString())}")
+                if (applied.ok) {
+                    null
+                } else {
+                    clearPendingThreadsRestore(context)
+                    DiagLog.warn("dexopt", "线程设置未生效：${applied.brief()}")
+                    "线程设置未生效，该 ROM 可能忽略 dalvik.vm.dex2oat-threads"
+                }
+            }
+        }
+
+        // su 超时只会杀掉本端的 su 客户端，root 侧命令还会继续跑（多个 dex2oat 并发）。
+        // 用 toybox timeout 让 root 侧进程自己到点被 KILL；设备没有 timeout 时退回原命令。
+        val timeoutProbe = Shell.su("command -v timeout >/dev/null 2>&1 && echo YES || echo NO")
+        val timeoutPrefix = if (timeoutProbe.ok && !timeoutProbe.truncated && timeoutProbe.out.contains("YES")) {
+            "timeout -s KILL 600 "
+        } else {
+            ""
+        }
 
         // 本次运行的计数从 0 开始；job.done/failed 保持历史累计用于持久化。
         // 若直接沿用 initial.done.size，继续任务时会出现「已完成 > 需要编译」。
@@ -234,8 +275,8 @@ object DexoptRunner {
                 // `cmd package compile` 不支持 `--user`（会报 unknown option 导致每次都失败），
                 // 去掉后默认编译当前用户，命令才能真正执行。
                 val result = Shell.su(
-                    "cmd package compile -m ${mode.cmd} -f $pkg",
-                    timeoutMs = 600_000L,
+                    "${timeoutPrefix}cmd package compile -m ${shQuote(mode.cmd)} -f ${shQuote(pkg)}",
+                    timeoutMs = 630_000L,
                 )
                 if (!result.ok) lastError = result.brief().take(400)
                 job = if (lastError == null) {
@@ -256,20 +297,12 @@ object DexoptRunner {
                 )
             }
         } finally {
-            if (threadValue != null) {
-                // 用户取消或杀进程时协程已不 active，suspend 的 Shell.su 会立刻抛
-                // CancellationException，还原语句被跳过 → dalvik.vm.dex2oat-threads 永久
-                // 停留在本次档位，影响设备上所有后续 dex2oat。用 NonCancellable 保证写回去。
+            if (threadValue != null && originalThreads != null) {
+                // 用户取消时协程已不 active，suspend 的 Shell.su 会立刻抛 CancellationException，
+                // 还原语句被跳过 → dalvik.vm.dex2oat-threads 停留在本次档位。用 NonCancellable 保证写回去。
                 withContext(NonCancellable) {
-                    val restore = originalThreads?.takeIf { it.isNotBlank() }
-                    Shell.su(
-                        if (restore != null) {
-                            "setprop dalvik.vm.dex2oat-threads $restore"
-                        } else {
-                            // 原值缺失：写 0（各 ROM 都认的「自动」档位）。setprop 没有删除语法。
-                            "setprop dalvik.vm.dex2oat-threads 0"
-                        },
-                    )
+                    restoreThreadsProp(originalThreads)
+                    clearPendingThreadsRestore(context)
                 }
             }
             val finalJob = job.copy(status = if (cancelled) "paused" else "finished")
@@ -302,14 +335,65 @@ object DexoptRunner {
         }
     }
 
-    private fun getProp(name: String): String? {
-        // 这里只读属性，用非 root 也能读到一部分；读不到就算了。
-        return runCatching {
-            val process = ProcessBuilder("getprop", name).start()
-            val text = process.inputStream.bufferedReader().use { it.readText() }.trim()
-            process.waitFor()
-            text.takeIf { it.isNotEmpty() }
-        }.getOrNull()
+    private const val THREADS_PROP = "dalvik.vm.dex2oat-threads"
+    private const val PREFS_NAME = "dexopt_prefs"
+    private const val KEY_PENDING_THREADS = "dex2oat_threads_pending_restore"
+
+    /** root 身份读属性：返回 null = 读取失败（此时不动属性）；"" = 属性未设置（合法状态）。 */
+    private suspend fun readPropAsRoot(name: String): String? {
+        val r = Shell.su("getprop $name")
+        // 截断 / 超时的输出不能当原值用，否则还原时会写回一个残缺值。
+        if (!r.ok || r.truncated) return null
+        return r.out.trim()
+    }
+
+    private fun pendingPrefs(context: Context) =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private fun savePendingThreadsRestore(context: Context, original: String) {
+        pendingPrefs(context).edit().putString(KEY_PENDING_THREADS, original).apply()
+    }
+
+    private fun clearPendingThreadsRestore(context: Context) {
+        pendingPrefs(context).edit().remove(KEY_PENDING_THREADS).apply()
+    }
+
+    /**
+     * 把 [THREADS_PROP] 还原为原值。原值是空串（设备本来没设这个属性）时写回空串；
+     * 若该 ROM 拒绝写空串，退回写 0（自动档）并记一条日志。
+     */
+    private suspend fun restoreThreadsProp(original: String) {
+        val quoted = if (original.isEmpty()) "''" else shQuote(original)
+        Shell.su("setprop $THREADS_PROP $quoted")
+        val now = readPropAsRoot(THREADS_PROP)
+        if (now == null) {
+            DiagLog.warn("dexopt", "线程属性还原后回读失败（期望 ${original.ifEmpty { "<未设置>" }}）")
+            if (original.isEmpty()) Shell.su("setprop $THREADS_PROP 0")
+            return
+        }
+        if (now == original) {
+            DiagLog.info("dexopt", "线程属性已还原 ${original.ifEmpty { "<未设置>" }}")
+        } else {
+            DiagLog.warn("dexopt", "线程属性还原不一致：期望 ${original.ifEmpty { "<未设置>" }}，实际 $now")
+            if (original.isEmpty()) Shell.su("setprop $THREADS_PROP 0")
+        }
+    }
+
+    /**
+     * 进程被杀时 finally 没跑到，会留下「待还原」记录 —— 下次启动时补写回去，
+     * 避免设备的线程档位一直停在本次设置上（直到重启都影响后续 dex2oat）。
+     */
+    fun recoverPendingThreadsRestore(context: Context) {
+        val prefs = pendingPrefs(context)
+        if (!prefs.contains(KEY_PENDING_THREADS)) return
+        val original = prefs.getString(KEY_PENDING_THREADS, null) ?: return
+        scope.launch {
+            if (isRunning()) return@launch
+            withContext(NonCancellable) {
+                restoreThreadsProp(original)
+                clearPendingThreadsRestore(context)
+            }
+        }
     }
 }
 

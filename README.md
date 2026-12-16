@@ -18,10 +18,10 @@
 
 | 功能 | 说明 |
 | --- | --- |
-| **Root 环境检测** | 授权状态、Shell 身份、`su` 路径、SELinux、Root 管理方式；回到前台自动复测 |
+| **Root 环境检测** | 授权状态、Shell 身份、`su` 路径、SELinux、Root 管理方式；冷启动自动检测，可随时手动重测 |
 | **模块识别** | 自动区分 Tricky Store 与 Oh My Keymint，显示版本与 daemon 运行状态 |
 | **模块加载确认** | 已加载 / 待重启 / 未安装 / 未知 四态，附判定依据 |
-| **Keybox 在线索引** | 聚合两个第三方源，展示有效性、三绿评级、到期时间与 SHA-256 |
+| **Keybox 在线索引** | 聚合两个第三方源，展示状态四态（有效 / 已过期 / 已吊销 / 状态未知）、三绿评级、到期时间与 SHA-256 |
 | **安装预览** | 两阶段提交：先下载解析校验，确认后才写入 |
 | **安全替换** | 备份 → 写临时文件 → 改属性 → 原子替换 → 回读校验，失败自动回滚 |
 | **备份中心** | 预览、恢复、删除，或按「保留最近 N 个」批量清理 |
@@ -36,7 +36,7 @@
 
 ## 实现方式
 
-**密钥检测** —— 在 `AndroidKeyStore` 生成 EC P-256 密钥（优先 StrongBox），取回证书链后逐级验签，比对已知信任根（Google 硬件 / RKP / AOSP / 三星 Knox / OEM），再解析 `KeyDescription` 校验质询与 `RootOfTrust`。证书只在本机解析、不上传；吊销状态用 Google 官方列表的本地缓存（24 小时 TTL）。
+**密钥检测** —— 在 `AndroidKeyStore` 生成 EC P-256 密钥（优先 StrongBox），取回证书链后逐级验签，比对已知信任根（Google 硬件 / RKP / AOSP / 三星 Knox / OEM），再解析 `KeyDescription` 校验质询与 `RootOfTrust`。证书只在本机解析、不上传；吊销状态用 Google 官方列表的本地缓存（24 小时 TTL；超过后照常出结论，但会在结果页醒目提示「需要更新吊销列表」）。
 
 **写入流程** —— XML 校验（私钥签名 + 证书验签，确认配对）→ 备份为 `.bak.<时间戳>` → 写临时文件 → `chmod` / `chown` / `mv` / `restorecon` → SHA-256 回读。任一步失败保留备份并回滚；校验拿不到结果按失败处理，不会「无校验报成功」。属主按模块区分：Tricky Store 用 `root:root`，OMK 用 `keystore:keystore`（目录 770）。
 
@@ -63,9 +63,17 @@
 
 产物：`app/build/outputs/apk/release/app-release.apk`。
 
+单测（纯 JVM，JUnit 4，位于 `app/src/test`）：
+
+```bash
+./gradlew :app:testDebugUnitTest
+```
+
+> Windows 中文工程路径：Gradle 8.14 以 daemon 的 `file.encoding` 写测试 worker 的 `@argfile`，而 JDK launcher 按系统 ANSI 代码页读取。本仓库 `gradle.properties` 把 daemon 编码设为 GBK 以匹配中文 Windows，否则 JVM 单测会 `ClassNotFoundException`；Linux / ASCII 路径不受影响。
+
 > 当前 release 复用 debug 签名，方便直接安装测试。正式分发前请换成自己的签名配置，**切勿提交 keystore**。
 
-**版本约束**：锁定 `mochi-compose:0.3.0` / `mochi-icons:0.3.0`，基线为 Compose 1.10 + Kotlin 2.3。请勿单独升级 Compose（1.12 会要求 AGP 9.1 与 compileSdk 37）。当前组合：AGP 8.13.2 · Kotlin 2.3.21 · Gradle 8.14.3 · Compose 1.10.6 · compileSdk 36 · minSdk 29。`gradle.properties` 的 `android.overridePathCheck=true` 用于兼容非 ASCII 路径，请保留。
+**版本约束**：锁定 `mochi-compose:0.3.0` / `mochi-icons:0.3.0`。这两个库的 POM 以 Compose BOM 2025.04.01（Compose 1.8.x）为编译基线，本项目在 Compose 1.10.6 + Kotlin 2.3 上运行 —— 该组合未经库作者声明，升级 Compose 前请先在真机回归。请勿单独升级 Compose（1.12 会要求 AGP 9.1 与 compileSdk 37）。当前组合：AGP 8.13.2 · Kotlin 2.3.21 · Gradle 8.14.3 · Compose 1.10.6 · compileSdk 36 · minSdk 29。`gradle.properties` 的 `android.overridePathCheck=true` 用于兼容非 ASCII 路径，请保留。
 
 ## 目录结构
 
@@ -79,7 +87,7 @@ modules/index.json   # 模块下载索引（同时打包进 APK 作为兜底）
 
 ## 隐私与安全
 
-- **日志脱敏**：读取 keybox 走敏感模式（只记退出码 / 耗时 / 长度），入库前再兜底替换 `<PrivateKey>` 与长 base64。
+- **日志脱敏**：读取 keybox 走敏感模式（只记退出码 / 耗时 / 长度），入库前再兜底替换 `<PrivateKey>` 与长 base64（含按 64/76 列折行的证书块）。
 - **强制 HTTPS**：所有网络请求拒绝 `http://`。
 - **下载上限**：响应头与读取过程双重检查（默认 8MB）。
 - **校验不降级**：替换后必须拿到 SHA-256 或字节数比对结果，否则回滚。
@@ -90,10 +98,10 @@ modules/index.json   # 模块下载索引（同时打包进 APK 作为兜底）
 
 ## 已知限制
 
-- **GitHub API 限流**：未登录 60 次/小时，结果缓存 6 小时。
+- **GitHub API 限流**：未登录 60 次/小时。成功结果缓存 6 小时；失败 / 限流结果只短缓存 1 分钟，且本轮命中限流后不再请求 GitHub。模块更新检查并发上限 4、成功缓存 5 分钟。
 - **dex2oat 需要 Root**：线程控制是否生效取决于 ROM，失败会逐条记录。
 - **密钥检测依赖厂商认证**：模拟器或无 GMS 认证设备只能得到「未知根 / AOSP 软件根」。
-- **吊销列表需联网**：首次检测拉取一次（国内可能需要 VPN），之后 24 小时用缓存。
+- **吊销列表需联网**：本地从未缓存过时，首次检测会尝试拉取一次（最多 8 秒，国内可能需要 VPN）；之后始终使用本地缓存，超过 24 小时会在结果页提示「需要更新吊销列表」，可手动更新。
 - **模块加载状态是静态证据**：不代表运行中的进程已注入。
 - **在线索引与更新源不受本项目管理**，内容随时可能变化。
 - **`QUERY_ALL_PACKAGES`**：dex2oat 需列出全部应用才能按范围编译，仅在本机使用、不上传。

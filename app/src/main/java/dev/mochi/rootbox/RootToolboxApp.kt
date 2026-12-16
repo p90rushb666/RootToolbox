@@ -41,6 +41,7 @@ import dev.mochi.rootbox.ui.TargetScreen
 import dev.mochi.rootbox.ui.colorSchemeMode
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
+import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.MochiTabBar
 import ui.feice.mochi.basic.MochiTabBarDefaults
 import ui.feice.mochi.basic.MochiTabItem
@@ -53,6 +54,7 @@ import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.navigation.LocalMochiBottomBarInset
 import ui.feice.mochi.navigation.MochiBackButton
+import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
 import ui.feice.mochi.navigation.MochiNavHost
 import ui.feice.mochi.navigation.rememberMochiNavigator
 import ui.feice.mochi.theme.MochiDefaults
@@ -131,12 +133,15 @@ fun RootToolboxApp(viewModel: AppViewModel) {
         // 只有冷启动（viewModel.start()）或用户手动刷新才检测。
 
         val showToast: (String) -> Unit = { message -> toast.show(message) }
-        val openBrowser: (String) -> Unit = { url ->
+        // 返回是否成功打开：没有浏览器时 startActivity 会抛 ActivityNotFoundException，
+        // 旧实现吞掉异常后调用方仍提示「已打开浏览器」，用户点了没反应也不知道为什么。
+        val openBrowser: (String) -> Boolean = { url ->
             runCatching {
                 context.startActivity(
                     Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
-            }
+                true
+            }.getOrDefault(false)
         }
 
         val selectedTab = rememberSaveable { mutableIntStateOf(0) }
@@ -272,6 +277,21 @@ private fun HomeTab(
                             navigationIcon = back,
                             showToast = showToast,
                         )
+                    } else {
+                        // 索引刷新后分类可能消失：不能什么都不渲染（会得到没有返回按钮的空白页）。
+                        MochiLazyCompactTitleScaffold(
+                            title = "分类不存在",
+                            subtitle = "模块索引可能已更新",
+                            navigationIcon = back,
+                        ) {
+                            item(key = "missing") {
+                                MochiEmptyState(
+                                    title = "该分类已不存在",
+                                    message = "索引刷新后这个分类可能已被移除，请返回上一页重新选择。",
+                                    icon = { MochiIonicon("alert-circle") },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -285,7 +305,7 @@ private fun KeysTab(
     state: AppState,
     viewModel: AppViewModel,
     showToast: (String) -> Unit,
-    openBrowser: (String) -> Unit,
+    openBrowser: (String) -> Boolean,
 ) {
     val nav = rememberMochiNavigator(RouteKeys)
     MochiNavHost(nav, Modifier.fillMaxSize(), predictiveBack = settings.predictiveBack) { route ->

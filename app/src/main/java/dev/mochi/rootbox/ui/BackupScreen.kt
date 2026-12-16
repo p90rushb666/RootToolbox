@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.core.BackupEntry
+import dev.mochi.rootbox.core.BackupStore
 import dev.mochi.rootbox.core.BackupTimeSource
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiBarIconButton
@@ -204,7 +205,7 @@ fun BackupScreen(
         visible = selected != null,
         onDismissRequest = { selected = null },
         title = dialogEntry?.fileName.orEmpty(),
-        message = dialogEntry?.let { describeBackup(it) },
+        message = dialogEntry?.let { describeBackup(it, state.targetPath) },
         actions = persistentListOf(
             MochiDialogAction("关闭", MochiDialogActionRole.Cancel),
             MochiDialogAction(
@@ -240,6 +241,12 @@ fun BackupScreen(
                 appendLine()
                 appendLine("目标路径：")
                 appendLine(state.targetPath ?: "（未确定，无法恢复）")
+                val sourceModule = BackupStore.moduleOf(entry.targetPath)
+                val targetModule = BackupStore.moduleOf(state.targetPath)
+                if (sourceModule != null && targetModule != null && sourceModule != targetModule) {
+                    appendLine()
+                    appendLine("注意：备份来自 ${BackupStore.moduleLabel(entry.targetPath)}，当前目标是 ${BackupStore.moduleLabel(state.targetPath)} —— 这是跨模块恢复。")
+                }
                 appendLine()
                 append("恢复前会先备份当前的 keybox.xml，写入后回读校验 SHA-256；校验失败会自动回滚。")
             }
@@ -317,7 +324,7 @@ fun BackupScreen(
     )
 }
 
-private fun describeBackup(entry: BackupEntry): String = buildString {
+private fun describeBackup(entry: BackupEntry, currentTarget: String?): String = buildString {
     appendLine("文件：${entry.path}")
     appendLine("时间：${formatDateTime(entry.timestamp)}")
     appendLine("大小：${formatBytes(entry.size)}")
@@ -333,7 +340,13 @@ private fun describeBackup(entry: BackupEntry): String = buildString {
         appendLine("算法：${meta.algorithm ?: "未声明"}")
         appendLine("证书：${meta.certificateCount} 张")
         appendLine("最早到期：${meta.expiryText()}")
-        appendLine()
-        append("恢复目标：由「替换目标」决定，当前为 ${entry.targetPath}")
+    }
+    appendLine()
+    appendLine("备份所属目标：${entry.targetPath}")
+    append("恢复目标：由「替换目标」决定，当前为 ${currentTarget ?: "（未确定）"}")
+    val sourceModule = BackupStore.moduleOf(entry.targetPath)
+    val targetModule = BackupStore.moduleOf(currentTarget)
+    if (sourceModule != null && targetModule != null && sourceModule != targetModule) {
+        append("\n注意：备份来自 ${BackupStore.moduleLabel(entry.targetPath)}，当前目标是 ${BackupStore.moduleLabel(currentTarget)} —— 确认恢复后会写入当前目标。")
     }
 }

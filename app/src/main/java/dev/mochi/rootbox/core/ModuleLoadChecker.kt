@@ -72,11 +72,17 @@ object ModuleLoadChecker {
                 keyboxPath = if (omk) OMK_KEYBOX else TS_KEYBOX,
             ),
         )
-        if (!result.ok) {
+        if (!result.ok || result.truncated) {
             return ModuleLoadStatus(
                 state = ModuleLoadState.UNKNOWN,
                 headline = "状态未知",
-                reasons = listOf("读取模块状态失败：${result.brief()}"),
+                reasons = listOf(
+                    if (result.truncated) {
+                        "读取模块状态的输出被截断（超过上限），无法确认模块状态。"
+                    } else {
+                        "读取模块状态失败：${result.brief()}"
+                    },
+                ),
                 advice = "稍后重试；若持续失败，请到诊断页复制日志。",
                 facts = emptyList(),
                 evidenceNote = null,
@@ -127,7 +133,17 @@ object ModuleLoadChecker {
             }
             add("标记文件" to if (markers.isEmpty()) "无" else markers.joinToString("、"))
             add("待重启更新" to if (updateDir.isNotBlank()) "存在 $updateDir" else "无")
-            add("keybox.xml" to if (keyboxSize == null) "不存在" else "${keyboxSize}B · ${KeyboxMeta.formatDate(keyboxMtime ?: 0)}")
+            add("keybox.xml" to if (keyboxSize == null) {
+                "不存在"
+            } else {
+                // stat 时间解析失败（0 / null）时不要显示 1970-01-01。
+                buildString {
+                    append("${keyboxSize}B")
+                    if (keyboxMtime != null && keyboxMtime > 0) {
+                        append(" · ${KeyboxMeta.formatDate(keyboxMtime)}")
+                    }
+                }
+            })
             keyboxSha?.let { add("设备 SHA-256" to it.take(16) + "…") }
             selinux?.let { add("SELinux" to it) }
             add("Root 方案" to (root.manager + root.managerDetail?.let { d -> "（" + d.replace("\n", "、") + "）" }.orEmpty()))
@@ -177,6 +193,15 @@ object ModuleLoadChecker {
                 reasons += "设备上 keybox.xml 的 SHA-256 与刚写入的值不一致（期望 ${expectedSha256.take(16)}… / 实际 ${keyboxSha.take(16)}…）。"
                 reasons += "可能有其它模块或脚本在改写该文件。"
                 advice = "重新检查；若持续不一致，先排查是否有其它 keybox 管理类模块。"
+            }
+
+            // OMK 的 keymint daemon 在启动时加载 keybox：刚写入并校验一致后仍需要重启才生效，
+            // 不能因为文件写成功就显示「已加载」（Tricky Store 之外唯一会触发这条的模块类型）。
+            omk && expectedSha256 != null && keyboxSha != null && keyboxSha.equals(expectedSha256, ignoreCase = true) -> {
+                state = ModuleLoadState.PENDING_REBOOT
+                needsReboot = true
+                reasons += "Oh My Keymint 的 keymint daemon 在启动时加载 keybox，刚写入的内容要重启设备后才会生效。"
+                advice = "重启设备使其生效，重启后再检查一次。"
             }
 
             else -> {

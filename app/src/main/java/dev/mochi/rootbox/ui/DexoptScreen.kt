@@ -35,7 +35,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +42,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
+import dev.mochi.rootbox.core.isKeepAliveComponent
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.mochi.rootbox.AppState
@@ -129,7 +129,8 @@ fun DexoptScreen(
             context.contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
         ).orEmpty()
-        enabled.contains("${context.packageName}/dev.mochi.rootbox.core.KeepAliveService")
+        // 系统写入的是短形式（pkg/.core.KeepAliveService），必须按组件解析而不是 contains 长形式。
+        enabled.split(':').any { isKeepAliveComponent(it, context.packageName) }
     }
 
     val notificationLauncher = rememberLauncherForActivityResult(
@@ -139,7 +140,6 @@ fun DexoptScreen(
         if (!granted) showToast("没有通知权限，编译进度只能在应用内查看")
     }
 
-    var confirmClearJob by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
 
     val scopeCount = if (ui.scope.includeSystem) ui.apps.size else ui.apps.count { !it.isSystem }
@@ -397,23 +397,6 @@ fun DexoptScreen(
         ),
     )
 
-    MochiDialog(
-        visible = confirmClearJob,
-        onDismissRequest = { confirmClearJob = false },
-        title = "清除任务记录？",
-        message = "只清除完成记录，不会重新编译或还原任何系统设置。",
-        actions = persistentListOf(
-            MochiDialogAction("取消", MochiDialogActionRole.Cancel),
-            MochiDialogAction(
-                label = "清除",
-                role = MochiDialogActionRole.Destructive,
-                onClick = {
-                    confirmClearJob = false
-                    viewModel.clearDexoptJob()
-                },
-            ),
-        ),
-    )
 }
 
 private fun LazyListScope.DexoptStatusCard(
@@ -593,7 +576,7 @@ private fun SegmentedProgress(done: Float, failed: Float, modifier: Modifier = M
     Row(
         modifier
             .height(8.dp)
-            .clip(RoundedCornerShape(4.dp))
+            .clip(MochiTheme.shapes.full)
             .background(scheme.surfaceVariant),
     ) {
         if (done > 0f) Box(Modifier.weight(done).fillMaxHeight().background(scheme.primary))

@@ -39,10 +39,17 @@ object DiagLog {
     /** 80 字符以上的连续 base64：私钥、证书、长 token 都属于这一类。 */
     private val longBase64 = Regex("""[A-Za-z0-9+/]{80,}={0,2}""")
 
+    /**
+     * 按 64 / 76 列折行的 base64 块：每行 40+ 个 base64 字符且连续多行。
+     * 单行 80+ 的 [longBase64] 匹配不到折行后的证书 / 私钥 —— 必须整块打码。
+     */
+    private val foldedBase64 = Regex("""(?:[A-Za-z0-9+/]{40,}\r?\n){1,}[A-Za-z0-9+/]{16,}={0,2}""")
+
     fun redact(text: String): String = text
         .replace(privateKeyBlock) { m ->
             "${m.groupValues[1]}[REDACTED]${m.groupValues[2]}"
         }
+        .replace(foldedBase64, "[REDACTED]")
         .replace(longBase64, "[REDACTED]")
 
     private val lock = Any()
@@ -61,7 +68,14 @@ object DiagLog {
         val detail = if (throwable == null) {
             message
         } else {
-            "$message | ${throwable.javaClass.simpleName}: ${throwable.message}"
+            // 错误日志保留前几层堆栈（完整栈太长会挤掉环形缓冲区里的其它记录）。
+            val frames = throwable.stackTrace.take(6).joinToString(" | ") { frame ->
+                "at ${frame.className}.${frame.methodName}(${frame.fileName ?: "?"}:${frame.lineNumber})"
+            }
+            buildString {
+                append(message).append(" | ").append(throwable.javaClass.simpleName).append(": ").append(throwable.message)
+                if (frames.isNotBlank()) append("\n").append(frames)
+            }
         }
         append(LogLevel.ERROR, scope, detail)
     }

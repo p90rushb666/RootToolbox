@@ -65,7 +65,7 @@ fun KeysScreen(
     viewModel: AppViewModel,
     navigationIcon: (@Composable () -> Unit)?,
     showToast: (String) -> Unit,
-    openBrowser: (String) -> Unit,
+    openBrowser: (String) -> Boolean,
     showGreenBadge: Boolean = true,
     onOpenPreview: () -> Unit = {},
 ) {
@@ -353,8 +353,11 @@ fun KeysScreen(
                             // 只下载并生成预览，不写设备；确认动作在预览页完成。
                             viewModel.prepareInstall(target)
                         } else {
-                            openBrowser(target.sourcePageUrl)
-                            showToast("已打开浏览器，通过验证后请手动下载")
+                            if (openBrowser(target.sourcePageUrl)) {
+                                showToast("已打开浏览器，通过验证后请手动下载")
+                            } else {
+                                showToast("没有可打开链接的应用")
+                            }
                         }
                     }
                     selected = null

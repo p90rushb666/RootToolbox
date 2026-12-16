@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +17,8 @@ import dev.mochi.rootbox.BuildConfig
 import dev.mochi.rootbox.core.CrashStore
 import dev.mochi.rootbox.core.DiagLog
 import dev.mochi.rootbox.core.LogLevel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.icons.MochiIonicon
@@ -33,7 +36,11 @@ fun DiagnosticsScreen(
 ) {
     val context = LocalContext.current
     val log by DiagLog.entries.collectAsState()
-    var crashReport by remember { mutableStateOf(CrashStore.read(context)) }
+    // 崩溃记录是磁盘上的文件：不能在组合期同步读（主线程磁盘 IO），放到 IO 协程里读一次。
+    var crashReport by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        crashReport = withContext(Dispatchers.IO) { CrashStore.read(context) }
+    }
     // 倒序只在日志变化时算一次；放在这里是因为下面列表构建器里不能调 remember。
     val orderedLog = remember(log) { log.asReversed() }
     // 600 条全部塞进 LazyColumn，滚动时每行都要重新排版；界面只看最近 200 条就够，

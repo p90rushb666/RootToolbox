@@ -102,6 +102,26 @@ object TrickyStoreScanner {
             warnings += "读取模块目录失败：${result.brief()}"
             DiagLog.warn("scan", "扫描失败 ${result.brief()}")
         }
+        // 输出超过 8MB 被截断时，缺失的行会被误读成「模块 / 候选不存在」—— 结果不可信，整体放弃。
+        if (result.truncated) {
+            DiagLog.error("scan", "扫描输出被截断（超过 8MB），已放弃解析")
+            return TrickyStoreScan(
+                module = ModuleInfo(
+                    installed = false,
+                    installDir = null,
+                    moduleName = null,
+                    version = null,
+                    versionCode = null,
+                    description = null,
+                ),
+                candidates = emptyList(),
+                defaultTarget = TS_TARGET,
+                warnings = warnings + "扫描输出超过 8MB 上限，结果已放弃。请检查是否有异常大的 module.prop 后重试。",
+                omk = null,
+                omkRunning = false,
+                recommendedTarget = TS_TARGET,
+            )
+        }
 
         val body = result.out
         val dirs = body.lineSequence().filter { it.startsWith("DIR|") }.map { it.removePrefix("DIR|") }.toList()
@@ -135,8 +155,10 @@ object TrickyStoreScanner {
         val moduleDir = dirs.firstOrNull { it.endsWith("tricky_store") }
         val omkDir = dirs.firstOrNull { it.endsWith("oh_my_keymint") }
 
-        val installed = moduleDir != null || files.isNotEmpty() || props.isNotEmpty()
-        val omkInstalled = omkDir != null || omkProps.isNotEmpty() || files.any { it.path == OMK_TARGET }
+        // 候选路径里同时有 TS 与 OMK 的 keybox：只装 OMK 时 files 也不为空，
+        // 不能拿 files.isNotEmpty() 当成「TS 已安装」（否则会误报 TS + OMK、首页/模块页显示错）。
+        val installed = moduleDir != null || props.isNotEmpty() || files.any { isTsPath(it.path) }
+        val omkInstalled = omkDir != null || omkProps.isNotEmpty() || files.any { isOmkPath(it.path) }
 
         val module = ModuleInfo(
             installed = installed,
@@ -196,6 +218,17 @@ object TrickyStoreScanner {
             recommendedTarget = defaultTarget,
         )
     }
+
+    /** 这个候选路径属于 Oh My Keymint（OMK 运行时目录 / OMK 模块自带 keybox）。 */
+    private fun isOmkPath(path: String): Boolean =
+        path.startsWith("/data/adb/omk/") || path.startsWith("/data/adb/modules/oh_my_keymint/")
+
+    /** 这个候选路径属于 Tricky Store 系（含 teesimulator 这类衍生模块）。 */
+    private fun isTsPath(path: String): Boolean =
+        path.startsWith("/data/adb/tricky_store/") ||
+            path.startsWith("/data/adb/modules/tricky_store/") ||
+            path.startsWith("/data/adb/modules_update/tricky_store/") ||
+            path.startsWith("/data/adb/modules/teesimulator/")
 
     private fun originOf(path: String): String = when {
         path == TS_TARGET -> "Tricky Store 运行时目录"

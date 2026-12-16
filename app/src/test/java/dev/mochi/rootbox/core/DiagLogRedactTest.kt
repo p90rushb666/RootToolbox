@@ -1,19 +1,16 @@
 package dev.mochi.rootbox.core
 
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
 
 /**
- * 诊断日志脱敏的回归测试（设备端）。
+ * 诊断日志脱敏的回归测试（JVM 单测）。
  *
  * 红线：任何进入日志的文本都不能把 keybox 私钥带出去。两条规则——
  * `<PrivateKey>` 块整体替换，80 字符以上的连续 base64 一律替换。
  */
-@RunWith(AndroidJUnit4::class)
 class DiagLogRedactTest {
 
     @Test
@@ -51,6 +48,29 @@ class DiagLogRedactTest {
     fun shortBase64LikeTextIsNotTouched() {
         val short = "QWxhZGRpbjpvcGVuIHNlc2FtZQ=="
         assertEquals(short, DiagLog.redact(short))
+    }
+
+    @Test
+    fun foldedBase64BlockIsRedacted() {
+        // 按 64 列折行的证书 / 私钥：每行都不足 80 字符，旧正则匹配不到，必须整块打码。
+        val line = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo0NTY3ODkw".padEnd(64, 'A')
+        val block = listOf(line, line, line.dropLast(4) + "==").joinToString("\n")
+        val out = DiagLog.redact("before\n" + block + "\nafter")
+
+        assertTrue(out.contains("[REDACTED]"))
+        assertFalse("折行 base64 不能残留", out.contains(line))
+        assertTrue("块外的普通文本要保留", out.contains("before") && out.contains("after"))
+    }
+
+    @Test
+    fun errorLogsIncludeStackFrames() {
+        DiagLog.clear()
+        DiagLog.error("test", "出错了", IllegalStateException("boom"))
+        val entry = DiagLog.entries.value.lastOrNull()
+        assertTrue(entry != null)
+        assertTrue("应包含异常类型与消息", entry!!.message.contains("IllegalStateException: boom"))
+        assertTrue("应包含调用栈帧", entry.message.contains("at "))
+        DiagLog.clear()
     }
 
     @Test

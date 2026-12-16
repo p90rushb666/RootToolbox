@@ -1,11 +1,9 @@
 package dev.mochi.rootbox.core
 
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
-import org.junit.runner.RunWith
 
 /**
  * v2.7.1 回归测试：安装目标路径校验 + 备份目录别名去重。
@@ -14,7 +12,6 @@ import org.junit.runner.RunWith
  * 文件名不能靠 endsWith 蒙混（otherkeybox.xml）；OMK 的目录符号链接
  * （/data/adb/omk/omkdata -> /data/misc/keystore/omk）只能折叠一次，不能重复扫描。
  */
-@RunWith(AndroidJUnit4::class)
 class InstallSafetyTest {
 
     @Test

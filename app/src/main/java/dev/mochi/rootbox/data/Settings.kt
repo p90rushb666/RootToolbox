@@ -32,6 +32,12 @@ data class AppSettings(
      * 默认开启（保持原有体验）；关闭后只在用户手动开启，尊重用户的显式关闭操作。
      */
     val autoRestoreAccessibility: Boolean = true,
+    /**
+     * 用户是否曾经把「无障碍保活」手动开启过。
+     * 只有为 true 时，[autoRestoreAccessibility] 才允许在被系统关闭后自动恢复 ——
+     * 「第一次必须由用户手动开启」，从未开启过时不会用 root 静默打开。
+     */
+    val accessibilityEverEnabled: Boolean = false,
 )
 
 class SettingsStore(context: Context) {
@@ -39,23 +45,36 @@ class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("root_toolbox_settings", Context.MODE_PRIVATE)
 
     fun load(): AppSettings = AppSettings(
-        darkMode = runCatching {
+        darkMode = safe(DarkMode.SYSTEM) {
             DarkMode.valueOf(prefs.getString(KEY_DARK_MODE, DarkMode.SYSTEM.name) ?: DarkMode.SYSTEM.name)
-        }.getOrDefault(DarkMode.SYSTEM),
-        monet = prefs.getBoolean(KEY_MONET, true),
-        keyColor = prefs.getLong(KEY_COLOR, 0L).takeIf { it != 0L },
-        predictiveBack = prefs.getBoolean(KEY_PREDICTIVE, true),
-        autoCheckRoot = prefs.getBoolean(KEY_AUTO_ROOT, true),
-        showGreenBadge = prefs.getBoolean(KEY_GREEN_BADGE, true),
-        showArchivedByDefault = prefs.getBoolean(KEY_ARCHIVED, false),
-        savedTarget = prefs.getString(KEY_TARGET, null)?.takeIf { it.isNotBlank() },
-        keepBackups = prefs.getInt(KEY_KEEP_BACKUPS, 5).coerceIn(1, 50),
-        requireCredential = prefs.getBoolean(KEY_REQUIRE_CREDENTIAL, false),
-        attestationShowDetails = prefs.getBoolean(KEY_ATTEST_DETAILS, true),
-        attestationTimeoutSec = prefs.getInt(KEY_ATTEST_TIMEOUT, 10).coerceIn(5, 30),
-        secureScreen = prefs.getBoolean(KEY_SECURE_SCREEN, false),
-        autoRestoreAccessibility = prefs.getBoolean(KEY_AUTO_ACCESSIBILITY, true),
+        },
+        monet = safe(true) { prefs.getBoolean(KEY_MONET, true) },
+        keyColor = safe(null) { prefs.getLong(KEY_COLOR, 0L).takeIf { it != 0L } },
+        predictiveBack = safe(true) { prefs.getBoolean(KEY_PREDICTIVE, true) },
+        autoCheckRoot = safe(true) { prefs.getBoolean(KEY_AUTO_ROOT, true) },
+        showGreenBadge = safe(true) { prefs.getBoolean(KEY_GREEN_BADGE, true) },
+        showArchivedByDefault = safe(false) { prefs.getBoolean(KEY_ARCHIVED, false) },
+        savedTarget = safe(null) { prefs.getString(KEY_TARGET, null)?.takeIf { it.isNotBlank() } },
+        keepBackups = safe(5) { prefs.getInt(KEY_KEEP_BACKUPS, 5).coerceIn(1, 50) },
+        requireCredential = safe(false) { prefs.getBoolean(KEY_REQUIRE_CREDENTIAL, false) },
+        attestationShowDetails = safe(true) { prefs.getBoolean(KEY_ATTEST_DETAILS, true) },
+        attestationTimeoutSec = safe(10) { prefs.getInt(KEY_ATTEST_TIMEOUT, 10).coerceIn(5, 30) },
+        secureScreen = safe(false) { prefs.getBoolean(KEY_SECURE_SCREEN, false) },
+        autoRestoreAccessibility = safe(true) { prefs.getBoolean(KEY_AUTO_ACCESSIBILITY, true) },
+        accessibilityEverEnabled = safe(false) { prefs.getBoolean(KEY_ACCESSIBILITY_EVER, false) },
     )
+
+    /**
+     * 逐键安全读取：SharedPreferences 里某个键的类型与预期不符（旧版本写过别的类型等）
+     * 会抛 ClassCastException，旧实现只有 darkMode 包了 runCatching，其它键会在启动时直接崩溃。
+     * 这里单个键异常退回默认值，不影响其它设置。
+     */
+    private inline fun <T> safe(default: T, block: () -> T): T =
+        try {
+            block()
+        } catch (_: Exception) {
+            default
+        }
 
     fun save(settings: AppSettings) {
         prefs.edit()
@@ -73,6 +92,7 @@ class SettingsStore(context: Context) {
             .putInt(KEY_ATTEST_TIMEOUT, settings.attestationTimeoutSec)
             .putBoolean(KEY_SECURE_SCREEN, settings.secureScreen)
             .putBoolean(KEY_AUTO_ACCESSIBILITY, settings.autoRestoreAccessibility)
+            .putBoolean(KEY_ACCESSIBILITY_EVER, settings.accessibilityEverEnabled)
             .apply()
     }
 
@@ -91,6 +111,7 @@ class SettingsStore(context: Context) {
         const val KEY_ATTEST_TIMEOUT = "attestation_timeout_sec"
         const val KEY_SECURE_SCREEN = "secure_screen"
         const val KEY_AUTO_ACCESSIBILITY = "auto_restore_accessibility"
+        const val KEY_ACCESSIBILITY_EVER = "accessibility_ever_enabled"
     }
 }
 

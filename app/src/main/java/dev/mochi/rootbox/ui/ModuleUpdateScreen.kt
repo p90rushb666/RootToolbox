@@ -164,7 +164,9 @@ fun ModuleUpdateScreen(
                                 viewModel.cancelModuleDownload(item.module.id)
                             }
                         } else if (!ui.loading) {
-                            val downloaded = ModuleDownloadStore.forModule(ui.files, item.module.id)
+                            val downloaded = ModuleDownloadStore.forModule(
+                                ui.files, item.module.id, ui.items.map { it.module.id },
+                            )
                             if (downloaded != null) {
                                 Row(
                                     Modifier

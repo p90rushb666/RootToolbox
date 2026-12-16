@@ -3,6 +3,7 @@ package dev.mochi.rootbox
 import android.app.Application
 import android.util.Log
 import dev.mochi.rootbox.core.CrashStore
+import dev.mochi.rootbox.core.DexoptRunner
 import dev.mochi.rootbox.core.DiagLog
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiIonicons
@@ -23,6 +24,8 @@ class RootToolboxApplication : Application() {
             previous?.uncaughtException(thread, throwable)
         }
         warmUpIcons()
+        // 上次 dex2oat 改过 dalvik.vm.dex2oat-threads 后进程被杀（finally 没跑到）时，补还原。
+        DexoptRunner.recoverPendingThreadsRestore(this)
     }
 
     /**

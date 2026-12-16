@@ -49,7 +49,8 @@ object BackupStore {
 
     private val stampSeconds = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
     private val stampMinutes = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US)
-    private val nameStamp = Regex("""\.bak\.(\d{8}-\d{4,6})$""")
+    // 允许 `-1` / `-2` 后缀：同一秒内多次安装时 [KeyboxInstaller.uniqueBackupPath] 会追加序号。
+    private val nameStamp = Regex("""\.bak\.(\d{8}-\d{4,6})(?:-\d+)?$""")
 
     /**
      * 目录别名：`/data/adb/omk/omkdata` 是 OMK 安装脚本建的**目录符号链接**
@@ -68,8 +69,9 @@ object BackupStore {
             TrickyStoreScanner.TS_TARGET,
             TrickyStoreScanner.OMK_TARGET,
         )
+            // 只接受通过写入边界的 keybox.xml 路径：不再仅用 startsWith("/") 放行任意路径。
+            .filter { KeyboxInstaller.targetPathError(it) == null }
             .map { it.substringBeforeLast('/', "") }
-            .filter { it.startsWith("/") }
             .map { dirAliases[it] ?: it }
             .distinct()
             .forEach { add(it) }
@@ -199,7 +201,7 @@ object BackupStore {
             return InstallResult(
                 success = false,
                 title = "备份内容已变化",
-                detail = "下载时记录的 SHA-256 与当前文件不一致（期望 ${entry.sha256.take(16)}… / 实际 ${actual.take(16)}…），已中止。",
+                detail = "扫描时记录的 SHA-256 与当前文件不一致（期望 ${entry.sha256.take(16)}… / 实际 ${actual.take(16)}…），已中止。",
                 target = target,
                 backupPath = null,
                 sha256 = actual,
@@ -234,22 +236,54 @@ object BackupStore {
         return removed to failures
     }
 
-    /** Keeps the newest [keep] backups and removes the rest. Returns (removed, kept, failures). */
+    /**
+     * 每个目录各保留最新的 [keep] 个备份，其余删除。返回 (removed, kept, failures)。
+     *
+     * 必须按目录分别计数：Tricky Store 与 OMK 的备份混在一起按时间取前 N 时，
+     * keep=5 也可能把另一个模块目录的备份全部删光。
+     */
     suspend fun prune(entries: List<BackupEntry>, keep: Int): Triple<Int, Int, List<String>> {
         val safeKeep = keep.coerceAtLeast(1)
-        val (kept, doomed) = entries.sortedByDescending { it.timestamp }.let {
-            it.take(safeKeep) to it.drop(safeKeep)
+        val doomed = mutableListOf<BackupEntry>()
+        var kept = 0
+        for ((_, list) in entries.groupBy { it.path.substringBeforeLast('/', "") }) {
+            val sorted = list.sortedByDescending { it.timestamp }
+            kept += minOf(safeKeep, sorted.size)
+            doomed += sorted.drop(safeKeep)
         }
-        if (doomed.isEmpty()) return Triple(0, kept.size, emptyList())
+        if (doomed.isEmpty()) return Triple(0, kept, emptyList())
         val (removed, failures) = delete(doomed)
-        return Triple(removed, kept.size, failures)
+        return Triple(removed, kept, failures)
     }
 
     fun timestampFromName(fileName: String): Long? {
         val match = nameStamp.find(fileName) ?: return null
         val value = match.groupValues[1]
-        val format = if (value.length == 13) stampSeconds else stampMinutes
+        // yyyyMMdd-HHmmss 是 8+1+6=15 位；yyyyMMdd-HHmm 是 8+1+4=13 位。
+        // 旧实现把 13 位当「秒格式」解析，长度判断写反了。
+        val format = if (value.length >= 15) stampSeconds else stampMinutes
         return runCatching { synchronized(format) { format.parse(value)?.time } }.getOrNull()
+    }
+
+    /**
+     * 该 keybox 路径属于哪个模块：`"TS"` / `"OMK"` / null（其它 /data/adb 下的自定义目录）。
+     * 备份自身路径（…keybox.xml.bak…）用 [BackupEntry.targetPath] 映射回 keybox.xml 再判断。
+     */
+    fun moduleOf(path: String?): String? = when {
+        path == null -> null
+        path.startsWith("/data/adb/omk/") || path.startsWith("/data/misc/keystore/omk/") -> "OMK"
+        path.startsWith("/data/adb/tricky_store/") ||
+            path.startsWith("/data/adb/modules/tricky_store/") ||
+            path.startsWith("/data/adb/modules_update/tricky_store/") ||
+            path.startsWith("/data/adb/modules/teesimulator/") -> "TS"
+        else -> null
+    }
+
+    /** 模块展示名；无法归类返回 null。 */
+    fun moduleLabel(path: String?): String? = when (moduleOf(path)) {
+        "TS" -> "Tricky Store"
+        "OMK" -> "Oh My Keymint"
+        else -> null
     }
 
     fun formatTimestamp(entry: BackupEntry): String =

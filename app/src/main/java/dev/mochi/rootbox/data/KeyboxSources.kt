@@ -89,9 +89,10 @@ object KeyboxRepository {
             val serials = entry.optJSONArray("serials")?.length() ?: 0
 
             items += KeyboxItem(
-                // optString 在字段存在但为空串时不会回退到默认值，会导致 uid 退化成 "evoker:"；
-                // 同源同名文件也会撞。回退值带上数组下标，保证绝对唯一。
-                uid = "$EVOKER_ID:${entry.optString("sha256_xml").ifBlank { "#$index:$filename" }}",
+                // uid 必须绝对唯一：索引里两条目 sha256_xml 相同（或字段缺失）时，旧实现会生成相同
+                // uid → LazyColumn 重复 key 直接抛 IllegalArgumentException 崩溃。
+                // 下标参与 uid 构造，从根上保证唯一。
+                uid = "$EVOKER_ID:$index:${entry.optString("sha256_xml").ifBlank { filename }}",
                 sourceId = EVOKER_ID,
                 sourceTitle = EVOKER_TITLE,
                 name = filename,
@@ -142,7 +143,8 @@ object KeyboxRepository {
             val formats = entry.optString("key_format").ifBlank { null }
 
             items += KeyboxItem(
-                uid = "$KOWX712_ID:$id",
+                // 同 Evoker：id 缺失时 optInt 全是 0 会撞 uid，下标参与构造保证唯一。
+                uid = "$KOWX712_ID:$index:$id",
                 sourceId = KOWX712_ID,
                 sourceTitle = KOWX712_TITLE,
                 name = "TAKR $id",

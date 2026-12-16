@@ -73,10 +73,15 @@ object RootChecker {
         val selinux = probe.out.lineSequence().firstOrNull { it.startsWith("SELINUX:") }
             ?.removePrefix("SELINUX:")?.trim()?.ifBlank { null }
 
+        // 精确匹配 probe 里列的固定目录：旧实现用 contains("/ap") 这类子串匹配，
+        // 命中范围取决于字符串长得像不像，而不是目录是否真的存在。
+        val isMagisk = dirs.any { it == "/data/adb/magisk" }
+        val isKernelSu = dirs.any { it == "/data/adb/ksu" || it == "/data/adb/ksud" }
+        val isApatch = dirs.any { it == "/data/adb/ap" || it == "/data/adb/apd" }
         val manager = when {
-            dirs.any { it.contains("magisk") } -> "Magisk"
-            dirs.any { it.contains("ksu") } || dirs.any { it.contains("ksud") } -> "KernelSU"
-            dirs.any { it.contains("/ap") } || dirs.any { it.contains("apd") } -> "APatch"
+            isMagisk -> "Magisk"
+            isKernelSu -> "KernelSU"
+            isApatch -> "APatch"
             else -> "其他 / 未知"
         }
         val detail = dirs.joinToString("\n").ifBlank { null }
@@ -85,7 +90,8 @@ object RootChecker {
         return RootInfo(
             granted = true,
             uid = uid,
-            suPath = suPath ?: "/system/bin/su",
+            // suPath 为 null 时保持 null（界面显示「未找到」）：不再回填一个假的 /system/bin/su。
+            suPath = suPath,
             manager = manager,
             managerDetail = detail,
             selinux = selinux,

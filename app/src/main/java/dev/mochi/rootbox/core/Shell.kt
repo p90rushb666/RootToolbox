@@ -1,10 +1,13 @@
 package dev.mochi.rootbox.core
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 data class ShellResult(
     val code: Int,
@@ -64,20 +67,29 @@ object Shell {
                 outStream.start()
                 errStream.start()
 
-                val finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
-                if (!finished) {
-                    process.destroy()
-                    if (!process.waitFor(2, TimeUnit.SECONDS)) process.destroyForcibly()
+                // 协程取消时把子进程一起结束：否则阻塞中的 waitFor 还会占着 IO 线程
+                // 一直到超时，取消只是「丢弃结果」而不是真的停掉命令。
+                val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+                    if (cause != null) runCatching { process.destroyForcibly() }
                 }
-                outStream.join(2_000)
-                errStream.join(2_000)
-                ShellResult(
-                    code = if (finished) process.exitValue() else -1,
-                    out = outStream.text(),
-                    err = errStream.text(),
-                    timedOut = !finished,
-                    truncated = outStream.truncated || errStream.truncated,
-                )
+                try {
+                    val finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+                    if (!finished) {
+                        process.destroy()
+                        if (!process.waitFor(2, TimeUnit.SECONDS)) process.destroyForcibly()
+                    }
+                    outStream.join(2_000)
+                    errStream.join(2_000)
+                    ShellResult(
+                        code = if (finished) process.exitValue() else -1,
+                        out = outStream.text(),
+                        err = errStream.text(),
+                        timedOut = !finished,
+                        truncated = outStream.truncated || errStream.truncated,
+                    )
+                } finally {
+                    cancelHandle?.dispose()
+                }
             } catch (t: Throwable) {
                 ShellResult(code = -2, out = "", err = "${t.javaClass.simpleName}: ${t.message}")
             }
@@ -97,34 +109,74 @@ object Shell {
     /**
      * Streams [bytes] into [path] as root. Writing through stdin keeps the XML out of any shell
      * quoting rules, which matters because keybox.xml contains `$`, quotes and newlines.
+     *
+     * 注意：
+     * - 写入 stdin 放到独立线程并受 [timeoutMs] 约束：su 等授权 / cat 阻塞时 write 会卡住，
+     *   不能让它绕过超时控制；
+     * - 写 stdin 抛「Broken pipe」通常是 su 已被拒绝或进程提前退出，真实原因在 stderr 里，
+     *   不能把它覆盖掉；
+     * - 协程取消时销毁进程，阻塞的 waitFor 才会立刻返回。
      */
-    suspend fun suWrite(path: String, bytes: ByteArray): ShellResult = withContext(Dispatchers.IO) {
+    suspend fun suWrite(
+        path: String,
+        bytes: ByteArray,
+        timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+    ): ShellResult = withContext(Dispatchers.IO) {
         val quoted = shQuote(path)
+        val started = System.currentTimeMillis()
         val result = try {
             val process = ProcessBuilder("su", "-c", "cat > $quoted").start()
-            val errStream = Drainer(process.errorStream)
             val outStream = Drainer(process.inputStream)
-            errStream.start()
+            val errStream = Drainer(process.errorStream)
             outStream.start()
-            process.outputStream.use { it.write(bytes); it.flush() }
-            val finished = process.waitFor(DEFAULT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-            if (!finished) {
-                process.destroy()
-                process.destroyForcibly()
+            errStream.start()
+            val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+                if (cause != null) runCatching { process.destroyForcibly() }
             }
-            outStream.join(2_000)
-            errStream.join(2_000)
-            ShellResult(
-                code = if (finished) process.exitValue() else -1,
-                out = outStream.text(),
-                err = errStream.text(),
-                timedOut = !finished,
-                truncated = outStream.truncated || errStream.truncated,
-            )
+            try {
+                val writeError = AtomicReference<Throwable?>(null)
+                val writer = Thread({
+                    try {
+                        process.outputStream.use { it.write(bytes); it.flush() }
+                    } catch (t: Throwable) {
+                        writeError.set(t)
+                    }
+                }, "rootbox-shell-stdin").apply {
+                    isDaemon = true
+                    start()
+                }
+                val finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+                if (!finished) {
+                    process.destroy()
+                    if (!process.waitFor(2, TimeUnit.SECONDS)) process.destroyForcibly()
+                }
+                writer.join(2_000)
+                outStream.join(2_000)
+                errStream.join(2_000)
+                val stderr = errStream.text()
+                val err = when {
+                    stderr.isNotBlank() -> stderr
+                    writeError.get() != null -> run {
+                        val t = writeError.get()!!
+                        "${t.javaClass.simpleName}: ${t.message}"
+                    }
+                    else -> ""
+                }
+                ShellResult(
+                    code = if (finished) process.exitValue() else -1,
+                    out = outStream.text(),
+                    err = err,
+                    timedOut = !finished,
+                    truncated = outStream.truncated || errStream.truncated,
+                )
+            } finally {
+                cancelHandle?.dispose()
+            }
         } catch (t: Throwable) {
             ShellResult(code = -2, out = "", err = "${t.javaClass.simpleName}: ${t.message}")
         }
-        DiagLog.info("shell", "write ${bytes.size}B -> $path ${result.brief()}")
+        val summary = "write ${bytes.size}B -> $path ${result.brief()} (${System.currentTimeMillis() - started}ms)"
+        if (result.ok) DiagLog.info("shell", summary) else DiagLog.error("shell", summary)
         result
     }
 

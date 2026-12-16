@@ -191,8 +191,8 @@ object KeyboxParser {
      *
      * @return true 配对 / false 不配对 / null 无法判定（例如加密私钥、未知算法）。
      */
-    private fun privateKeyMatchesCertificate(privateKeyPem: String, certificatePem: String): Boolean? {
-        val keyDer = pemBody(privateKeyPem, "PRIVATEKEY") ?: return null
+    internal fun privateKeyMatchesCertificate(privateKeyPem: String, certificatePem: String): Boolean? {
+        val keyDer = privateKeyDer(privateKeyPem) ?: return null
         val certDer = pemBody(certificatePem, "CERTIFICATE") ?: return null
         val privateKey = runCatching {
             val spec = java.security.spec.PKCS8EncodedKeySpec(keyDer)
@@ -206,9 +206,20 @@ object KeyboxParser {
                 .generateCertificate(ByteArrayInputStream(certDer)) as X509Certificate
         }.getOrNull() ?: return null
 
-        // 摘要算法必须跟着曲线位长走：P-384 / P-521 用 SHA-256 签名会导致长度不匹配、
-        // 验签直接失败，把合法的 keybox 误判成「私钥与证书不配对」。
-        val signatureAlgorithm = when (privateKey.algorithm.uppercase(Locale.US)) {
+        // 公私钥算法类别不同（如 EC 私钥配 RSA 证书）一定是「不配对」，不能返回 null 当「无法判定」放行。
+        val keyAlg = privateKey.algorithm.uppercase(Locale.US)
+        val certAlg = cert.publicKey.algorithm.uppercase(Locale.US)
+        val sameFamily = when {
+            (keyAlg == "EC" || keyAlg == "ECDSA") && (certAlg == "EC" || certAlg == "ECDSA") -> true
+            keyAlg == "RSA" && certAlg == "RSA" -> true
+            else -> false
+        }
+        if (!sameFamily) return false
+
+        // 摘要算法按曲线位长选（P-256→SHA-256、P-384→SHA-384、P-521→SHA-512）。
+        // 注意：ECDSA 允许摘要短于曲线（SHA-256 配 P-384 验签并不「必然失败」），
+        // 这里只是与常见工具链保持一致；旧注释把技术细节说错了。
+        val signatureAlgorithm = when (keyAlg) {
             "EC", "ECDSA" -> {
                 val bits = runCatching {
                     (privateKey as? java.security.interfaces.ECPrivateKey)?.params?.curve?.field?.fieldSize
@@ -222,7 +233,7 @@ object KeyboxParser {
             "RSA" -> "SHA256withRSA"
             else -> return null
         }
-        return runCatching {
+        return try {
             val probe = "rootbox-keybox-pairing-probe".toByteArray()
             val signer = java.security.Signature.getInstance(signatureAlgorithm)
             signer.initSign(privateKey)
@@ -232,7 +243,95 @@ object KeyboxParser {
             verifier.initVerify(cert.publicKey)
             verifier.update(probe)
             verifier.verify(signature)
-        }.getOrNull()
+        } catch (t: Throwable) {
+            // 同类算法下签名 / 验签抛异常通常意味着密钥不配对（曲线号不同、密钥长度不同等），
+            // 不再把它当「无法判定」放行；否则不配对的 keybox 会被判成有效。
+            DiagLog.warn("keybox", "私钥/证书配对验签异常：${t.javaClass.simpleName}: ${t.message}")
+            false
+        }
+    }
+
+    /**
+     * 取私钥 DER：支持 PKCS#8（`BEGIN PRIVATE KEY`）与 SEC1（`BEGIN EC PRIVATE KEY`）。
+     * 旧实现只认 marker "PRIVATEKEY"：SEC1 的 `BEGIN EC PRIVATE KEY` 头没被剥掉，
+     * 头里字母混进 base64 解码出垃圾，配对校验永远拿不到私钥而跳过。
+     */
+    private fun privateKeyDer(pem: String): ByteArray? {
+        val compact = pem.filterNot { it.isWhitespace() }
+        val isSec1 = compact.contains("BEGINECPRIVATEKEY")
+        val marker = if (isSec1) "ECPRIVATEKEY" else "PRIVATEKEY"
+        val wrapped = compact.contains("BEGIN$marker") && compact.contains("END$marker")
+        val body = if (wrapped) {
+            compact.substringAfter("BEGIN$marker").substringBefore("END$marker")
+        } else {
+            compact
+        }.filter { it.isLetterOrDigit() || it == '+' || it == '/' || it == '=' }
+        if (body.length < 32) return null
+        val der = runCatching { java.util.Base64.getDecoder().decode(body) }.getOrNull() ?: return null
+        return if (isSec1) wrapSec1AsPkcs8(der) else der
+    }
+
+    /**
+     * SEC1 ECPrivateKey 不能直接交给 PKCS8EncodedKeySpec：按 RFC 5958 包成
+     * `SEQUENCE { INTEGER 0, SEQUENCE { id-ecPublicKey OID, curve OID }, OCTET STRING(sec1) }`。
+     * 曲线 OID 从 SEC1 的 [0] parameters 里取；缺曲线参数时返回 null（无法判定）。
+     */
+    internal fun wrapSec1AsPkcs8(sec1: ByteArray): ByteArray? {
+        if (sec1.size < 8 || (sec1[0].toInt() and 0xFF) != 0x30) return null
+        val (seqLen, seqOffset) = derLength(sec1, 1) ?: return null
+        val seqEnd = seqOffset + seqLen
+        if (seqEnd > sec1.size) return null
+        var pos = seqOffset
+        var oidTlv: ByteArray? = null
+        val innerBody = java.io.ByteArrayOutputStream()
+        while (pos < seqEnd) {
+            val tag = sec1[pos].toInt() and 0xFF
+            val (len, contentStart) = derLength(sec1, pos + 1) ?: return null
+            val contentEnd = contentStart + len
+            if (contentEnd > seqEnd) return null
+            if (tag == 0xA0) {
+                // parameters [0] EXPLICIT ECParameters：内容应是一个 OID TLV。
+                // 曲线 OID 归 AlgorithmIdentifier 携带；按 OpenSSL 的惯例把它从内层 SEC1 里移除，
+                // 这样包出来的 PKCS#8 与 `openssl pkcs8 -topk8` 输出逐字节一致。
+                val inner = sec1.copyOfRange(contentStart, contentEnd)
+                if (inner.isNotEmpty() && (inner[0].toInt() and 0xFF) == 0x06) oidTlv = inner
+            } else {
+                innerBody.write(sec1, pos, contentEnd - pos)
+            }
+            pos = contentEnd
+        }
+        val curveOid = oidTlv ?: return null
+        val ecPublicKeyOid = byteArrayOf(0x06, 0x07, 0x2A, 0x86.toByte(), 0x48, 0xCE.toByte(), 0x3D, 0x02, 0x01)
+        val algorithm = derTlv(0x30, ecPublicKeyOid + curveOid)
+        val version = byteArrayOf(0x02, 0x01, 0x00)
+        val innerSec1 = derTlv(0x30, innerBody.toByteArray())
+        val octet = derTlv(0x04, innerSec1)
+        return derTlv(0x30, version + algorithm + octet)
+    }
+
+    /** 读取 DER 长度字段：返回 (内容长度, 内容起始偏移)。 */
+    private fun derLength(data: ByteArray, offset: Int): Pair<Int, Int>? {
+        if (offset >= data.size) return null
+        val first = data[offset].toInt() and 0xFF
+        if (first < 0x80) return first to offset + 1
+        val count = first and 0x7F
+        if (count == 0 || count > 4 || offset + 1 + count > data.size) return null
+        var len = 0L
+        for (i in 0 until count) {
+            len = (len shl 8) or (data[offset + 1 + i].toInt() and 0xFF).toLong()
+        }
+        if (len < 0 || len > Int.MAX_VALUE) return null
+        return len.toInt() to (offset + 1 + count)
+    }
+
+    private fun derTlv(tag: Int, content: ByteArray): ByteArray {
+        val len = content.size
+        val header = when {
+            len < 0x80 -> byteArrayOf(tag.toByte(), len.toByte())
+            len < 0x100 -> byteArrayOf(tag.toByte(), 0x81.toByte(), len.toByte())
+            else -> byteArrayOf(tag.toByte(), 0x82.toByte(), (len shr 8).toByte(), (len and 0xFF).toByte())
+        }
+        return header + content
     }
 
     /** 去掉 PEM 头尾与空白后按 base64 解码；解不出来返回 null。 */
@@ -244,7 +343,7 @@ object KeyboxParser {
             compact
         }.filter { it.isLetterOrDigit() || it == '+' || it == '/' || it == '=' }
         if (body.length < 32) return null
-        return runCatching { android.util.Base64.decode(body, android.util.Base64.DEFAULT) }.getOrNull()
+        return runCatching { java.util.Base64.getDecoder().decode(body) }.getOrNull()
     }
 
     private fun parseCertificate(pem: String): Long? = try {
@@ -257,7 +356,7 @@ object KeyboxParser {
         if (body.length < 64) {
             null
         } else {
-            val der = android.util.Base64.decode(body, android.util.Base64.DEFAULT)
+            val der = java.util.Base64.getDecoder().decode(body)
             val certificate = CertificateFactory.getInstance("X.509")
                 .generateCertificate(ByteArrayInputStream(der)) as X509Certificate
             certificate.notAfter.time
