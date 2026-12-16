@@ -20,7 +20,7 @@
 | --- | --- |
 | **Root 环境检测** | 授权状态、Shell 身份、`su` 路径、SELinux、Root 管理方式；冷启动自动检测，可随时手动重测 |
 | **模块识别** | 自动区分 Tricky Store 与 Oh My Keymint，显示版本与 daemon 运行状态 |
-| **模块加载确认** | 已加载 / 待重启 / 未安装 / 未知 四态，附判定依据 |
+| **模块运行检测** | 检测当前是 Tricky Store 还是 Oh My Keymint 在运行；两者同时在运行会提示冲突，待重启更新单独提示 |
 | **Keybox 在线索引** | 聚合两个第三方源，展示状态四态（有效 / 已过期 / 已吊销 / 状态未知）、三绿评级、到期时间与 SHA-256 |
 | **安装预览** | 两阶段提交：先下载解析校验，确认后才写入 |
 | **安全替换** | 备份 → 写临时文件 → 改属性 → 原子替换 → 回读校验，失败自动回滚 |
@@ -73,7 +73,7 @@
 
 > 当前 release 复用 debug 签名，方便直接安装测试。正式分发前请换成自己的签名配置，**切勿提交 keystore**。
 
-**版本约束**：锁定 `mochi-compose:0.3.0` / `mochi-icons:0.3.0`。这两个库的 POM 以 Compose BOM 2025.04.01（Compose 1.8.x）为编译基线，本项目在 Compose 1.10.6 + Kotlin 2.3 上运行 —— 该组合未经库作者声明，升级 Compose 前请先在真机回归。请勿单独升级 Compose（1.12 会要求 AGP 9.1 与 compileSdk 37）。当前组合：AGP 8.13.2 · Kotlin 2.3.21 · Gradle 8.14.3 · Compose 1.10.6 · compileSdk 36 · minSdk 29。`gradle.properties` 的 `android.overridePathCheck=true` 用于兼容非 ASCII 路径，请保留。
+**版本约束**：锁定 `mochi-compose:0.5.0` / `mochi-icons:0.5.0`。0.5.0 的 Android 制品以 Compose BOM 2026.02.00（Compose 1.10.3）为编译基线，本项目在 Compose 1.10.6 + Kotlin 2.3 上运行（同属 1.10 线）；升级 Compose 前仍请先在真机回归。请勿单独升级 Compose（1.12 会要求 AGP 9.1 与 compileSdk 37）。当前组合：AGP 8.13.2 · Kotlin 2.3.21 · Gradle 8.14.3 · Compose 1.10.6 · compileSdk 36 · minSdk 29。`gradle.properties` 的 `android.overridePathCheck=true` 用于兼容非 ASCII 路径，请保留。
 
 ## 目录结构
 
@@ -102,7 +102,7 @@ modules/index.json   # 模块下载索引（同时打包进 APK 作为兜底）
 - **dex2oat 需要 Root**：线程控制是否生效取决于 ROM，失败会逐条记录。
 - **密钥检测依赖厂商认证**：模拟器或无 GMS 认证设备只能得到「未知根 / AOSP 软件根」。
 - **吊销列表需联网**：本地从未缓存过时，首次检测会尝试拉取一次（最多 8 秒，国内可能需要 VPN）；之后始终使用本地缓存，超过 24 小时会在结果页提示「需要更新吊销列表」，可手动更新。
-- **模块加载状态是静态证据**：不代表运行中的进程已注入。
+- **模块运行状态取自运行中的进程**：Tricky Store 以 `TrickyStore` 进程为准，Oh My Keymint 以 `keymint-daemon` 进程为准；被系统隐藏进程或权限受限时可能显示「未运行」。
 - **在线索引与更新源不受本项目管理**，内容随时可能变化。
 - **`QUERY_ALL_PACKAGES`**：dex2oat 需列出全部应用才能按范围编译，仅在本机使用、不上传。
 

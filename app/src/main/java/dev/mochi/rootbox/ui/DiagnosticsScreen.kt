@@ -21,7 +21,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem
-import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.basic.MochiEmptyState
+import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.list.rows
@@ -63,9 +64,9 @@ fun DiagnosticsScreen(
                     onClick = {
                         copyToClipboard(buildReport(state, log, crashReport), "已复制全部日志")
                     },
-                    navId = "diag.actions",
+                    navId = "diag.copy",
                     contentKey = "copy",
-                ) { MochiIonicon("copy", contentDescription = "复制全部日志") }
+                ) { MochiLucideIcon("copy", contentDescription = "复制全部日志") }
                 MochiBarGroupItem(
                     onClick = {
                         val errors = log.filter { it.level != LogLevel.INFO }
@@ -74,9 +75,9 @@ fun DiagnosticsScreen(
                             "已复制错误日志",
                         )
                     },
-                    navId = "diag.actions",
+                    navId = "diag.copyErrors",
                     contentKey = "copy-errors",
-                ) { MochiIonicon("alert-circle", contentDescription = "复制错误日志") }
+                ) { MochiLucideIcon("circle-exclamation-point", contentDescription = "复制错误日志") }
             }
         },
     ) {
@@ -158,7 +159,13 @@ fun DiagnosticsScreen(
             },
         ) {
             if (visibleLog.isEmpty()) {
-                row(key = "empty") { MochiListRow("还没有日志", subtitle = "操作之后会在这里留下记录") }
+                row(key = "empty") {
+                    MochiEmptyState(
+                        title = "还没有日志",
+                        message = "操作之后会在这里留下记录",
+                        icon = { MochiLucideIcon("file-text") },
+                    )
+                }
             } else {
                 rows(count = visibleLog.size, key = { index -> index }) { index ->
                     val entry = visibleLog[index]

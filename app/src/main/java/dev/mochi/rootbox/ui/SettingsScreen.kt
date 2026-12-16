@@ -1,14 +1,10 @@
 package dev.mochi.rootbox.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -16,10 +12,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.data.AppSettings
@@ -33,17 +29,14 @@ import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.MochiChip
 import ui.feice.mochi.basic.MochiChipGroup
-import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.MochiSwitch
-import ui.feice.mochi.basic.MochiTextField
 import ui.feice.mochi.basic.Text
-import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.list.MochiListPickerRow
 import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.MochiListSliderRow
 import ui.feice.mochi.list.mochiListSection
-import ui.feice.mochi.navigation.LocalMochiBottomBarInset
-import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
-import ui.feice.mochi.theme.MochiTheme
+import ui.feice.mochi.navigation.MochiLazyLargeTitleScaffold
 
 @Composable
 fun SettingsScreen(
@@ -55,7 +48,7 @@ fun SettingsScreen(
 ) {
     var showRevocationDialog by remember { mutableStateOf(false) }
 
-    MochiLazyCompactTitleScaffold(
+    MochiLazyLargeTitleScaffold(
         title = "设置",
         subtitle = "外观与行为",
         navigationIcon = navigationIcon,
@@ -69,7 +62,7 @@ fun SettingsScreen(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     MochiSegmentedControl(
                         selectedIndex = when (settings.darkMode) {
@@ -102,7 +95,7 @@ fun SettingsScreen(
                 MochiChipGroup(
                     modifier = Modifier.fillMaxWidth(),
                     wrap = true,
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     SeedColors.forEach { (name, value) ->
                         MochiChip(
@@ -141,9 +134,6 @@ fun SettingsScreen(
                     },
                 )
             }
-        }
-
-        mochiListSection(key = "interaction", header = "交互") {
             row(key = "predictive") {
                 MochiListRow(
                     title = "预测性返回手势",
@@ -171,37 +161,15 @@ fun SettingsScreen(
                 )
             }
             row(key = "keep-backups") {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                ) {
-                    Text("保留最近 N 个备份", style = MochiTheme.textStyles.bodyLarge)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "批量清理时只保留最新的 N 个 .bak 文件",
-                        style = MochiTheme.textStyles.footnote,
-                        color = MochiTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        MochiIconButton(
-                            onClick = { viewModel.setKeepBackups(settings.keepBackups - 1) },
-                            style = ui.feice.mochi.basic.MochiButtonStyle.Tonal,
-                            size = 36.dp,
-                        ) { MochiIonicon("remove", contentDescription = "减少") }
-                        Text("${settings.keepBackups} 个", style = MochiTheme.textStyles.bodyLarge)
-                        MochiIconButton(
-                            onClick = { viewModel.setKeepBackups(settings.keepBackups + 1) },
-                            style = ui.feice.mochi.basic.MochiButtonStyle.Tonal,
-                            size = 36.dp,
-                        ) { MochiIonicon("add", contentDescription = "增加") }
-                    }
-                }
+                MochiListSliderRow(
+                    value = settings.keepBackups.toFloat(),
+                    onValueChange = { viewModel.setKeepBackups(it.roundToInt()) },
+                    valueRange = 1f..20f,
+                    steps = 18,
+                    title = "保留最近 N 个备份",
+                    valueText = "${settings.keepBackups} 个",
+                    supportingText = "批量清理时每个目录各保留最新的 N 个 .bak 文件",
+                )
             }
         }
 
@@ -225,7 +193,7 @@ fun SettingsScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     MochiButton(
                         onClick = {
@@ -247,8 +215,8 @@ fun SettingsScreen(
 
         mochiListSection(
             key = "security",
-            header = "安全",
-            footer = "写入前校验设备凭据：每次真正落盘前验证一次锁屏 PIN / 图案 / 生物识别。禁止截屏：给窗口加 FLAG_SECURE，截屏与录屏都会变成黑屏。",
+            header = "安全与检测",
+            footer = "写入前校验设备凭据：每次真正落盘前验证一次锁屏 PIN / 图案 / 生物识别。禁止截屏：给窗口加 FLAG_SECURE，截屏与录屏都会变成黑屏。检测超时：个别设备 Keystore 可能卡住，超时后显示「无法检测」。",
         ) {
             row(key = "credential") {
                 MochiListRow(
@@ -276,60 +244,40 @@ fun SettingsScreen(
                     },
                 )
             }
-        }
-
-        mochiListSection(
-            key = "attestation",
-            header = "密钥检测",
-            footer = "无需 Root · 吊销列表联网获取",
-        ) {
             row(key = "details") {
                 MochiListRow(
                     title = "显示证书链与明细",
                     subtitle = "关闭后只显示「有效 / 无效」结论",
                     trailing = {
-                        MochiSwitch(settings.attestationShowDetails, { viewModel.setAttestationShowDetails(it) })
+                        MochiSwitch(
+                            settings.attestationShowDetails,
+                            { viewModel.setAttestationShowDetails(it) },
+                        )
                     },
                 )
             }
             row(key = "timeout") {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                ) {
-                    Text("检测超时", style = MochiTheme.textStyles.bodyLarge)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "个别设备 Keystore 可能卡住，超时后显示「无法检测」",
-                        style = MochiTheme.textStyles.footnote,
-                        color = MochiTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    MochiSegmentedControl(
-                        selectedIndex = when (settings.attestationTimeoutSec) {
-                            5 -> 0
-                            20 -> 2
-                            else -> 1
-                        },
-                        onSelect = { index ->
-                            viewModel.setAttestationTimeout(
-                                when (index) {
-                                    0 -> 5
-                                    2 -> 20
-                                    else -> 10
-                                },
-                            )
-                        },
-                        items = persistentListOf("5 秒", "10 秒", "20 秒"),
-                    )
-                }
+                MochiListPickerRow(
+                    title = "检测超时",
+                    options = persistentListOf("5 秒", "10 秒", "20 秒"),
+                    selectedIndex = when (settings.attestationTimeoutSec) {
+                        5 -> 0
+                        20 -> 2
+                        else -> 1
+                    },
+                    onSelect = { index ->
+                        viewModel.setAttestationTimeout(
+                            when (index) {
+                                0 -> 5
+                                2 -> 20
+                                else -> 10
+                            },
+                        )
+                    },
+                )
             }
         }
 
-        item(key = "bottom-space") {
-            Spacer(Modifier.height(LocalMochiBottomBarInset.current + 24.dp))
-        }
     }
 
     MochiDialog(
@@ -342,6 +290,7 @@ fun SettingsScreen(
             MochiDialogAction("取消", MochiDialogActionRole.Cancel),
             MochiDialogAction(
                 label = "获取",
+                role = MochiDialogActionRole.Primary,
                 onClick = {
                     showRevocationDialog = false
                     viewModel.refreshRevocationList()

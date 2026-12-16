@@ -29,6 +29,7 @@ import dev.mochi.rootbox.core.CatalogCategory
 import dev.mochi.rootbox.core.CatalogDownload
 import dev.mochi.rootbox.core.CatalogModule
 import dev.mochi.rootbox.core.ModuleRelease
+import dev.mochi.rootbox.core.CatalogDownloadStore
 import dev.mochi.rootbox.core.openCatalogFile
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiButton
@@ -37,14 +38,13 @@ import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
-import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiProgressBar
 import ui.feice.mochi.basic.MochiProgressRing
 import ui.feice.mochi.basic.Text
-import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
-import ui.feice.mochi.navigation.LocalMochiBottomBarInset
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
 import ui.feice.mochi.theme.MochiTheme
 
@@ -69,15 +69,15 @@ fun ModuleCatalogScreen(
         subtitle = when {
             ui.loadingIndex -> "正在加载索引…"
             ui.loadingReleases -> "正在查询版本 ${ui.releaseChecked}/${ui.releaseTotal}"
-            else -> "${ui.index.modules.size} 个模块 · 索引来源 ${ui.indexSource}"
+            else -> "${ui.index.modules.size} 个模块，索引来源 ${ui.indexSource}"
         },
         navigationIcon = navigationIcon,
         actions = {
-            MochiIconButton(
+            MochiBarIconButton(
                 onClick = onOpenDownloads,
-                style = MochiButtonStyle.Tonal,
-                size = 36.dp,
-            ) { MochiIonicon("folder-open", contentDescription = "下载管理") }
+                navId = "catalog.downloads",
+                contentKey = "downloads",
+            ) { MochiLucideIcon("folder-open", contentDescription = "下载管理") }
         },
     ) {
         // 顶部索引状态与进度
@@ -103,7 +103,7 @@ fun ModuleCatalogScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             MochiProgressRing(
@@ -131,13 +131,15 @@ fun ModuleCatalogScreen(
         }
 
         if (ui.error != null) {
-            item(key = "error") {
-                MochiListRow(
-                    title = "提示",
-                    subtitle = ui.error,
-                    destructive = true,
-                    leading = { MochiIonicon("alert-circle") },
-                )
+            mochiListSection(key = "error") {
+                row(key = "error-row") {
+                    MochiListRow(
+                        title = "提示",
+                        subtitle = ui.error,
+                        destructive = true,
+                        leading = { MochiLucideIcon("circle-exclamation-point") },
+                    )
+                }
             }
         }
 
@@ -154,16 +156,13 @@ fun ModuleCatalogScreen(
                         subtitle = "${modules.size} 个模块",
                         chevron = true,
                         enabled = ui.indexReady,
-                        leading = { MochiIonicon(categoryIcon(category.id)) },
+                        leading = { MochiLucideIcon(categoryIcon(category.id)) },
                         onClick = { onOpenCategory(category) },
                     )
                 }
             }
         }
 
-        item(key = "bottom-space") {
-            Spacer(Modifier.height(LocalMochiBottomBarInset.current + 24.dp))
-        }
     }
 }
 
@@ -193,7 +192,7 @@ fun ModuleCategoryScreen(
                 MochiEmptyState(
                     title = "该分类暂无模块",
                     message = "模块索引可能已更新，返回刷新后再试。",
-                    icon = { MochiIonicon("cube") },
+                    icon = { MochiLucideIcon("box") },
                 )
             }
         }
@@ -204,7 +203,7 @@ fun ModuleCategoryScreen(
                         module = module,
                         release = ui.releases[module.repo],
                         progress = ui.downloading[module.id],
-                        file = dev.mochi.rootbox.core.CatalogDownloadStore.findIn(
+                        file = CatalogDownloadStore.findIn(
                             ui.files, module.id, modules.map { it.id },
                         ),
                         onDownload = { viewModel.downloadCatalogModule(module) },
@@ -219,9 +218,6 @@ fun ModuleCategoryScreen(
             }
         }
 
-        item(key = "bottom-space") {
-            Spacer(Modifier.height(LocalMochiBottomBarInset.current + 24.dp))
-        }
     }
 }
 
@@ -243,7 +239,7 @@ private fun CatalogModuleRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -262,8 +258,8 @@ private fun CatalogModuleRow(
                 Text(
                     buildString {
                         append(module.repo)
-                        if (version != null) append(" · $version")
-                        release?.asset?.let { append(" · ${formatBytes(it.size)}") }
+                        if (version != null) append("，$version")
+                        release?.asset?.let { append("，${formatBytes(it.size)}") }
                     },
                     style = textStyles.footnote,
                     color = scheme.onSurfaceVariant,
@@ -319,7 +315,7 @@ private fun DownloadBlock(progress: DownloadProgress) {
             Spacer(Modifier.width(10.dp))
             Text(
                 if (progress.total > 0) {
-                    "${formatBytes(progress.read)} / ${formatBytes(progress.total)} · ${(animated * 100).toInt()}%"
+                    "${formatBytes(progress.read)} / ${formatBytes(progress.total)}，${(animated * 100).toInt()}%"
                 } else {
                     "${formatBytes(progress.read)} 已下载"
                 },
@@ -353,7 +349,7 @@ fun ModuleDownloadsScreen(
 
     MochiLazyCompactTitleScaffold(
         title = "下载管理",
-        subtitle = "${ui.files.size} 个文件 · ${formatBytes(ui.files.sumOf { it.size })}",
+        subtitle = "${ui.files.size} 个文件，共 ${formatBytes(ui.files.sumOf { it.size })}",
         navigationIcon = navigationIcon,
     ) {
         mochiListSection(
@@ -363,9 +359,10 @@ fun ModuleDownloadsScreen(
         ) {
             if (ui.files.isEmpty()) {
                 row(key = "empty") {
-                    MochiListRow(
+                    MochiEmptyState(
                         title = "还没有下载文件",
-                        subtitle = "去「模块下载」页挑一个模块试试",
+                        message = "去「模块下载」页挑一个模块试试",
+                        icon = { MochiLucideIcon("download") },
                     )
                 }
             }
@@ -374,11 +371,11 @@ fun ModuleDownloadsScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
                         Text(file.name, style = MochiTheme.textStyles.bodyMedium)
                         Text(
-                            "${formatBytes(file.size)} · ${formatDateTime(file.modifiedAt)}",
+                            "${formatBytes(file.size)}，${formatDateTime(file.modifiedAt)}",
                             style = MochiTheme.textStyles.footnote,
                             color = scheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 2.dp),
@@ -416,23 +413,17 @@ fun ModuleDownloadsScreen(
         }
 
         if (ui.files.isNotEmpty()) {
-            item(key = "clear") {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                ) {
-                    MochiButton(
+            mochiListSection(key = "clear") {
+                row(key = "clear-action") {
+                    MochiListRow(
+                        title = "清空全部下载",
+                        destructive = true,
                         onClick = { confirmClear = true },
-                        style = MochiButtonStyle.Tonal,
-                    ) { Text("清空全部下载") }
+                    )
                 }
             }
         }
 
-        item(key = "bottom-space") {
-            Spacer(Modifier.height(LocalMochiBottomBarInset.current + 24.dp))
-        }
     }
 
     MochiDialog(
@@ -476,10 +467,10 @@ fun ModuleDownloadsScreen(
 private fun categoryIcon(id: String): String = when (id) {
     "root" -> "key"
     "zygisk" -> "git-branch"
-    "lsposed" -> "cube"
-    "hide" -> "lock-closed"
+    "lsposed" -> "box"
+    "hide" -> "lock"
     "meta" -> "layers"
-    "tee" -> "shield-checkmark"
+    "tee" -> "shield-check"
     "ad" -> "ban"
-    else -> "apps"
+    else -> "layout-grid"
 }

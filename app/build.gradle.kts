@@ -14,8 +14,8 @@ android {
         applicationId = "dev.mochi.rootbox"
         minSdk = 29
         targetSdk = 36
-        versionCode = 15
-        versionName = "2.8.0"
+        versionCode = 16
+        versionName = "2.9.0"
     }
 
     // 正式签名：项目根目录存在 keystore.properties 时启用，否则回退 debug 签名（保持本地可直接安装）。
@@ -87,9 +87,8 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
-    // mochi-compose 0.3.0 的 POM 以 Compose BOM 2025.04.01（Compose 1.8.x）为编译基线；
-    // 本项目固定用 Compose 1.10.6 运行（Compose 1.12 会要求 AGP 9.1 与 compileSdk 37）。
-    // 库在 1.10.6 上的行为未经作者声明，升级 Compose 前请先在真机回归。
+    // mochi-compose 0.5.0 的 Android 制品编译基线为 Compose BOM 2026.02.00（Compose 1.10.3）；
+    // 本项目固定用 Compose 1.10.6 运行（同属 1.10 线；Compose 1.12 会要求 AGP 9.1 与 compileSdk 37）。
     val composeVersion = "1.10.6"
     implementation("androidx.compose.ui:ui:$composeVersion")
     implementation("androidx.compose.ui:ui-graphics:$composeVersion")
@@ -104,8 +103,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("org.jetbrains.kotlinx:kotlinx-collections-immutable:0.5.2")
 
-    implementation("io.github.feice11:mochi-compose:0.3.0")
-    implementation("io.github.feice11:mochi-icons:0.3.0")
+    implementation("io.github.feice11:mochi-compose:0.5.0")
+    implementation("io.github.feice11:mochi-icons:0.5.0")
 
     // 纯 JVM 单测（app/src/test，JUnit 4）：日志脱敏、路径校验、版本比较、模块文件名等纯逻辑。
     // 运行：./gradlew :app:testDebugUnitTest（CI 同此命令）。

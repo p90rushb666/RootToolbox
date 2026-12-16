@@ -59,14 +59,13 @@ import ui.feice.mochi.basic.MochiChipGroup
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
-import ui.feice.mochi.basic.MochiProgressBar
 import ui.feice.mochi.basic.MochiProgressRing
 import ui.feice.mochi.basic.MochiStepSlider
 import ui.feice.mochi.basic.Text
-import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.icons.MochiLucideIcon
+import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
-import ui.feice.mochi.navigation.LocalMochiBottomBarInset
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
 import ui.feice.mochi.theme.MochiTheme
 
@@ -155,39 +154,45 @@ fun DexoptScreen(
     ) {
         // 开始编译 + 当前设置摘要（最顶部）
         item(key = "start") {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-            ) {
-                MochiButton(
-                    onClick = { viewModel.startDexopt() },
-                    style = MochiButtonStyle.Filled,
-                    enabled = !runtime.running && scopeCount > 0 && state.root?.granted == true,
-                    modifier = Modifier.fillMaxWidth(),
+            MochiListCard {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
+                    Box(
+                        Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        MochiButton(
+                            onClick = { viewModel.startDexopt() },
+                            style = MochiButtonStyle.Filled,
+                            enabled = !runtime.running && scopeCount > 0 && state.root?.granted == true,
+                        ) {
+                            Text(
+                                when {
+                                    state.root?.granted != true -> "需要 Root 权限"
+                                    runtime.running -> "正在编译…"
+                                    scopeCount == 0 -> "没有可编译的应用"
+                                    else -> "开始编译 $scopeCount 个应用"
+                                },
+                            )
+                        }
+                    }
                     Text(
-                        when {
-                            state.root?.granted != true -> "需要 Root 权限"
-                            runtime.running -> "正在编译…"
-                            scopeCount == 0 -> "没有可编译的应用"
-                            else -> "开始编译 $scopeCount 个应用"
-                        },
-                    )
-                }
-                Text(
-                    "范围：${ui.scope.label}（$scopeCount 个） · 模式：${ui.mode.label} · 线程：${ui.threads.label}",
-                    style = MochiTheme.textStyles.footnote,
-                    color = scheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-                if (ui.loadingApps) {
-                    Text(
-                        "正在读取应用列表…",
+                        "范围：${ui.scope.label}（$scopeCount 个），模式：${ui.mode.label}，线程：${ui.threads.label}",
                         style = MochiTheme.textStyles.footnote,
-                        color = scheme.outline,
-                        modifier = Modifier.padding(top = 2.dp),
+                        color = scheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
                     )
+                    if (ui.loadingApps) {
+                        Text(
+                            "正在读取应用列表…",
+                            style = MochiTheme.textStyles.footnote,
+                            color = scheme.outline,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
                 }
             }
         }
@@ -209,7 +214,7 @@ fun DexoptScreen(
                 MochiChipGroup(
                     modifier = Modifier.fillMaxWidth(),
                     wrap = true,
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     DexoptScope.entries.forEach { scope ->
                         val count = if (scope.includeSystem) ui.apps.size else ui.apps.count { !it.isSystem }
@@ -228,7 +233,7 @@ fun DexoptScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     MochiStepSlider(
                         value = DexoptMode.entries.indexOf(ui.mode),
@@ -240,7 +245,7 @@ fun DexoptScreen(
                     )
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        MochiIonicon(ui.mode.iconName)
+                        MochiLucideIcon(ui.mode.iconName)
                         Spacer(Modifier.width(6.dp))
                         Text(ui.mode.label, style = MochiTheme.textStyles.bodyLarge)
                     }
@@ -263,7 +268,7 @@ fun DexoptScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     MochiStepSlider(
                         value = DexoptThreads.entries.indexOf(ui.threads),
@@ -275,7 +280,7 @@ fun DexoptScreen(
                     )
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        MochiIonicon(ui.threads.iconName)
+                        MochiLucideIcon(ui.threads.iconName)
                         Spacer(Modifier.width(6.dp))
                         Text(ui.threads.label, style = MochiTheme.textStyles.bodyLarge)
                     }
@@ -365,7 +370,7 @@ fun DexoptScreen(
                     row(key = "report-${report.id}-$index") {
                         MochiListRow(
                             title = formatDateTime(report.finishedAt),
-                            subtitle = "成功 ${report.done} · 失败 ${report.failed} · ${threadLabel(report.threads)}",
+                            subtitle = "成功 ${report.done}，失败 ${report.failed}，${threadLabel(report.threads)}",
                             value = if (report.failed == 0) "全部成功" else "有失败",
                             destructive = report.failed > 0,
                         )
@@ -374,9 +379,6 @@ fun DexoptScreen(
             }
         }
 
-        item(key = "bottom-space") {
-            Spacer(Modifier.height(LocalMochiBottomBarInset.current + 24.dp))
-        }
     }
 
     MochiDialog(
@@ -415,7 +417,7 @@ private fun LazyListScope.DexoptStatusCard(
             MochiListRow(
                 title = "尚未开始",
                 subtitle = "选择范围、模式、线程后，点顶部「开始编译」。",
-                leading = { MochiIonicon("cube") },
+                leading = { MochiLucideIcon("box") },
             )
         }
 
@@ -438,7 +440,7 @@ private fun LazyListScope.runningItem(runtime: dev.mochi.rootbox.core.DexoptRunt
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 MochiProgressRing(progress = animated, size = 34.dp)
@@ -446,7 +448,7 @@ private fun LazyListScope.runningItem(runtime: dev.mochi.rootbox.core.DexoptRunt
                 Column(Modifier.weight(1f)) {
                     Text(runtime.currentLabel ?: "准备中…", style = MochiTheme.textStyles.bodyLarge)
                     Text(
-                        "${runtime.done + runtime.failed} / ${runtime.total} · 失败 ${runtime.failed}",
+                        "${runtime.done + runtime.failed} / ${runtime.total}，失败 ${runtime.failed}",
                         style = MochiTheme.textStyles.footnote,
                         color = scheme.onSurfaceVariant,
                     )
@@ -492,7 +494,7 @@ private fun LazyListScope.pausedItem(
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Text("上次任务未完成", style = MochiTheme.textStyles.bodyLarge)
             Text(
@@ -519,11 +521,11 @@ private fun LazyListScope.finishedItem(
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Text("编译完成", style = MochiTheme.textStyles.bodyLarge)
             Text(
-                "成功 ${saved.done.size} · 失败 ${saved.failed.size}",
+                "成功 ${saved.done.size}，失败 ${saved.failed.size}",
                 style = MochiTheme.textStyles.footnote,
                 color = if (saved.failed.isEmpty()) scheme.onSurfaceVariant else scheme.error,
                 modifier = Modifier.padding(top = 2.dp),
@@ -542,7 +544,7 @@ private fun LazyListScope.finishedItem(
                 title = saved.labels[pkg] ?: pkg,
                 subtitle = error,
                 destructive = true,
-                leading = { MochiIonicon("alert-circle") },
+                leading = { MochiLucideIcon("circle-exclamation-point") },
             )
         }
     }
@@ -550,16 +552,16 @@ private fun LazyListScope.finishedItem(
 
 private val DexoptMode.iconName: String
     get() = when (this) {
-        DexoptMode.QUICKEN -> "flash-outline"
+        DexoptMode.QUICKEN -> "zap"
         DexoptMode.SPEED_PROFILE -> "flame"
-        DexoptMode.SPEED -> "speedometer"
+        DexoptMode.SPEED -> "gauge"
     }
 
 private val DexoptThreads.iconName: String
     get() = when (this) {
         DexoptThreads.SYSTEM -> "settings"
-        DexoptThreads.ALL -> "flash"
-        else -> "options"
+        DexoptThreads.ALL -> "zap"
+        else -> "sliders-horizontal"
     }
 
 private fun threadLabel(threads: Int): String =

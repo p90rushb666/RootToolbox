@@ -18,6 +18,8 @@ data class KeyboxMeta(
     val declaredCertificates: Int?,
     val certificateCount: Int,
     val earliestExpiry: Long?,
+    /** 与 [earliestExpiry] 同一张证书的 notBefore，用来自算「剩余有效期百分比」。 */
+    val earliestIssuedAt: Long? = null,
     val sha256: String,
     val size: Int,
     val error: String? = null,
@@ -47,7 +49,7 @@ object KeyboxParser {
         var declaredCerts: Int? = null
         var privateKeys = 0
         var certificates = 0
-        val expiryCandidates = mutableListOf<Long>()
+        val validityCandidates = mutableListOf<CertValidity>()
         var sawRootTag = false
         var currentTag: String? = null
         val certificateBuffer = StringBuilder()
@@ -106,7 +108,7 @@ object KeyboxParser {
                             "Certificate" -> {
                                 certificates++
                                 val text = certificateBuffer.toString()
-                                parseCertificate(text)?.let { expiryCandidates += it }
+                                parseCertificate(text)?.let { validityCandidates += it }
                                 if (currentCertificate == null) currentCertificate = text
                             }
                             "PrivateKey" -> {
@@ -164,6 +166,8 @@ object KeyboxParser {
             DiagLog.info("keybox", "私钥/证书配对校验通过 $pairChecked 组")
         }
 
+        // 同一张证书的签发/到期时间一起取：百分比 = 剩余时间 / 该证书自身总有效期。
+        val earliest = validityCandidates.minByOrNull { it.expiresAt }
         return KeyboxMeta(
             valid = error == null,
             keyboxCount = keyboxCount,
@@ -171,7 +175,8 @@ object KeyboxParser {
             algorithm = algorithm,
             declaredCertificates = declaredCerts,
             certificateCount = certificates,
-            earliestExpiry = expiryCandidates.minOrNull(),
+            earliestExpiry = earliest?.expiresAt,
+            earliestIssuedAt = earliest?.issuedAt,
             sha256 = sha,
             size = bytes.size,
             error = error,
@@ -346,7 +351,9 @@ object KeyboxParser {
         return runCatching { java.util.Base64.getDecoder().decode(body) }.getOrNull()
     }
 
-    private fun parseCertificate(pem: String): Long? = try {
+    private data class CertValidity(val issuedAt: Long, val expiresAt: Long)
+
+    private fun parseCertificate(pem: String): CertValidity? = try {
         val compact = pem.filterNot { it.isWhitespace() }
         val body = if (compact.contains("BEGINCERTIFICATE")) {
             compact.substringAfter("BEGINCERTIFICATE").substringBefore("ENDCERTIFICATE")
@@ -359,7 +366,7 @@ object KeyboxParser {
             val der = java.util.Base64.getDecoder().decode(body)
             val certificate = CertificateFactory.getInstance("X.509")
                 .generateCertificate(ByteArrayInputStream(der)) as X509Certificate
-            certificate.notAfter.time
+            CertValidity(certificate.notBefore.time, certificate.notAfter.time)
         }
     } catch (_: Throwable) {
         null

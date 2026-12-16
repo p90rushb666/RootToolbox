@@ -2,23 +2,15 @@ package dev.mochi.rootbox.ui
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,7 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -42,17 +33,19 @@ import dev.mochi.rootbox.data.AppSettings
 import kotlinx.coroutines.launch
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiActivityIndicator
+import ui.feice.mochi.basic.MochiBarIconButton
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
-import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.Text
-import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
-import ui.feice.mochi.navigation.LocalMochiBottomBarInset
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
+import ui.feice.mochi.theme.MochiColorScheme
 import ui.feice.mochi.theme.MochiTheme
 
 private const val KEY_ATTESTATION_PROJECT = "https://github.com/vvb2060/KeyAttestation"
@@ -90,41 +83,23 @@ fun AttestationScreen(
         navigationIcon = navigationIcon,
         listState = listState,
         actions = {
-            MochiIconButton(
+            MochiBarIconButton(
                 onClick = {
                     // 回到顶部，让「检测中」卡片和结论立刻可见。
                     scope.launch { listState.animateScrollToItem(0) }
                     viewModel.runAttestation()
                 },
-                style = MochiButtonStyle.Tonal,
-                size = 36.dp,
                 enabled = !running,
-            ) {
-                if (running) {
-                    // 检测中让刷新图标转起来，和首页的刷新按钮一致。
-                    val spin = rememberInfiniteTransition(label = "attest-refresh")
-                    val angle by spin.animateFloat(
-                        initialValue = 0f,
-                        targetValue = 360f,
-                        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
-                        label = "attest-angle",
-                    )
-                    MochiIonicon(
-                        "refresh",
-                        contentDescription = "重新检测",
-                        modifier = Modifier.rotate(angle),
-                    )
-                } else {
-                    MochiIonicon("refresh", contentDescription = "重新检测")
-                }
-            }
+                navId = "attestation.refresh",
+                contentKey = "refresh",
+            ) { BarRefreshGlyph(running, "重新检测") }
         },
     ) {
         if (running) {
             // 刷新时页面顶部明确显示「检测中」，即使下面还留着上一次的结果。
             item(key = "running") {
                 MochiStatusCard(
-                    icon = "sync",
+                    icon = "refresh-cw",
                     title = "检测中",
                     summary = "正在生成一次性密钥并校验证书链，请稍候…",
                     container = scheme.surfaceContainer,
@@ -135,7 +110,7 @@ fun AttestationScreen(
         } else if (result == null) {
             item(key = "idle") {
                 MochiStatusCard(
-                    icon = "shield-checkmark",
+                    icon = "shield-check",
                     title = "未检测",
                     summary = "点右上角刷新按钮，或回到首页点「检测」开始。",
                     container = scheme.surfaceContainer,
@@ -150,7 +125,7 @@ fun AttestationScreen(
             if (result.revocation != null && (result.revocationStale || result.revocationAt == null)) {
                 item(key = "revocation-outdated") {
                     MochiStatusCard(
-                        icon = "alert-circle",
+                        icon = "circle-exclamation-point",
                         title = "需要更新吊销列表",
                         summary = buildString {
                             if (result.revocationAt == null) {
@@ -172,10 +147,10 @@ fun AttestationScreen(
                                     }
                                 },
                                 style = MochiButtonStyle.Tonal,
-                                size = 36.dp,
+                                size = MochiButtonDefaults.IconSizeSmall,
                             ) {
-                                MochiIonicon(
-                                    if (state.revocationUpdating) "close" else "refresh",
+                                MochiLucideIcon(
+                                    if (state.revocationUpdating) "x" else "rotate-cw",
                                     contentDescription = if (state.revocationUpdating) "取消获取" else "获取最新吊销列表",
                                 )
                             }
@@ -188,10 +163,10 @@ fun AttestationScreen(
                 val tone = gradeTone(result, scheme)
                 MochiStatusCard(
                     icon = when (result.rootKind) {
-                        RootKind.GOOGLE, RootKind.GOOGLE_RKP -> "shield-checkmark"
-                        RootKind.AOSP -> "warning"
-                        RootKind.KNOX, RootKind.OEM -> "alert-circle"
-                        else -> "alert-circle"
+                        RootKind.GOOGLE, RootKind.GOOGLE_RKP -> "shield-check"
+                        RootKind.AOSP -> "triangle-exclamation-point"
+                        RootKind.KNOX, RootKind.OEM -> "circle-exclamation-point"
+                        else -> "circle-exclamation-point"
                     },
                     title = result.grade,
                     summary = result.gradeSummary,
@@ -209,7 +184,7 @@ fun AttestationScreen(
                 }
                 MochiStatusCard(
                     icon = when (result.bootTone) {
-                        BootTone.SAFE -> "lock-closed"
+                        BootTone.SAFE -> "lock"
                         BootTone.WARN -> "lock-open"
                         BootTone.NEUTRAL -> "lock-open"
                     },
@@ -227,7 +202,7 @@ fun AttestationScreen(
                             title = "无法确认为有效密钥",
                             subtitle = result.error,
                             destructive = true,
-                            leading = { MochiIonicon("alert-circle") },
+                            leading = { MochiLucideIcon("circle-exclamation-point") },
                         )
                     }
                 }
@@ -244,7 +219,7 @@ fun AttestationScreen(
                             Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
                             ) {
                                 CertLine("使用者", cert.subject)
                                 CertLine("不早于", AttestationChecker.formatTime(cert.notBefore))
@@ -260,7 +235,7 @@ fun AttestationScreen(
                     }
                 }
 
-                mochiListSection(key = "tee", header = "可信执行环境") {
+                mochiListSection(key = "tee", header = "可信执行环境与指纹") {
                     row(key = "tee-value") {
                         MochiListRow(
                             title = "可信执行环境",
@@ -268,15 +243,12 @@ fun AttestationScreen(
                             destructive = result.teeStatus?.startsWith("异常") == true,
                         )
                     }
-                }
-
-                mochiListSection(key = "fingerprint", header = "构建指纹") {
                     row(key = "fingerprint-value") {
                         WrappedValueRow("构建指纹", result.fingerprint)
                     }
                 }
 
-                mochiListSection(key = "trust-root", header = "信任根") {
+                mochiListSection(key = "trust-root", header = "信任根与质询") {
                     row(key = "boot-key") {
                         WrappedValueRow(
                             "VerifiedBootKey",
@@ -303,9 +275,6 @@ fun AttestationScreen(
                             value = result.deviceLocked?.toString() ?: "未知",
                         )
                     }
-                }
-
-                mochiListSection(key = "challenge", header = "认证质询") {
                     row(key = "challenge-value") {
                         WrappedValueRow("认证质询", result.challenge ?: "—")
                     }
@@ -339,10 +308,10 @@ fun AttestationScreen(
                                         }
                                     },
                                     style = MochiButtonStyle.Tonal,
-                                    size = 36.dp,
+                                    size = MochiButtonDefaults.IconSizeSmall,
                                 ) {
-                                    MochiIonicon(
-                                        if (state.revocationUpdating) "close" else "refresh",
+                                    MochiLucideIcon(
+                                        if (state.revocationUpdating) "x" else "rotate-cw",
                                         contentDescription = if (state.revocationUpdating) "取消获取" else "获取最新吊销列表",
                                     )
                                 }
@@ -377,7 +346,7 @@ fun AttestationScreen(
                     subtitle = KEY_ATTESTATION_PROJECT,
                     value = "打开",
                     chevron = true,
-                    leading = { MochiIonicon("logo-github") },
+                    leading = { MochiLucideIcon("shield-check") },
                     onClick = {
                         runCatching {
                             context.startActivity(
@@ -390,9 +359,6 @@ fun AttestationScreen(
             }
         }
 
-        item(key = "bottom-space") {
-            Spacer(Modifier.height(LocalMochiBottomBarInset.current + 24.dp))
-        }
     }
 
     MochiDialog(
@@ -405,6 +371,7 @@ fun AttestationScreen(
             MochiDialogAction("取消", MochiDialogActionRole.Cancel),
             MochiDialogAction(
                 label = "获取",
+                role = MochiDialogActionRole.Primary,
                 onClick = {
                     showRevocationDialog = false
                     viewModel.refreshRevocationList()
@@ -416,7 +383,7 @@ fun AttestationScreen(
 
 private fun gradeTone(
     result: AttestationResult,
-    scheme: ui.feice.mochi.theme.MochiColorScheme,
+    scheme: MochiColorScheme,
 ): Pair<Color, Color> = when {
     result.error != null && result.grade == "无法认证" -> scheme.errorContainer to scheme.onErrorContainer
     result.rootKind == RootKind.GOOGLE || result.rootKind == RootKind.GOOGLE_RKP ->
@@ -446,7 +413,7 @@ private fun MochiStatusCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        MochiIonicon(icon, tint = content, modifier = Modifier.size(28.dp))
+        MochiLucideIcon(icon, tint = content, modifier = Modifier.size(28.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MochiTheme.textStyles.titleMedium, color = content)
             if (!summary.isNullOrBlank()) {
@@ -499,7 +466,7 @@ private fun WrappedValueRow(title: String, value: String, monospace: Boolean = f
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Text(title, style = MochiTheme.textStyles.bodyLarge)
         Text(

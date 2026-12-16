@@ -16,8 +16,10 @@ import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.core.TrickyStoreScanner
 import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.MochiTextField
 import ui.feice.mochi.basic.Text
+import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.list.rows
@@ -47,9 +49,10 @@ fun TargetScreen(
         ) {
             if (candidates.isEmpty()) {
                 row(key = "none") {
-                    MochiListRow(
+                    MochiEmptyState(
                         title = "未发现 keybox.xml",
-                        subtitle = "确认 Tricky Store 已安装并已重启，或在下方手动指定路径",
+                        message = "确认 Tricky Store 已安装并已重启，或在下方手动指定路径",
+                        icon = { MochiLucideIcon("file-text") },
                     )
                 }
             } else {
@@ -59,7 +62,7 @@ fun TargetScreen(
                         title = candidate.path.substringAfterLast('/'),
                         subtitle = buildString {
                             append(candidate.origin)
-                            if (isDefault) append(" · 默认路径")
+                            if (isDefault) append("，默认路径")
                             append('\n')
                             append(candidate.path)
                         },
@@ -92,7 +95,7 @@ fun TargetScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
                 ) {
                     MochiTextField(
                         manual,

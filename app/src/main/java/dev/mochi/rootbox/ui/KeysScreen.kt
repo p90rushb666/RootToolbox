@@ -2,19 +2,14 @@ package dev.mochi.rootbox.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,12 +17,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import dev.mochi.rootbox.AppState
@@ -38,7 +30,7 @@ import dev.mochi.rootbox.data.KeyboxRepository
 import dev.mochi.rootbox.data.KeyboxStatus
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
-import ui.feice.mochi.basic.MochiActivityIndicator
+import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
@@ -46,11 +38,12 @@ import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.MochiEmptyState
+import ui.feice.mochi.basic.MochiProgressBar
 import ui.feice.mochi.basic.MochiSearchBar
 import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.MochiSkeleton
 import ui.feice.mochi.basic.Text
-import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListButton
 import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListRow
@@ -114,31 +107,34 @@ fun KeysScreen(
         title = "密钥库",
         subtitle = if (state.keysLoading) {
             val percent = (state.refreshDone * 100) / state.refreshTotal.coerceAtLeast(1)
-            "正在刷新 $percent% · ${state.refreshDone}/${state.refreshTotal} 个来源"
+            "正在刷新 $percent%，${state.refreshDone}/${state.refreshTotal} 个来源"
         } else {
             "可用 $usableCount 条，共 ${allItems.size} 条"
         },
         navigationIcon = navigationIcon,
         actions = {
-            MochiBarIconButton(
-                onClick = { importLauncher.launch(arrayOf("*/*")) },
-                navId = "app.import",
-                contentKey = "import",
-            ) { MochiIonicon("document-attach", contentDescription = "从本地导入 keybox.xml") }
-            MochiBarIconButton(
-                // Kept enabled while loading: a disabled bar button dims its content, which would
-                // wash out the progress ring. loadKeys() itself ignores re-entrant calls.
-                onClick = { if (!state.keysLoading) viewModel.loadKeys() },
-                enabled = true,
-                navId = "app.refresh",
-                contentKey = "refresh",
-            ) {
-                if (state.keysLoading) {
-                    MochiActivityIndicator(size = 18.dp)
-                } else {
-                    MochiIonicon("refresh", contentDescription = "刷新密钥库")
-                }
+            MochiBarGroup(navId = "keys.actions") {
+                MochiBarIconButton(
+                    onClick = { importLauncher.launch(arrayOf("*/*")) },
+                    navId = "keys.import",
+                    contentKey = "import",
+                ) { MochiLucideIcon("paperclip", contentDescription = "从本地导入 keybox.xml") }
+                MochiBarIconButton(
+                    // 加载中保持 enabled：禁用态会让进度环变淡；loadKeys 本身会忽略重入。
+                    onClick = { if (!state.keysLoading) viewModel.loadKeys() },
+                    enabled = true,
+                    navId = "keys.refresh",
+                    contentKey = "refresh",
+                ) { BarRefreshGlyph(state.keysLoading, "刷新密钥库") }
             }
+        },
+        searchBar = {
+            MochiSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = "搜索文件名、SHA-256 或特征",
+                modifier = Modifier.fillMaxWidth(),
+            )
         },
         onRefresh = libraryRefresh,
         listState = listState,
@@ -151,15 +147,6 @@ fun KeysScreen(
                     if (wantArchived != state.showArchived) viewModel.toggleArchived()
                 },
                 items = persistentListOf("可用", "全部"),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        item(key = "search") {
-            MochiSearchBar(
-                query = query,
-                onQueryChange = { query = it },
-                placeholder = "搜索文件名、SHA-256 或特征",
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -180,7 +167,7 @@ fun KeysScreen(
             item(key = "loading") {
                 MochiListCard {
                     // 骨架屏：比「转圈 + 一行说明」安静，也不会让人以为已经出结果了。
-                    Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         repeat(3) { index ->
                             MochiSkeleton(
                                 loading = true,
@@ -202,7 +189,7 @@ fun KeysScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
                     ) {
                         Text(install.name, style = MochiTheme.textStyles.bodyLarge)
                         Spacer(Modifier.height(4.dp))
@@ -260,7 +247,7 @@ fun KeysScreen(
                             title = "拉取失败",
                             subtitle = source.error,
                             destructive = true,
-                            leading = { MochiIonicon("alert-circle") },
+                            leading = { MochiLucideIcon("circle-exclamation-point") },
                         )
                     }
                 } else if (visibleRows.isEmpty()) {
@@ -276,7 +263,7 @@ fun KeysScreen(
                                 state.showArchived -> "该来源这次没有返回任何条目"
                                 else -> "切到「全部」可以看到已过期与已吊销的归档"
                             },
-                            icon = { MochiIonicon("key") },
+                            icon = { MochiLucideIcon("key") },
                             action = {
                                 if (q.isNotBlank()) {
                                     MochiButton(
@@ -308,7 +295,7 @@ fun KeysScreen(
                                         size = Size(3.dp.toPx(), size.height),
                                     )
                                 },
-                                leading = { MochiIonicon("key") },
+                                leading = { MochiLucideIcon("key") },
                                 status = {
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         if (showGreenBadge) GreenChip(entry.green)
@@ -322,7 +309,7 @@ fun KeysScreen(
                                     expiresAt = expiry,
                                     nowMs = nowMs,
                                     modifier = Modifier
-                                        .padding(horizontal = 18.dp)
+                                        .padding(horizontal = 16.dp)
                                         .padding(bottom = 12.dp),
                                 )
                             }

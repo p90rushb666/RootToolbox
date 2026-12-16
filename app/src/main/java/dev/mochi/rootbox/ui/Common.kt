@@ -18,9 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,6 +41,7 @@ import dev.mochi.rootbox.data.KeyboxStatus
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.shape.MochiCapsule
 import ui.feice.mochi.basic.MochiActivityIndicator
+import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.theme.ColorSchemeMode
 import ui.feice.mochi.theme.MochiDefaults
 import ui.feice.mochi.theme.MochiTheme
@@ -51,7 +50,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import java.text.SimpleDateFormat
@@ -204,28 +202,6 @@ private fun BoxScope.PullRefreshIndicator(
     }
 }
 
-@Composable
-fun MochiProgressBar(fraction: Float, modifier: Modifier = Modifier) {
-    val scheme = MochiTheme.colorScheme
-    // 圆角走主题形状（full = 胶囊形），不再硬编码 4dp。
-    val shape = MochiTheme.shapes.full
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(8.dp)
-            .clip(shape)
-            .background(scheme.surfaceVariant),
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                .fillMaxHeight()
-                .clip(shape)
-                .background(scheme.primary),
-        )
-    }
-}
-
 /**
  * 状态胶囊。外观和 [ui.feice.mochi.list.MochiListStatusChip] 一致，但**不做同心圆角**——
  * 后者会每帧读取父卡片坐标，长列表里一屏十几个胶囊会让滚动掉帧。
@@ -264,7 +240,7 @@ fun StatusPill(
 fun GreenChip(rating: GreenRating) {
     val scheme = MochiTheme.colorScheme
     when (rating) {
-        GreenRating.THREE_GREEN -> StatusPill("三绿", scheme.primary, scheme.onPrimary)
+        GreenRating.THREE_GREEN -> StatusPill("三绿", scheme.primaryContainer, scheme.onPrimaryContainer)
         GreenRating.NOT_THREE -> StatusPill("非三绿", scheme.secondaryContainer, scheme.onSecondaryContainer)
         GreenRating.UNVERIFIED -> StatusPill("三绿未验证", scheme.surfaceVariant, scheme.onSurfaceVariant)
     }
@@ -343,5 +319,15 @@ fun ExpiryGauge(expiresAt: Long, nowMs: Long, modifier: Modifier = Modifier) {
             style = MochiTheme.textStyles.footnote,
             color = color,
         )
+    }
+}
+
+/** 顶栏刷新按钮的统一内容：加载中显示进度环，否则显示刷新图标。 */
+@Composable
+fun BarRefreshGlyph(loading: Boolean, contentDescription: String) {
+    if (loading) {
+        MochiActivityIndicator(size = 18.dp)
+    } else {
+        MochiLucideIcon("rotate-cw", contentDescription = contentDescription)
     }
 }

@@ -5,8 +5,9 @@ import android.util.Log
 import dev.mochi.rootbox.core.CrashStore
 import dev.mochi.rootbox.core.DexoptRunner
 import dev.mochi.rootbox.core.DiagLog
+import kotlinx.coroutines.runBlocking
 import ui.feice.mochi.icons.MochiIconStyle
-import ui.feice.mochi.icons.MochiIonicons
+import ui.feice.mochi.icons.MochiLucide
 
 class RootToolboxApplication : Application() {
 
@@ -35,14 +36,15 @@ class RootToolboxApplication : Application() {
     private fun warmUpIcons() {
         val context = applicationContext
         Thread({
+            runCatching { runBlocking { MochiLucide.preload(context) } }
             val names = listOf(
-                "home", "key", "settings", "shield-checkmark", "cube",
-                "document-text", "refresh", "information-circle", "alert-circle",
-                "logo-github", "copy", "chevron-forward",
+                "house", "key", "settings", "shield-check", "box",
+                "file-text", "rotate-cw", "info", "circle-exclamation-point",
+                "code-xml", "copy", "chevron-right",
             )
             names.forEach { name ->
-                runCatching { MochiIonicons.vector(context, name, MochiIconStyle.Outline) }
-                runCatching { MochiIonicons.vector(context, name, MochiIconStyle.Filled) }
+                runCatching { MochiLucide.vector(context, name, MochiIconStyle.Outline) }
+                runCatching { MochiLucide.vector(context, name, MochiIconStyle.Filled) }
             }
         }, "icon-warmup").start()
     }

@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
@@ -25,14 +27,18 @@ import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
-import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.basic.MochiEmptyState
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListButton
+import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.MochiListStatusChip
 import ui.feice.mochi.list.MochiSwipeAction
 import ui.feice.mochi.list.MochiSwipeRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.list.rows
-import ui.feice.mochi.navigation.MochiLazyLargeTitleScaffold
+import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
 import ui.feice.mochi.theme.MochiTheme
 
 /**
@@ -52,7 +58,8 @@ fun BackupScreen(
 
     val backups = state.backups
     val entries = backups?.entries.orEmpty()
-    val keep = viewModel.settings.value.keepBackups
+    val settings by viewModel.settings.collectAsState()
+    val keep = settings.keepBackups
 
     var selected by remember { mutableStateOf<BackupEntry?>(null) }
     var lastShown by remember { mutableStateOf<BackupEntry?>(null) }
@@ -62,13 +69,13 @@ fun BackupScreen(
     var pendingDelete by remember { mutableStateOf<List<BackupEntry>?>(null) }
     var pendingPrune by remember { mutableStateOf(false) }
 
-    MochiLazyLargeTitleScaffold(
+    MochiLazyCompactTitleScaffold(
         title = "备份中心",
         subtitle = when {
             state.root?.granted != true -> "需要 Root 权限"
             state.backupsLoading -> "正在扫描备份目录…"
             backups == null -> "尚未扫描"
-            else -> "${entries.size} 个备份 · 保留最近 $keep 个"
+            else -> "${entries.size} 个备份，保留最近 $keep 个"
         },
         navigationIcon = navigationIcon,
         actions = {
@@ -76,25 +83,25 @@ fun BackupScreen(
                 onClick = { viewModel.loadBackups() },
                 navId = "backup.refresh",
                 contentKey = "refresh",
-            ) { MochiIonicon("refresh", contentDescription = "重新扫描备份") }
+            ) { MochiLucideIcon("rotate-cw", contentDescription = "重新扫描备份") }
         },
         listState = listState,
     ) {
         if (state.root?.granted != true) {
             item(key = "no-root") {
-                ui.feice.mochi.list.MochiListCard {
-                    androidx.compose.foundation.layout.Column(
-                        androidx.compose.ui.Modifier
+                MochiListCard {
+                    Column(
+                        Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 16.dp),
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
                     ) {
-                        ui.feice.mochi.basic.Text(
+                        Text(
                             "未获得 Root 权限",
                             style = MochiTheme.textStyles.bodyLarge,
                             color = MochiTheme.colorScheme.error,
                         )
-                        androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.height(6.dp))
-                        ui.feice.mochi.basic.Text(
+                        Spacer(Modifier.height(6.dp))
+                        Text(
                             "备份文件位于 /data/adb 下，需要 root 才能列出、恢复或删除。请先在 Root 管理器中授予本应用权限，再回到这里重新扫描。",
                             style = MochiTheme.textStyles.bodyMedium,
                             color = MochiTheme.colorScheme.onSurfaceVariant,
@@ -115,16 +122,12 @@ fun BackupScreen(
 
         if (backups != null && entries.isEmpty() && state.root?.granted == true) {
             item(key = "empty") {
-                ui.feice.mochi.list.MochiListCard {
-                    MochiListRow(
-                        title = "没有备份",
-                        subtitle = buildString {
-                            appendLine("替换 keybox.xml 时会自动在原目录留下 .bak 文件。")
-                            append("当前扫描目录：")
-                            append(backups.directories.joinToString("、").ifBlank { "—" })
-                        },
-                    )
-                }
+                MochiEmptyState(
+                    title = "没有备份",
+                    message = "替换 keybox.xml 时会自动在原目录留下 .bak 文件。当前扫描目录：" +
+                        backups.directories.joinToString("、").ifBlank { "—" },
+                    icon = { MochiLucideIcon("archive") },
+                )
             }
         }
 
@@ -142,7 +145,7 @@ fun BackupScreen(
                             MochiSwipeAction(
                                 label = "删除",
                                 color = MochiTheme.colorScheme.error,
-                                icon = { tint -> MochiIonicon("trash", tint = tint) },
+                                icon = { tint -> MochiLucideIcon("trash", tint = tint) },
                                 // 不要用 removesRow：它会在弹确认框之前就把整行滑出并塌陷高度，
                                 // 用户点「取消」后这一行回不来（得退出重进才恢复）。
                                 // 交给确认之后的 refreshBackups() 让行自然消失即可。
@@ -151,7 +154,7 @@ fun BackupScreen(
                             MochiSwipeAction(
                                 label = "恢复",
                                 color = MochiTheme.colorScheme.primary,
-                                icon = { tint -> MochiIonicon("refresh", tint = tint) },
+                                icon = { tint -> MochiLucideIcon("rotate-cw", tint = tint) },
                                 onClick = { pendingRestore = entry },
                             ),
                         ),
@@ -160,24 +163,28 @@ fun BackupScreen(
                             title = entry.fileName,
                             subtitle = buildString {
                                 append(formatDateTime(entry.timestamp))
-                                append(" · ")
+                                append("，")
                                 append(formatBytes(entry.size))
-                                if (entry.timeSource == BackupTimeSource.STAT) append(" · 时间取自文件属性")
-                                append("\nSHA-256 ")
-                                append(entry.sha256.take(16))
-                                append("…")
+                                if (entry.timeSource == BackupTimeSource.STAT) append("，时间取自文件属性")
                                 entry.meta?.let { meta ->
-                                    append(" · ${meta.certificateCount} 张证书")
-                                    meta.earliestExpiry?.let { append(" · 到期 ${formatDate(it)}") }
+                                    append("，${meta.certificateCount} 张证书")
                                 }
                             },
-                            leading = { MochiIonicon("archive") },
+                            leading = { MochiLucideIcon("archive") },
                             status = {
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     if (entry.valid) {
-                                        StatusPill("结构有效", MochiTheme.colorScheme.primaryContainer, MochiTheme.colorScheme.onPrimaryContainer)
+                                        MochiListStatusChip(
+                                            text = "结构有效",
+                                            containerColor = MochiTheme.colorScheme.primaryContainer,
+                                            contentColor = MochiTheme.colorScheme.onPrimaryContainer,
+                                        )
                                     } else {
-                                        StatusPill("结构异常", MochiTheme.colorScheme.errorContainer, MochiTheme.colorScheme.onErrorContainer)
+                                        MochiListStatusChip(
+                                            text = "结构异常",
+                                            containerColor = MochiTheme.colorScheme.errorContainer,
+                                            contentColor = MochiTheme.colorScheme.onErrorContainer,
+                                        )
                                     }
                                 }
                             },
@@ -279,7 +286,7 @@ fun BackupScreen(
         message = pendingDelete?.let { list ->
             buildString {
                 appendLine("将永久删除 ${list.size} 个文件，无法撤销：")
-                list.take(8).forEach { appendLine("· ${it.path}") }
+                list.take(8).forEach { appendLine(it.path) }
                 if (list.size > 8) appendLine("… 其余 ${list.size - 8} 个")
             }
         },
@@ -303,10 +310,10 @@ fun BackupScreen(
         onDismissRequest = { pendingPrune = false },
         title = "批量清理备份？",
         message = buildString {
-            appendLine("将按时间倒序保留最近 $keep 个备份，删除更早的 ${(entries.size - keep).coerceAtLeast(0)} 个。")
+            appendLine("将按目录分别按时间倒序保留最近 $keep 个备份，删除更早的备份。")
             appendLine()
             appendLine("扫描目录：")
-            backups?.directories?.forEach { appendLine("· $it") }
+            backups?.directories?.forEach { appendLine(it) }
             appendLine()
             append("删除不可撤销。需要保留更多时可先在设置里调整「保留最近 N 个」。")
         },

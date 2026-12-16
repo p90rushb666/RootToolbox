@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,11 +22,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import dev.mochi.rootbox.BuildConfig
 import ui.feice.mochi.basic.Text
-import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
-import ui.feice.mochi.navigation.LocalMochiBottomBarInset
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
 import ui.feice.mochi.theme.MochiTheme
 
@@ -80,7 +78,7 @@ fun AboutScreen(navigationIcon: @Composable () -> Unit) {
                     Text("Root 工具箱", style = MochiTheme.textStyles.titleLarge)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Tricky Store keybox 管理 · v${BuildConfig.VERSION_NAME}",
+                        "Tricky Store keybox 管理，版本 v${BuildConfig.VERSION_NAME}",
                         style = MochiTheme.textStyles.bodyMedium,
                         color = MochiTheme.colorScheme.onSurfaceVariant,
                     )
@@ -104,7 +102,7 @@ fun AboutScreen(navigationIcon: @Composable () -> Unit) {
                     subtitle = "https://github.com/p90rushb666/RootToolbox",
                     value = "打开",
                     chevron = true,
-                    leading = { MochiIonicon("logo-github") },
+                    leading = { MochiLucideIcon("code-xml") },
                     onClick = { open("https://github.com/p90rushb666/RootToolbox") },
                 )
             }
@@ -119,7 +117,7 @@ fun AboutScreen(navigationIcon: @Composable () -> Unit) {
                 MochiListRow(
                     title = "KeyAttestation",
                     subtitle = "密钥认证的参考实现",
-                    leading = { MochiIonicon("logo-github") },
+                    leading = { MochiLucideIcon("shield-check") },
                     chevron = true,
                     onClick = { open("https://github.com/vvb2060/KeyAttestation") },
                 )
@@ -128,15 +126,12 @@ fun AboutScreen(navigationIcon: @Composable () -> Unit) {
                 MochiListRow(
                     title = "mochi-compose",
                     subtitle = "iOS 风格的 Compose 主题与组件库",
-                    leading = { MochiIonicon("logo-github") },
+                    leading = { MochiLucideIcon("palette") },
                     chevron = true,
                     onClick = { open("https://github.com/feice11/mochi-compose") },
                 )
             }
         }
 
-        item(key = "bottom-space") {
-            Spacer(Modifier.height(LocalMochiBottomBarInset.current + 24.dp))
-        }
     }
 }

@@ -152,12 +152,13 @@ object TrickyStoreScanner {
         val omkState = body.substringAfter("OMKSTATE_START", "").substringBefore("OMKSTATE_END", "").trim()
         val omkRunning = omkState == "RUNNING"
 
-        val moduleDir = dirs.firstOrNull { it.endsWith("tricky_store") }
+        val moduleDir = dirs.firstOrNull { it.endsWith("tricky_store") || it.endsWith("teesimulator") }
         val omkDir = dirs.firstOrNull { it.endsWith("oh_my_keymint") }
 
         // 候选路径里同时有 TS 与 OMK 的 keybox：只装 OMK 时 files 也不为空，
-        // 不能拿 files.isNotEmpty() 当成「TS 已安装」（否则会误报 TS + OMK、首页/模块页显示错）。
-        val installed = moduleDir != null || props.isNotEmpty() || files.any { isTsPath(it.path) }
+        // 不能拿 files.isNotEmpty() 当成「TS 已安装」。模块卸载后 /data/adb/tricky_store 配置目录
+        // 可能残留（keybox.xml/target.txt 还在），只能以模块目录/prop 判断是否真的装了模块。
+        val installed = moduleDir != null || props.isNotEmpty()
         val omkInstalled = omkDir != null || omkProps.isNotEmpty() || files.any { isOmkPath(it.path) }
 
         val module = ModuleInfo(

@@ -36,9 +36,11 @@ import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiEmptyState
+import ui.feice.mochi.basic.MochiProgressBar
 import ui.feice.mochi.basic.MochiProgressRing
 import ui.feice.mochi.basic.Text
-import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
@@ -95,7 +97,7 @@ fun ModuleUpdateScreen(
             ui.loading && ui.total > 0 -> "正在检查 ${ui.checked}/${ui.total}"
             ui.loading -> "正在扫描模块…"
             ui.checkedAt == null -> "点下方按钮手动检查"
-            else -> "${ui.items.size} 个模块 · ${formatDateTime(ui.checkedAt)}"
+            else -> "${ui.items.size} 个模块，检查于 ${formatDateTime(ui.checkedAt)}"
         },
         navigationIcon = navigationIcon,
     ) {
@@ -108,7 +110,7 @@ fun ModuleUpdateScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     MochiButton(
                         onClick = { viewModel.loadModuleUpdates() },
@@ -128,7 +130,7 @@ fun ModuleUpdateScreen(
                         title = "检查失败",
                         subtitle = ui.error,
                         destructive = true,
-                        leading = { MochiIonicon("alert-circle") },
+                        leading = { MochiLucideIcon("circle-exclamation-point") },
                     )
                 }
             }
@@ -141,13 +143,14 @@ fun ModuleUpdateScreen(
         ) {
             if (ui.items.isEmpty() && !ui.loading) {
                 row(key = "empty") {
-                    MochiListRow(
+                    MochiEmptyState(
                         title = if (ui.error != null) "无法列出模块" else "尚未检查",
-                        subtitle = if (ui.error != null) {
+                        message = if (ui.error != null) {
                             "获得 Root 权限后点「检查更新」扫描模块目录。"
                         } else {
                             "本页不会自动联网，点「检查更新」开始。"
                         },
+                        icon = { MochiLucideIcon("refresh-cw") },
                     )
                 }
             }
@@ -171,7 +174,7 @@ fun ModuleUpdateScreen(
                                 Row(
                                     Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 18.dp, vertical = 8.dp),
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     MochiButton(
@@ -189,7 +192,7 @@ fun ModuleUpdateScreen(
                                 MochiButton(
                                     onClick = { viewModel.downloadModuleUpdate(item) },
                                     style = MochiButtonStyle.Tonal,
-                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                                 ) { Text(if (item.hasUpdate) "下载新版本" else "下载当前版本") }
                             }
                         }
@@ -205,7 +208,11 @@ fun ModuleUpdateScreen(
         ) {
             if (ui.files.isEmpty()) {
                 row(key = "no-files") {
-                    MochiListRow(title = "没有临时文件", subtitle = "下载完成的模块 zip 会出现在这里")
+                    MochiEmptyState(
+                        title = "没有临时文件",
+                        message = "下载完成的模块 zip 会出现在这里",
+                        icon = { MochiLucideIcon("archive") },
+                    )
                 }
             }
             ui.files.forEach { file ->
@@ -213,19 +220,13 @@ fun ModuleUpdateScreen(
                     MochiListRow(
                         title = file.name,
                         subtitle = buildString {
-                            append(formatBytes(file.size)).append(" · ").append(formatDateTime(file.modifiedAt))
-                            append('\n')
-                            append(
-                                if (file.sha256 != null) {
-                                    "SHA-256 ${file.sha256.take(16)}…"
-                                } else {
-                                    "SHA-256 未知（该文件下载于旧版本）"
-                                },
-                            )
+                            append(formatBytes(file.size)).append("，").append(formatDateTime(file.modifiedAt))
+                            append("，SHA-256 ")
+                            append(file.sha256?.take(16)?.plus("…") ?: "未知")
                         },
                         value = "管理",
                         chevron = true,
-                        leading = { MochiIonicon("archive") },
+                        leading = { MochiLucideIcon("archive") },
                         onClick = { pendingFile = file },
                     )
                 }
@@ -235,7 +236,7 @@ fun ModuleUpdateScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
                         MochiButton(
                             onClick = { confirmClear = true },
@@ -255,7 +256,7 @@ fun ModuleUpdateScreen(
         message = pendingFile?.let { file ->
             buildString {
                 appendLine(file.name)
-                appendLine("${formatBytes(file.size)} · ${formatDateTime(file.modifiedAt)}")
+                appendLine("${formatBytes(file.size)}，${formatDateTime(file.modifiedAt)}")
                 appendLine()
                 appendLine("SHA-256：${file.sha256 ?: "未知（该文件下载于旧版本）"}")
                 appendLine("路径：${file.path}")
@@ -344,7 +345,7 @@ private fun DownloadProgressRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // 服务器没给 Content-Length 时用不确定进度（转圈），不会假装 0%。
@@ -357,7 +358,7 @@ private fun DownloadProgressRow(
                 Text(progress.name, style = MochiTheme.textStyles.bodyMedium)
                 Text(
                     if (progress.total > 0) {
-                        "${formatBytes(progress.read)} / ${formatBytes(progress.total)} · ${(progress.fraction * 100).toInt()}%"
+                        "${formatBytes(progress.read)} / ${formatBytes(progress.total)}，${(progress.fraction * 100).toInt()}%"
                     } else {
                         "${formatBytes(progress.read)} 已下载"
                     },
@@ -439,7 +440,7 @@ private fun CheckProgress(checked: Int, total: Int) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             MochiProgressRing(

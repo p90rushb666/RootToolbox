@@ -4,22 +4,27 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
-import dev.mochi.rootbox.core.ModuleLoadState
+import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.Text
-import ui.feice.mochi.icons.MochiIonicon
-import ui.feice.mochi.list.MochiListButton
+import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListStatusChip
 import ui.feice.mochi.list.mochiListSection
@@ -54,113 +59,141 @@ fun ModuleScreen(
 
     val module = state.scan?.module
     val omk = state.scan?.omk
-    val omkRunning = state.scan?.omkRunning == true
     val meta = state.currentMeta
     val candidates = state.scan?.candidates.orEmpty()
     val load = state.moduleLoad
     val backupCount = state.backups?.entries?.size
 
+    val tsInstalled = load?.tsInstalled ?: (module?.installed == true)
+    val omkInstalled = load?.omkInstalled ?: (omk != null)
     MochiLazyCompactTitleScaffold(
         // 只装 OMK 的用户不该看到「Tricky Store」，两者都装时也要一眼看清是谁在接管。
         title = when {
-            module?.installed == true && omk != null -> "TS + OMK"
-            module?.installed == true -> "Tricky Store"
-            omk != null -> "Oh My Keymint"
+            tsInstalled && omkInstalled -> "TS + OMK"
+            tsInstalled -> "Tricky Store"
+            omkInstalled -> "Oh My Keymint"
             else -> "密钥模块"
         },
         subtitle = "模块与当前 keybox",
         navigationIcon = navigationIcon,
     ) {
         mochiListSection(
-            key = "load",
-            header = "加载状态",
+            key = "module",
+            header = "模块",
+            footer = "Tricky Store 与 Oh My Keymint 只能同时运行一个；改动模块或 keybox 后通常需要重启设备。",
         ) {
             row(key = "status") {
-                // 只保留一个彩色的状态胶囊：之前 value 和胶囊都写「已加载」，同一个词出现两次。
-                val loaded = load?.state == ModuleLoadState.LOADED
-                val label = when {
-                    state.moduleLoadChecking -> "检测中"
-                    load == null -> "未检查"
-                    loaded -> "已加载"
-                    else -> "未加载"
+                val scheme = MochiTheme.colorScheme
+                val checking = state.moduleLoadChecking && load == null
+                val chip = when {
+                    checking -> "检测中"
+                    load == null -> "未检测"
+                    else -> load.headline
                 }
                 MochiListRow(
-                    title = "加载状态",
-                    subtitle = load?.reasons?.firstOrNull()?.takeIf { !state.moduleLoadChecking },
+                    title = "运行状态",
+                    subtitle = when {
+                        checking -> "正在检测运行中的密钥服务…"
+                        load == null -> "点击下方「重新检测」"
+                        else -> load.detail
+                    },
+                    value = when {
+                        checking -> "检测中"
+                        load == null -> "—"
+                        load.tsRunning && load.omkRunning -> "TS + OMK"
+                        load.tsRunning -> "Tricky Store"
+                        load.omkRunning -> "Oh My Keymint"
+                        load.headline == "未安装" -> "未安装"
+                        load.headline == "已禁用" -> "已禁用"
+                        load.headline == "状态未知" -> "—"
+                        else -> "未运行"
+                    },
+                    destructive = load?.conflict == true,
                     status = {
                         MochiListStatusChip(
-                            text = label,
+                            text = chip,
                             containerColor = when {
-                                state.moduleLoadChecking || load == null -> MochiTheme.colorScheme.surfaceVariant
-                                loaded -> MochiTheme.colorScheme.primaryContainer
-                                else -> MochiTheme.colorScheme.errorContainer
+                                checking || load == null -> scheme.surfaceVariant
+                                load.conflict -> scheme.errorContainer
+                                load.tsRunning || load.omkRunning -> scheme.primaryContainer
+                                load.headline == "未运行" || load.headline == "已禁用" -> scheme.tertiaryContainer
+                                else -> scheme.surfaceVariant
                             },
                             contentColor = when {
-                                state.moduleLoadChecking || load == null -> MochiTheme.colorScheme.onSurfaceVariant
-                                loaded -> MochiTheme.colorScheme.onPrimaryContainer
-                                else -> MochiTheme.colorScheme.onErrorContainer
+                                checking || load == null -> scheme.onSurfaceVariant
+                                load.conflict -> scheme.onErrorContainer
+                                load.tsRunning || load.omkRunning -> scheme.onPrimaryContainer
+                                load.headline == "未运行" || load.headline == "已禁用" -> scheme.onTertiaryContainer
+                                else -> scheme.onSurfaceVariant
                             },
                         )
                     },
                 )
             }
-            row(key = "recheck") {
-                androidx.compose.foundation.layout.Column(
-                    androidx.compose.ui.Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 12.dp),
-                ) {
-                    MochiButton(
-                        onClick = { viewModel.checkModuleLoad() },
-                        style = MochiButtonStyle.Tonal,
-                        enabled = !state.moduleLoadChecking,
-                    ) { Text(if (state.moduleLoadChecking) "检测中…" else "重新检查") }
-                }
-            }
-        }
-
-        mochiListSection(
-            key = "module",
-            header = "模块",
-            footer = if (module?.installed == true || omk != null) null else "未发现模块目录，确认已刷入并重启。",
-        ) {
-            row(key = "state") {
-                MochiListRow(
-                    title = "Tricky Store",
-                    subtitle = module?.moduleName ?: module?.installDir,
-                    value = when {
-                        state.scanning -> "扫描中"
-                        module?.installed == true -> module.version?.let { "v$it" } ?: "已安装"
-                        state.scan == null -> "—"
-                        else -> "未安装"
-                    },
-                )
-            }
-            // OMK 行只在确实装了的时候出现，不给 Tricky Store 用户多一行噪音。
-            if (omk != null) {
-                row(key = "omk") {
+            if (load?.conflict == true) {
+                row(key = "conflict") {
                     MochiListRow(
-                        title = "Oh My Keymint",
-                        subtitle = when {
-                            omkRunning -> "daemon 运行中 · 正在接管密钥服务"
-                            else -> "已安装，daemon 未运行"
-                        },
-                        value = omk.version?.let { "v$it" } ?: "已安装",
+                        title = "检测到运行冲突",
+                        subtitle = "Tricky Store 与 Oh My Keymint 同时在运行。两者都会改写 KeyMint，请停用或卸载其中一个模块后重启设备。",
+                        destructive = true,
+                        leading = { MochiLucideIcon("circle-exclamation-point") },
                     )
                 }
+            }
+            if (load?.pendingReboot == true) {
+                row(key = "pending-reboot") {
+                    MochiListRow(
+                        title = "有未生效的模块更新",
+                        subtitle = "${load.pendingModules.joinToString("、")} 存在待重启生效的文件，重启后才会加载。",
+                        value = "待重启",
+                        leading = { MochiLucideIcon("rotate-cw") },
+                    )
+                }
+            }
+            row(key = "ts") {
+                val installed = load?.tsInstalled ?: (module?.installed == true)
+                val enabled = load?.tsEnabled ?: true
+                val running = load?.tsRunning == true
+                val version = load?.tsVersion ?: module?.version
+                MochiListRow(
+                    title = "Tricky Store",
+                    subtitle = when {
+                        !installed -> if (load?.tsResidualConfig == true) {
+                            "模块未安装，仅残留配置目录"
+                        } else {
+                            "未检测到模块目录"
+                        }
+                        !enabled -> "存在 disable / remove 标记"
+                        else -> version?.let { "v$it" } ?: module?.moduleName ?: "已安装"
+                    },
+                    value = when {
+                        running -> "运行中"
+                        !installed -> "未安装"
+                        !enabled -> "已禁用"
+                        else -> "未运行"
+                    },
+                    destructive = running && load?.conflict == true,
+                )
             }
             row(key = "rescan") {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    val busy = state.scanning || state.moduleLoadChecking
                     MochiButton(
                         onClick = { viewModel.rescan() },
                         style = MochiButtonStyle.Tonal,
-                        enabled = !state.scanning,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text(if (state.scanning) "扫描中…" else "重新扫描模块") }
+                        enabled = !busy,
+                    ) {
+                        if (busy) {
+                            MochiActivityIndicator(size = 18.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(if (busy) "检测中…" else "重新检测")
+                    }
                 }
             }
         }
@@ -180,9 +213,9 @@ fun ModuleScreen(
                         backupCount == 0 -> "没有备份文件"
                         else -> "共 $backupCount 个备份"
                     },
-                    value = backupCount?.let { "$it" } ?: "查看",
+                    value = "点击进入",
                     chevron = true,
-                    leading = { MochiIonicon("archive") },
+                    leading = { MochiLucideIcon("archive") },
                     onClick = onOpenBackups,
                 )
             }
@@ -205,7 +238,7 @@ fun ModuleScreen(
             row(key = "candidates") {
                 MochiListRow(
                     title = "候选路径",
-                    subtitle = if (candidates.isEmpty()) "未发现现有文件" else candidates.joinToString("\n") { it.path },
+                    subtitle = if (candidates.isEmpty()) "未发现现有文件" else candidates.first().path,
                     value = "${candidates.size} 个",
                 )
             }
@@ -233,8 +266,8 @@ fun ModuleScreen(
                             MochiIconButton(
                                 onClick = { copyValue(meta.deviceId.orEmpty(), "已复制 DeviceID") },
                                 style = MochiButtonStyle.Tonal,
-                                size = 36.dp,
-                            ) { MochiIonicon("copy", contentDescription = "复制 DeviceID") }
+                                size = MochiButtonDefaults.IconSizeSmall,
+                            ) { MochiLucideIcon("copy", contentDescription = "复制 DeviceID") }
                         },
                     )
                 }
@@ -253,27 +286,23 @@ fun ModuleScreen(
                 }
                 row(key = "sha") {
                     // MochiListRow 的副标题是单行省略，64 位哈希会被截断，这里单独用可换行的等宽文本。
-                    androidx.compose.foundation.layout.Column(
-                        androidx.compose.ui.Modifier
+                    Column(
+                        Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
-                        androidx.compose.foundation.layout.Row(
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                        ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("SHA-256", style = MochiTheme.textStyles.bodyLarge)
-                            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                            Spacer(Modifier.weight(1f))
                             MochiIconButton(
                                 onClick = { copyValue(meta.sha256, "已复制 SHA-256") },
                                 style = MochiButtonStyle.Tonal,
-                                size = 36.dp,
-                            ) { MochiIonicon("copy", contentDescription = "复制 SHA-256") }
+                                size = MochiButtonDefaults.IconSizeSmall,
+                            ) { MochiLucideIcon("copy", contentDescription = "复制 SHA-256") }
                         }
                         Text(
                             meta.sha256,
-                            style = MochiTheme.textStyles.bodySmall.copy(
-                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                            ),
+                            style = MochiTheme.textStyles.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             color = MochiTheme.colorScheme.onSurfaceVariant,
                             softWrap = true,
                             modifier = Modifier.padding(top = 6.dp),

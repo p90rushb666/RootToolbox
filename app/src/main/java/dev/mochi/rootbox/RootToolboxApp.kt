@@ -4,7 +4,11 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -20,8 +24,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import dev.mochi.rootbox.ui.AboutScreen
 import dev.mochi.rootbox.ui.BackupScreen
 import dev.mochi.rootbox.ui.DexoptScreen
@@ -51,7 +57,8 @@ import ui.feice.mochi.effect.content.MochiBlurCrossfade
 import ui.feice.mochi.effect.content.MochiBlurTransition
 import ui.feice.mochi.effect.overscroll.ProvideMochiOverscroll
 import ui.feice.mochi.icons.MochiIconStyle
-import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.icons.MochiLucide
+import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.navigation.LocalMochiBottomBarInset
 import ui.feice.mochi.navigation.MochiBackButton
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
@@ -59,6 +66,7 @@ import ui.feice.mochi.navigation.MochiNavHost
 import ui.feice.mochi.navigation.rememberMochiNavigator
 import ui.feice.mochi.theme.MochiDefaults
 import ui.feice.mochi.theme.MochiTheme
+import ui.feice.mochi.theme.ProvideMochiIcons
 import ui.feice.mochi.theme.ThemeController
 
 private const val RouteHome = "home"
@@ -99,6 +107,7 @@ fun RootToolboxApp(viewModel: AppViewModel) {
     }
 
     MochiTheme(controller = controller) {
+      ProvideMochiIcons(MochiLucide.Provider) {
         val toast = rememberMochiToastState()
         val context = LocalContext.current
         val state by viewModel.state.collectAsState()
@@ -151,22 +160,28 @@ fun RootToolboxApp(viewModel: AppViewModel) {
         val barBehavior = remember {
             MochiTabBarDefaults.behavior(gel = 0.6f, fuseRadius = 22.dp)
         }
+        // 底栏占用的总高度固定公式 = 栏高 + 上下外留白 + 系统导航栏 inset：
+        // MochiTabBar 自带 navigationBars 内边距，这里把同一份高度告诉页面（LocalMochiBottomBarInset），
+        // 内容底部 padding 才与底栏实际占地一致 —— 手势条设备不再重叠，无手势条设备也有固定下留白。
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val barOuterPadding = 12.dp
+        val barInset: Dp = barBehavior.height + barOuterPadding * 2 + navBottom
         val tabItems = remember {
             persistentListOf(
                 MochiTabItem(
                     label = "首页",
-                    selectedIcon = { tint -> MochiIonicon("home", style = MochiIconStyle.Filled, tint = tint) },
-                    icon = { tint -> MochiIonicon("home", tint = tint) },
+                    selectedIcon = { tint -> MochiLucideIcon("house", style = MochiIconStyle.Filled, tint = tint) },
+                    icon = { tint -> MochiLucideIcon("house", tint = tint) },
                 ),
                 MochiTabItem(
                     label = "密钥库",
-                    selectedIcon = { tint -> MochiIonicon("key", style = MochiIconStyle.Filled, tint = tint) },
-                    icon = { tint -> MochiIonicon("key", tint = tint) },
+                    selectedIcon = { tint -> MochiLucideIcon("key", style = MochiIconStyle.Filled, tint = tint) },
+                    icon = { tint -> MochiLucideIcon("key", tint = tint) },
                 ),
                 MochiTabItem(
                     label = "设置",
-                    selectedIcon = { tint -> MochiIonicon("settings", style = MochiIconStyle.Filled, tint = tint) },
-                    icon = { tint -> MochiIonicon("settings", tint = tint) },
+                    selectedIcon = { tint -> MochiLucideIcon("settings", style = MochiIconStyle.Filled, tint = tint) },
+                    icon = { tint -> MochiLucideIcon("settings", tint = tint) },
                 ),
             )
         }
@@ -179,7 +194,7 @@ fun RootToolboxApp(viewModel: AppViewModel) {
                     .fillMaxSize()
                     .background(MochiDefaults.groupedBackground()),
             ) {
-                CompositionLocalProvider(LocalMochiBottomBarInset provides barBehavior.height) {
+                CompositionLocalProvider(LocalMochiBottomBarInset provides barInset) {
                     // 组件库的模糊替换转场，配 blur = 0 / scale = 1 退化成纯淡入淡出：
                     // 半径为 0 时 mochiBlur 不建离屏图层，不会回到 MochiTabScaffold 那种整页录制的掉帧路径。
                     MochiBlurCrossfade(
@@ -207,11 +222,14 @@ fun RootToolboxApp(viewModel: AppViewModel) {
                     items = tabItems,
                     behavior = barBehavior,
                     material = null,
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 24.dp, vertical = barOuterPadding),
                 )
             }
             MochiToastHost(toast)
         }
+      }
     }
 }
 
@@ -288,7 +306,7 @@ private fun HomeTab(
                                 MochiEmptyState(
                                     title = "该分类已不存在",
                                     message = "索引刷新后这个分类可能已被移除，请返回上一页重新选择。",
-                                    icon = { MochiIonicon("alert-circle") },
+                                    icon = { MochiLucideIcon("circle-exclamation-point") },
                                 )
                             }
                         }

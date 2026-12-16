@@ -23,16 +23,16 @@ import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.data.AppSettings
 import dev.mochi.rootbox.data.GreenRating
-import dev.mochi.rootbox.data.InstallPreview
 import dev.mochi.rootbox.data.KeyboxStatus
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.Text
-import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
@@ -108,23 +108,21 @@ fun InstallPreviewScreen(
     ) {
         if (preview == null) {
             item(key = "empty") {
-                ui.feice.mochi.list.MochiListCard {
-                    MochiListRow(
-                        title = "预览已失效",
-                        subtitle = "返回列表重新选择一条密钥。",
-                    )
-                }
+                MochiEmptyState(
+                    title = "预览已失效",
+                    message = "返回列表重新选择一条密钥。",
+                )
             }
             return@MochiLazyCompactTitleScaffold
         }
 
         // 关键操作置顶：确认替换 / 仅查看放在最显眼的位置，一眼看到就能决定。
         item(key = "actions") {
-            ui.feice.mochi.list.MochiListCard {
+            MochiListCard {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
                 ) {
                     val enabled = preview.canConfirm
                     MochiButton(
@@ -149,7 +147,7 @@ fun InstallPreviewScreen(
                         style = MochiButtonStyle.Tonal,
                     ) { Text("保存到 Download") }
                     Text(
-                        "文件名 keybox<年月日时分>.xml，保存到公共 Download 目录。" +
+                        "文件名 keyboxyyyyMMdd-HHmmss.xml，保存到公共 Download 目录。" +
                             "文件包含私钥，仅建议自己备份，请勿分享给他人。",
                         style = MochiTheme.textStyles.footnote,
                         color = MochiTheme.colorScheme.error,
@@ -218,8 +216,8 @@ fun InstallPreviewScreen(
 
         mochiListSection(
             key = "device-now",
-            header = "设备现状",
-            footer = "替换前会把当前文件备份为 keybox.xml.bak.<时间戳>，失败会自动回滚。",
+            header = "写入位置与设备现状",
+            footer = "替换前会把当前文件备份为 keybox.xml.bak.<时间戳>，失败会自动回滚。目标位于 /data/adb，写入需要 Root 权限。",
         ) {
             row(key = "current") {
                 MochiListRow(
@@ -248,62 +246,47 @@ fun InstallPreviewScreen(
                     )
                 }
             }
-        }
-
-        mochiListSection(
-            key = "target",
-            header = "写入位置",
-            footer = "该路径位于 /data/adb，属于系统级目录；写入需要 Root 权限。",
-        ) {
             row(key = "path") {
                 MochiListRow(title = "完整目标路径", subtitle = preview.targetPath)
             }
         }
 
-        if (preview.issues.isNotEmpty()) {
-            item(key = "issues") {
-                ui.feice.mochi.list.MochiListCard {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 16.dp),
-                    ) {
-                        Text(
-                            "无法继续（${preview.issues.size}）",
-                            style = MochiTheme.textStyles.bodyLarge,
-                            color = MochiTheme.colorScheme.error,
-                        )
-                        preview.issues.forEach { issue ->
-                            Spacer(Modifier.height(6.dp))
+        if (preview.issues.isNotEmpty() || preview.warnings.isNotEmpty()) {
+            mochiListSection(key = "findings", header = "校验提示") {
+                preview.issues.forEachIndexed { index, issue ->
+                    row(key = "issue-$index") {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                        ) {
                             Text(
-                                "· $issue",
+                                "无法继续",
+                                style = MochiTheme.textStyles.bodyLarge,
+                                color = MochiTheme.colorScheme.error,
+                            )
+                            Text(
+                                issue,
                                 style = MochiTheme.textStyles.bodyMedium,
                                 color = MochiTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp),
                             )
                         }
                     }
                 }
-            }
-        }
-
-        if (preview.warnings.isNotEmpty()) {
-            item(key = "warnings") {
-                ui.feice.mochi.list.MochiListCard {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 16.dp),
-                    ) {
-                        Text(
-                            "提示（${preview.warnings.size}）",
-                            style = MochiTheme.textStyles.bodyLarge,
-                        )
-                        preview.warnings.forEach { warning ->
-                            Spacer(Modifier.height(6.dp))
+                preview.warnings.forEachIndexed { index, warning ->
+                    row(key = "warn-$index") {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                        ) {
+                            Text("提示", style = MochiTheme.textStyles.bodyLarge)
                             Text(
-                                "· $warning",
+                                warning,
                                 style = MochiTheme.textStyles.bodyMedium,
                                 color = MochiTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp),
                             )
                         }
                     }

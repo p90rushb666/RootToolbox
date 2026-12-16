@@ -149,6 +149,8 @@ data class AppState(
     val scan: TrickyStoreScan? = null,
     val targetPath: String? = null,
     val currentMeta: KeyboxMeta? = null,
+    /** 正在读取/解析当前 keybox：首页合并卡片在首次启动时显示填充动画。 */
+    val keyboxLoading: Boolean = false,
     val currentError: String? = null,
     val sources: List<SourceResult> = emptyList(),
     val keysLoading: Boolean = false,
@@ -208,7 +210,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var pendingBytes: ByteArray? = null
 
     /** 最近一次成功写入的 SHA-256，用于模块加载检测的对照。 */
-    private var lastWrittenSha: String? = null
 
     init {
         // 恢复上次的编译参数与报告。读盘全部放 IO：init 跑在主线程，而且不能在
@@ -298,8 +299,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun rescan() {
-        // 单飞：扫描进行中再点不重复起协程（按钮同时会禁用）。
-        if (_state.value.scanning) return
+        // 单飞：扫描/模块检测进行中再点不重复起协程（按钮同时会禁用并转圈）。
+        if (_state.value.scanning || _state.value.moduleLoadChecking) return
         viewModelScope.launch { scanModule(_state.value.root?.granted == true) }
     }
 
@@ -316,6 +317,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     scan = empty,
                     scanning = false,
+                    keyboxLoading = false,
                     targetPath = saved ?: empty.defaultTarget,
                     currentMeta = null,
                 )
@@ -323,7 +325,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (_state.value.scanning) return
-        _state.update { it.copy(scanning = true) }
+        _state.update { it.copy(scanning = true, keyboxLoading = true) }
         val scan = TrickyStoreScanner.scan()
         // 用户没手动指定（savedTarget == null）时，每次扫描都按「谁在接管」重新取默认目标；
         // 旧实现固定沿用 _state 里上一次的 targetPath —— OMK daemon 后来起来了也不会切到 OMK。
@@ -332,38 +334,47 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _state.update {
             it.copy(
                 scan = scan,
-                scanning = false,
                 targetPath = target,
             )
         }
-        loadCurrentKeybox(target)
+        try {
+            loadCurrentKeybox(target)
+            checkModuleLoad()
+        } finally {
+            _state.update { it.copy(scanning = false) }
+        }
     }
 
     private suspend fun loadCurrentKeybox(path: String) {
-        // 必须走 base64 二进制通道：`cat` 经 String(UTF-8) 时非法 UTF-8 字节会被替换成 U+FFFD，
-        // 解析结果与摘要都会失真。sensitive：输出是完整 keybox（含私钥），不进诊断日志。
-        val result = Shell.su("base64 ${quotePath(path)} 2>/dev/null | tr -d '\\n'", sensitive = true)
-        if (!result.ok || result.truncated) {
-            val reason = if (result.truncated) "读取输出超过上限" else result.brief()
-            _state.update { it.copy(currentMeta = null, currentError = "读取失败：$reason") }
-            return
+        _state.update { it.copy(keyboxLoading = true) }
+        try {
+            // 必须走 base64 二进制通道：`cat` 经 String(UTF-8) 时非法 UTF-8 字节会被替换成 U+FFFD，
+            // 解析结果与摘要都会失真。sensitive：输出是完整 keybox（含私钥），不进诊断日志。
+            val result = Shell.su("base64 ${quotePath(path)} 2>/dev/null | tr -d '\\n'", sensitive = true)
+            if (!result.ok || result.truncated) {
+                val reason = if (result.truncated) "读取输出超过上限" else result.brief()
+                _state.update { it.copy(currentMeta = null, currentError = "读取失败：$reason") }
+                return
+            }
+            if (result.out.isBlank()) {
+                _state.update { it.copy(currentMeta = null, currentError = "文件为空或不存在") }
+                return
+            }
+            // 解码 + 解析（含私钥↔证书签名验签）都放到 IO，别压主线程。
+            val meta = withContext(Dispatchers.IO) {
+                val bytes = runCatching {
+                    android.util.Base64.decode(result.out.trim(), android.util.Base64.DEFAULT)
+                }.getOrNull()
+                if (bytes == null || bytes.isEmpty()) null else KeyboxParser.parse(bytes)
+            }
+            if (meta == null) {
+                _state.update { it.copy(currentMeta = null, currentError = "读取失败：内容不是有效的 base64") }
+                return
+            }
+            _state.update { it.copy(currentMeta = meta, currentError = meta.error) }
+        } finally {
+            _state.update { it.copy(keyboxLoading = false) }
         }
-        if (result.out.isBlank()) {
-            _state.update { it.copy(currentMeta = null, currentError = "文件为空或不存在") }
-            return
-        }
-        // 解码 + 解析（含私钥↔证书签名验签）都放到 IO，别压主线程。
-        val meta = withContext(Dispatchers.IO) {
-            val bytes = runCatching {
-                android.util.Base64.decode(result.out.trim(), android.util.Base64.DEFAULT)
-            }.getOrNull()
-            if (bytes == null || bytes.isEmpty()) null else KeyboxParser.parse(bytes)
-        }
-        if (meta == null) {
-            _state.update { it.copy(currentMeta = null, currentError = "读取失败：内容不是有效的 base64") }
-            return
-        }
-        _state.update { it.copy(currentMeta = meta, currentError = meta.error) }
     }
 
     /** 切换写入目标；路径不合法时返回 false（原因已写进 state.message 自动弹出）。 */
@@ -704,7 +715,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     updateInstall(progress.phase, 0.05f + progress.fraction * 0.85f)
                 }
                 pendingBytes = null
-                if (result.success) lastWrittenSha = result.sha256
                 _state.update {
                     it.copy(
                         install = it.install?.copy(
@@ -788,7 +798,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val result = BackupStore.restore(target, entry) { progress ->
                 updateInstall(progress.phase, 0.05f + progress.fraction * 0.85f)
             }
-            if (result.success) lastWrittenSha = result.sha256
             _state.update {
                 it.copy(
                     install = it.install?.copy(
@@ -854,7 +863,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (_state.value.moduleLoadChecking) return
         viewModelScope.launch {
             _state.update { it.copy(moduleLoadChecking = true) }
-            val status = ModuleLoadChecker.check(lastWrittenSha, _state.value.root, _state.value.targetPath)
+            val status = ModuleLoadChecker.check(_state.value.root)
             _state.update { it.copy(moduleLoad = status, moduleLoadChecking = false) }
         }
     }
