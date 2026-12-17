@@ -33,11 +33,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
+import dev.mochi.rootbox.core.RkpBrand
 import dev.mochi.rootbox.data.AppSettings
 import dev.mochi.rootbox.data.DarkMode
 import dev.mochi.rootbox.data.GreenRating
 import dev.mochi.rootbox.data.KeyboxItem
 import dev.mochi.rootbox.data.KeyboxStatus
+import androidx.compose.foundation.shape.CircleShape
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.shape.MochiCapsule
 import ui.feice.mochi.basic.MochiActivityIndicator
@@ -232,6 +234,39 @@ fun StatusPill(
             },
             color = contentColor,
             maxLines = 1,
+        )
+    }
+}
+
+/** 首页 / 密钥库的 RKP 设备来源胶囊：英文品牌名 + 固定品牌 Logo 色，不随主题变化。 */
+@Composable
+fun RkpBrandPill(
+    brand: RkpBrand,
+    modifier: Modifier = Modifier,
+    /** 紧凑变体：放在列表标题行文件名后面时用，字号与内边距更小。 */
+    compact: Boolean = false,
+) {
+    val accent = Color(brand.color)
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(accent.copy(alpha = 0.16f))
+            .padding(
+                horizontal = if (compact) 6.dp else 8.dp,
+                vertical = if (compact) 1.dp else 3.dp,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = brand.name,
+            style = if (compact) {
+                MochiTheme.textStyles.labelSmall.copy(fontWeight = FontWeight.SemiBold)
+            } else {
+                MochiTheme.textStyles.footnote.copy(fontWeight = FontWeight.SemiBold)
+            },
+            color = accent,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }

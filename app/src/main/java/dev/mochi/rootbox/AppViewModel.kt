@@ -42,6 +42,7 @@ import dev.mochi.rootbox.core.ModuleCatalogStore
 import dev.mochi.rootbox.core.ModuleRelease
 import dev.mochi.rootbox.core.ModuleUpdateItem
 import dev.mochi.rootbox.core.RevocationStore
+import dev.mochi.rootbox.core.RkpBrand
 import dev.mochi.rootbox.core.DownloadedModule
 import dev.mochi.rootbox.core.ModuleDownloadStore
 import dev.mochi.rootbox.core.AttestationChecker
@@ -62,6 +63,7 @@ import dev.mochi.rootbox.data.SettingsStore
 import dev.mochi.rootbox.data.SourceResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -71,6 +73,8 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -208,6 +212,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** 预览阶段下载的字节只存在这里，不落盘、不写日志。 */
     private var pendingBytes: ByteArray? = null
+
+    /** 密钥库的 RKP 品牌异步补查任务：列表先展示，品牌解析到一条更新一条。 */
+    private var brandEnrichJob: Job? = null
 
     /** 最近一次成功写入的 SHA-256，用于模块加载检测的对照。 */
 
@@ -407,6 +414,54 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(refreshDone = done, refreshTotal = total) }
         }
         _state.update { it.copy(sources = sources, keysLoading = false, keysLoadedOnce = true) }
+        startBrandEnrichment()
+    }
+
+    /**
+     * 索引没给厂商字段的 RKP 条目：列表先照常展示，后台（最多 6 并发）逐条补查设备来源。
+     * 查到就更新对应条目，由 Compose 自动重绘出品牌胶囊；查不到 / 失败的条目不显示胶囊。
+     */
+    private fun startBrandEnrichment() {
+        val pending = _state.value.sources
+            .flatMap { it.items }
+            .filter { it.rkpBrand == null && it.rkpLookup != null }
+        brandEnrichJob?.cancel()
+        if (pending.isEmpty()) {
+            brandEnrichJob = null
+            return
+        }
+        brandEnrichJob = viewModelScope.launch {
+            val gate = Semaphore(BRAND_ENRICH_CONCURRENCY)
+            coroutineScope {
+                pending.forEach { item ->
+                    val lookup = item.rkpLookup ?: return@forEach
+                    launch {
+                        val brand = gate.withPermit { KeyboxRepository.resolveBrand(lookup) }
+                        if (brand != null) publishBrand(item.uid, brand)
+                    }
+                }
+            }
+        }
+    }
+
+    /** 把补查到的品牌写回当前列表里的对应条目（刷新后条目可能已换了一批，按 uid 精确匹配）。 */
+    private fun publishBrand(uid: String, brand: RkpBrand) {
+        _state.update { state ->
+            var changed = false
+            val updated = state.sources.map { source ->
+                if (source.items.none { it.uid == uid }) return@map source
+                val items = source.items.map { item ->
+                    if (item.uid == uid && item.rkpBrand == null) {
+                        changed = true
+                        item.copy(rkpBrand = brand, rkpLookup = null)
+                    } else {
+                        item
+                    }
+                }
+                if (items === source.items) source else source.copy(items = items)
+            }
+            if (changed) state.copy(sources = updated) else state
+        }
     }
 
     // ---------------------------------------------------------------- 安装预览（阶段 A）
@@ -1606,6 +1661,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val MAX_IMPORT_BYTES = 5 * 1024 * 1024
+        /** RKP 品牌补查并发上限：站点都是小文件，但不要一次把几十个请求全砸过去。 */
+        const val BRAND_ENRICH_CONCURRENCY = 6
     }
 }
 

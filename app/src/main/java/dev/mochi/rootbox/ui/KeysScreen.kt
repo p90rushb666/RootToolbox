@@ -132,7 +132,7 @@ fun KeysScreen(
             MochiSearchBar(
                 query = query,
                 onQueryChange = { query = it },
-                placeholder = "搜索文件名、SHA-256 或特征",
+                placeholder = "搜索文件名、品牌、SHA-256 或特征",
                 modifier = Modifier.fillMaxWidth(),
             )
         },
@@ -229,6 +229,7 @@ fun KeysScreen(
                         it.name.contains(q, ignoreCase = true) ||
                         it.uid.contains(q, ignoreCase = true) ||
                         it.sha256.orEmpty().contains(q, ignoreCase = true) ||
+                        it.rkpBrand?.name.orEmpty().contains(q, ignoreCase = true) ||
                         it.detail.contains(q, ignoreCase = true)
                 }
                 .sortedWith(compareByDescending<KeyboxItem> { it.usable }.thenByDescending { it.updatedAt ?: 0L })
@@ -283,6 +284,12 @@ fun KeysScreen(
                     rows(visibleRows, key = { it.uid }) { entry ->
                         // 颜色必须在 Composable 上下文里先算好：drawWithContent 的 lambda 不是 @Composable
                         val barColor = statusBarColor(entry)
+                        val brand = entry.rkpBrand
+                        val brandTrailing: (@Composable () -> Unit)? = if (brand != null) {
+                            { RkpBrandPill(brand = brand, compact = true) }
+                        } else {
+                            null
+                        }
                         Column(Modifier.fillMaxWidth()) {
                             MochiListRow(
                                 title = entry.name,
@@ -296,6 +303,7 @@ fun KeysScreen(
                                     )
                                 },
                                 leading = { MochiLucideIcon("key") },
+                                titleTrailing = brandTrailing,
                                 status = {
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         if (showGreenBadge) GreenChip(entry.green)
@@ -380,6 +388,7 @@ private fun describe(item: KeyboxItem): String {
     }
     return buildString {
         appendLine("来源：${item.sourceTitle}")
+        item.rkpBrand?.let { appendLine("设备来源：${it.name}") }
         appendLine("状态：${item.statusLabel}")
         appendLine("三绿：$greenText")
         appendLine("更新：${formatDateTime(item.updatedAt)}（${relativeTime(item.updatedAt)}）")

@@ -52,7 +52,6 @@ import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.core.AttestationVerdict
 import dev.mochi.rootbox.core.DiagLog
-import dev.mochi.rootbox.core.RkpBrand
 import kotlinx.coroutines.delay
 import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem
@@ -699,30 +698,6 @@ private fun KeyboxExpiryRing(
                 color = color,
             )
         }
-    }
-}
-
-/** 首页 RKP 设备来源胶囊：英文品牌名 + 固定品牌 Logo 色，不随主题变化。 */
-@Composable
-private fun RkpBrandPill(
-    brand: RkpBrand,
-    modifier: Modifier = Modifier,
-) {
-    val accent = Color(brand.color)
-    Box(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(accent.copy(alpha = 0.16f))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = brand.name,
-            style = MochiTheme.textStyles.footnote.copy(fontWeight = FontWeight.SemiBold),
-            color = accent,
-            maxLines = 1,
-            softWrap = false,
-        )
     }
 }
 
