@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -270,6 +271,30 @@ fun ModuleScreen(
                             ) { MochiLucideIcon("copy", contentDescription = "复制 DeviceID") }
                         },
                     )
+                }
+                row(key = "source") {
+                    val brand = meta.rkpBrand
+                    if (brand != null) {
+                        val accent = Color(brand.color)
+                        MochiListRow(
+                            title = "设备来源",
+                            subtitle = meta.rkpManufacturer,
+                            status = {
+                                StatusPill(
+                                    text = brand.name,
+                                    containerColor = accent.copy(alpha = 0.16f),
+                                    contentColor = accent,
+                                    compact = true,
+                                )
+                            },
+                        )
+                    } else {
+                        MochiListRow(
+                            title = "设备来源",
+                            subtitle = meta.rkpManufacturer ?: "非 RKP 或证书扩展无厂商字段",
+                            value = "未知",
+                        )
+                    }
                 }
                 row(key = "certs") {
                     MochiListRow(

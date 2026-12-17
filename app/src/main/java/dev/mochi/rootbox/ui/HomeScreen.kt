@@ -52,6 +52,7 @@ import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.core.AttestationVerdict
 import dev.mochi.rootbox.core.DiagLog
+import dev.mochi.rootbox.core.RkpBrand
 import kotlinx.coroutines.delay
 import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem
@@ -147,6 +148,7 @@ fun HomeScreen(
             val expiry = meta?.earliestExpiry
             val loading = state.rootChecking || state.keyboxLoading
             val granted = root?.granted == true
+            val rkpBrand = remember(meta?.rkpManufacturer) { meta?.rkpBrand }
             val now by produceState(System.currentTimeMillis(), expiry, loading) {
                 if (loading || expiry == null) return@produceState
                 while (true) {
@@ -312,7 +314,7 @@ fun HomeScreen(
                             Spacer(Modifier.height(11.dp))
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
                                     "当前 keybox",
@@ -323,6 +325,12 @@ fun HomeScreen(
                                     containerColor = pillContainer,
                                     contentColor = pillContent,
                                 )
+                                if (rkpBrand != null) {
+                                    RkpBrandPill(
+                                        brand = rkpBrand,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                }
                             }
                             Spacer(Modifier.height(5.dp))
                             Text(
@@ -691,6 +699,30 @@ private fun KeyboxExpiryRing(
                 color = color,
             )
         }
+    }
+}
+
+/** 首页 RKP 设备来源胶囊：英文品牌名 + 固定品牌 Logo 色，不随主题变化。 */
+@Composable
+private fun RkpBrandPill(
+    brand: RkpBrand,
+    modifier: Modifier = Modifier,
+) {
+    val accent = Color(brand.color)
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(accent.copy(alpha = 0.16f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = brand.name,
+            style = MochiTheme.textStyles.footnote.copy(fontWeight = FontWeight.SemiBold),
+            color = accent,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

@@ -22,8 +22,13 @@ data class KeyboxMeta(
     val earliestIssuedAt: Long? = null,
     val sha256: String,
     val size: Int,
+    /** RKP 证书 provisioning 扩展 map[3] 的厂商名（如 Xiaomi / OnePlus / nubia）；非 RKP 为 null。 */
+    val rkpManufacturer: String? = null,
     val error: String? = null,
 ) {
+    /** 厂商名对应的英文品牌与固定 Logo 色（未知厂商也返回清理后的英文原值与兜底色）。 */
+    val rkpBrand: RkpBrand? get() = RkpBrandCatalog.resolve(rkpManufacturer)
+
     fun expiryText(): String = earliestExpiry?.let { formatDate(it) } ?: "未知"
 
     companion object {
@@ -147,6 +152,7 @@ object KeyboxParser {
                 declaredCertificates = null,
                 certificateCount = 0,
                 earliestExpiry = null,
+                rkpManufacturer = null,
                 sha256 = sha,
                 size = bytes.size,
                 error = "XML 解析失败：${t.javaClass.simpleName}: ${t.message}",
@@ -168,6 +174,8 @@ object KeyboxParser {
 
         // 同一张证书的签发/到期时间一起取：百分比 = 剩余时间 / 该证书自身总有效期。
         val earliest = validityCandidates.minByOrNull { it.expiresAt }
+        // 链中任意一张证书带 RKP provisioning 扩展即可；通常就是叶证书。
+        val rkpManufacturer = validityCandidates.firstNotNullOfOrNull { it.manufacturer }
         return KeyboxMeta(
             valid = error == null,
             keyboxCount = keyboxCount,
@@ -179,6 +187,7 @@ object KeyboxParser {
             earliestIssuedAt = earliest?.issuedAt,
             sha256 = sha,
             size = bytes.size,
+            rkpManufacturer = rkpManufacturer,
             error = error,
         )
     }
@@ -351,7 +360,11 @@ object KeyboxParser {
         return runCatching { java.util.Base64.getDecoder().decode(body) }.getOrNull()
     }
 
-    private data class CertValidity(val issuedAt: Long, val expiresAt: Long)
+    private data class CertValidity(
+        val issuedAt: Long,
+        val expiresAt: Long,
+        val manufacturer: String?,
+    )
 
     private fun parseCertificate(pem: String): CertValidity? = try {
         val compact = pem.filterNot { it.isWhitespace() }
@@ -366,7 +379,11 @@ object KeyboxParser {
             val der = java.util.Base64.getDecoder().decode(body)
             val certificate = CertificateFactory.getInstance("X.509")
                 .generateCertificate(ByteArrayInputStream(der)) as X509Certificate
-            CertValidity(certificate.notBefore.time, certificate.notAfter.time)
+            CertValidity(
+                issuedAt = certificate.notBefore.time,
+                expiresAt = certificate.notAfter.time,
+                manufacturer = RkpExtension.manufacturerOf(certificate),
+            )
         }
     } catch (_: Throwable) {
         null
