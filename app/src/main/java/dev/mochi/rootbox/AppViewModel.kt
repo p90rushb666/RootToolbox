@@ -161,6 +161,9 @@ data class AppState(
     val keysLoadedOnce: Boolean = false,
     val refreshDone: Int = 0,
     val refreshTotal: Int = 2,
+    /** 密钥库加载进度：已加载完成（含机型来源解析）/ 全部条目数；keysTotal=0 表示还在拉来源列表。 */
+    val keysReady: Int = 0,
+    val keysTotal: Int = 0,
     val showArchived: Boolean = false,
     val install: InstallUi? = null,
     val message: String? = null,
@@ -212,9 +215,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** 预览阶段下载的字节只存在这里，不落盘、不写日志。 */
     private var pendingBytes: ByteArray? = null
-
-    /** 密钥库的 RKP 品牌异步补查任务：列表先展示，品牌解析到一条更新一条。 */
-    private var brandEnrichJob: Job? = null
 
     /** 最近一次成功写入的 SHA-256，用于模块加载检测的对照。 */
 
@@ -409,58 +409,75 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun refreshKeys() {
         if (_state.value.keysLoading) return
-        _state.update { it.copy(keysLoading = true, refreshDone = 0, refreshTotal = 2) }
-        val sources = KeyboxRepository.loadAll { done, total ->
+        _state.update {
+            it.copy(
+                keysLoading = true,
+                refreshDone = 0,
+                refreshTotal = 2,
+                keysReady = 0,
+                keysTotal = 0,
+            )
+        }
+        val loaded = KeyboxRepository.loadAll { done, total ->
             _state.update { it.copy(refreshDone = done, refreshTotal = total) }
         }
-        _state.update { it.copy(sources = sources, keysLoading = false, keysLoadedOnce = true) }
-        startBrandEnrichment()
-    }
 
-    /**
-     * 索引没给厂商字段的 RKP 条目：列表先照常展示，后台（最多 6 并发）逐条补查设备来源。
-     * 查到就更新对应条目，由 Compose 自动重绘出品牌胶囊；查不到 / 失败的条目不显示胶囊。
-     */
-    private fun startBrandEnrichment() {
-        val pending = _state.value.sources
-            .flatMap { it.items }
-            .filter { it.rkpBrand == null && it.rkpLookup != null }
-        brandEnrichJob?.cancel()
-        if (pending.isEmpty()) {
-            brandEnrichJob = null
-            return
-        }
-        brandEnrichJob = viewModelScope.launch {
+        // 机型来源在临时数据上补全，全部就绪后再一次性写进 state：
+        // 冷启动不会先出现没品牌的密钥，手动刷新也不会让品牌胶囊后补或闪加载块。
+        val pending = loaded.flatMap { it.items }.filter { it.rkpBrand == null && it.rkpLookup != null }
+        val total = loaded.sumOf { it.items.size }
+        val readyBase = total - pending.size
+        _state.update { it.copy(keysTotal = total, keysReady = readyBase) }
+
+        val resolvedBrands = java.util.concurrent.ConcurrentHashMap<String, RkpBrand>()
+        if (pending.isNotEmpty()) {
             val gate = Semaphore(BRAND_ENRICH_CONCURRENCY)
+            val completed = java.util.concurrent.atomic.AtomicInteger(0)
             coroutineScope {
                 pending.forEach { item ->
                     val lookup = item.rkpLookup ?: return@forEach
                     launch {
-                        val brand = gate.withPermit { KeyboxRepository.resolveBrand(lookup) }
-                        if (brand != null) publishBrand(item.uid, brand)
+                        val brand = try {
+                            gate.withPermit { KeyboxRepository.resolveBrand(lookup) }
+                        } catch (t: kotlinx.coroutines.CancellationException) {
+                            throw t
+                        } catch (t: Throwable) {
+                            DiagLog.warn("rkp", "补查设备来源异常（${item.name}）：${t.message}")
+                            null
+                        }
+                        if (brand != null) resolvedBrands[item.uid] = brand
+                        val loadedCount = (readyBase + completed.incrementAndGet()).coerceAtMost(total)
+                        _state.update { it.copy(keysReady = loadedCount) }
                     }
                 }
             }
         }
-    }
 
-    /** 把补查到的品牌写回当前列表里的对应条目（刷新后条目可能已换了一批，按 uid 精确匹配）。 */
-    private fun publishBrand(uid: String, brand: RkpBrand) {
-        _state.update { state ->
-            var changed = false
-            val updated = state.sources.map { source ->
-                if (source.items.none { it.uid == uid }) return@map source
-                val items = source.items.map { item ->
-                    if (item.uid == uid && item.rkpBrand == null) {
-                        changed = true
-                        item.copy(rkpBrand = brand, rkpLookup = null)
-                    } else {
-                        item
-                    }
-                }
-                if (items === source.items) source else source.copy(items = items)
+        val finalSources = if (resolvedBrands.isEmpty()) {
+            loaded
+        } else {
+            loaded.map { source ->
+                if (source.items.none { resolvedBrands.containsKey(it.uid) }) return@map source
+                source.copy(
+                    items = source.items.map { item ->
+                        val brand = resolvedBrands[item.uid]
+                        if (brand != null && item.rkpBrand == null) {
+                            item.copy(rkpBrand = brand, rkpLookup = null)
+                        } else {
+                            item
+                        }
+                    },
+                )
             }
-            if (changed) state.copy(sources = updated) else state
+        }
+        _state.update {
+            it.copy(
+                sources = finalSources,
+                keysLoading = false,
+                keysLoadedOnce = true,
+                keysReady = total,
+                keysTotal = total,
+            )
         }
     }
 

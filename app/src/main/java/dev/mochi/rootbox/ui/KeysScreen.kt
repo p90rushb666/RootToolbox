@@ -17,10 +17,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
@@ -30,6 +32,7 @@ import dev.mochi.rootbox.data.KeyboxRepository
 import dev.mochi.rootbox.data.KeyboxStatus
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
+import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiButton
@@ -41,7 +44,6 @@ import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.MochiProgressBar
 import ui.feice.mochi.basic.MochiSearchBar
 import ui.feice.mochi.basic.MochiSegmentedControl
-import ui.feice.mochi.basic.MochiSkeleton
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListButton
@@ -106,8 +108,11 @@ fun KeysScreen(
     MochiLazyLargeTitleScaffold(
         title = "密钥库",
         subtitle = if (state.keysLoading) {
-            val percent = (state.refreshDone * 100) / state.refreshTotal.coerceAtLeast(1)
-            "正在刷新 $percent%，${state.refreshDone}/${state.refreshTotal} 个来源"
+            if (state.keysTotal > 0) {
+                "正在加载 ${state.keysReady}/${state.keysTotal} 条密钥…"
+            } else {
+                "正在获取密钥来源 ${state.refreshDone}/${state.refreshTotal.coerceAtLeast(1)}"
+            }
         } else {
             "可用 $usableCount 条，共 ${allItems.size} 条"
         },
@@ -163,20 +168,37 @@ fun KeysScreen(
             }
         }
 
-        if (state.keysLoading && !state.keysLoadedOnce) {
+        // 首次加载（冷启动后第一次进密钥库）整块显示加载动画，等列表与全部机型来源都就绪再揭晓；
+        // 之后的刷新保留旧列表，新数据全部就绪后由 ViewModel 一次性替换。
+        if (!state.keysLoadedOnce) {
             item(key = "loading") {
                 MochiListCard {
-                    // 骨架屏：比「转圈 + 一行说明」安静，也不会让人以为已经出结果了。
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        repeat(3) { index ->
-                            MochiSkeleton(
-                                loading = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(48.dp),
-                            ) { }
-                            if (index < 2) Spacer(Modifier.height(12.dp))
-                        }
+                    val total = state.keysTotal
+                    val ready = state.keysReady.coerceAtMost(total)
+                    val progressText = if (total > 0) {
+                        "已加载完成 $ready / $total"
+                    } else {
+                        "正在获取密钥来源 ${state.refreshDone}/${state.refreshTotal.coerceAtLeast(1)}"
+                    }
+                    val hint = if (total > 0) "正在解析机型来源，全部就绪后显示密钥" else "正在拉取密钥列表…"
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 40.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        MochiActivityIndicator(size = 32.dp)
+                        Spacer(Modifier.height(16.dp))
+                        Text(
+                            text = progressText,
+                            style = MochiTheme.textStyles.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = hint,
+                            style = MochiTheme.textStyles.footnote,
+                            color = MochiTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
