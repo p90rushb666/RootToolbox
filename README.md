@@ -21,7 +21,7 @@
 | **Root 环境检测** | 授权状态、Shell 身份、`su` 路径、SELinux、Root 管理方式；冷启动自动检测，可随时手动重测 |
 | **模块识别** | 自动区分 Tricky Store 与 Oh My Keymint，显示版本与 daemon 运行状态 |
 | **模块运行检测** | 检测当前是 Tricky Store 还是 Oh My Keymint 在运行；两者同时在运行会提示冲突，待重启更新单独提示 |
-| **RKP 设备来源** | 解析 keybox 证书的 Provisioning Information 扩展（CBOR map[3]），在首页显示英文品牌名与固定品牌 Logo 色的来源胶囊（Xiaomi / OnePlus / Nubia / Samsung 等） |
+| **RKP 设备来源** | 解析 keybox 证书的 Provisioning Information 扩展（CBOR map[3]），在首页与密钥库显示英文品牌名与固定品牌色的来源胶囊（Xiaomi / OnePlus / Realme / Nubia / Samsung 等）；密钥库首次加载会等机型来源全部就绪后再统一显示 |
 | **Keybox 在线索引** | 聚合两个第三方源，展示状态四态（有效 / 已过期 / 已吊销 / 状态未知）、三绿评级、到期时间与 SHA-256 |
 | **安装预览** | 两阶段提交：先下载解析校验，确认后才写入 |
 | **安全替换** | 备份 → 写临时文件 → 改属性 → 原子替换 → 回读校验，失败自动回滚 |
