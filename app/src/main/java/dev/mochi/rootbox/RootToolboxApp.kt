@@ -356,10 +356,10 @@ private fun titleFor(route: String): String = when (route) {
     RouteBackup -> "备份中心"
     RouteAttestation -> "密钥检测"
     RouteModuleUpdates -> "模块更新"
-    RouteModuleCatalog -> "模块下载"
+    RouteModuleCatalog -> "模块&软件下载"
     RouteModuleDownloads -> "下载管理"
     RouteDexopt -> "dex2oat 编译"
     RouteKeys -> "密钥库"
     RoutePreview -> "安装预览"
-    else -> if (route.startsWith("$RouteModuleCategory:")) "模块下载" else route
+    else -> if (route.startsWith("$RouteModuleCategory:")) "模块&软件下载" else route
 }

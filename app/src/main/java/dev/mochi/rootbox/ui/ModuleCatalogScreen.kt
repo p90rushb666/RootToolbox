@@ -82,7 +82,7 @@ fun ModuleCatalogScreen(
     }
 
     MochiLazyCompactTitleScaffold(
-        title = "模块下载",
+        title = "模块&软件下载",
         subtitle = when {
             ui.loadingIndex -> "正在加载索引…"
             ui.loadingReleases -> "正在查询版本 ${ui.releaseChecked}/${ui.releaseTotal}"
@@ -476,7 +476,7 @@ fun ModuleDownloadsScreen(
                 row(key = "empty") {
                     MochiEmptyState(
                         title = "还没有下载文件",
-                        message = "去「模块下载」页挑一个模块试试",
+                        message = "去「模块&软件下载」页挑一个软件或模块试试",
                         icon = { MochiLucideIcon("download") },
                     )
                 }

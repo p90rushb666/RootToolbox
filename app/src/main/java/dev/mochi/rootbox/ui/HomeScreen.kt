@@ -498,7 +498,7 @@ fun HomeScreen(
                 )
                 HomeGridCard(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
-                    title = "模块下载",
+                    title = "模块&软件下载",
                     summary = if (catalogModuleCount > 0) {
                         "$catalogCategoryCount 类，$catalogModuleCount 个软件与模块"
                     } else {

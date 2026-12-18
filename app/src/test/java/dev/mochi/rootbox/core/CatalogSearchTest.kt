@@ -2,6 +2,7 @@ package dev.mochi.rootbox.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CatalogSearchTest {
@@ -44,6 +45,45 @@ class CatalogSearchTest {
         // 空白与无结果
         assertEquals(emptyList<CatalogModule>(), index.search("   "))
         assertEquals(emptyList<CatalogModule>(), index.search("不存在的关键词"))
+    }
+
+    @Test
+    fun searchRanksExactNameBeforePrefixAndOtherFields() {
+        val index = CatalogIndex(
+            version = 2,
+            updatedAt = null,
+            categories = listOf(CatalogCategory("app", "软件", 1)),
+            modules = listOf(
+                // 仓库里带 magisk、字母序还在前面：旧实现会把它排第一
+                module("adguard-home", "AdGuard Home For Android", repo = "liuzq2002/Adguard-Home-For-Magisk-Mod"),
+                module("bindhosts", "bindhosts", description = "系统级 hosts 去广告，支持 Magisk"),
+                module("magisk-alpha", "Magisk-Alpha", description = "Magisk 的测试分支"),
+                module("magisk", "Magisk", description = "经典 Root 与模块管理器"),
+                module("zygisk-next", "Zygisk-Next", description = "独立于 Magisk 的 Zygisk 实现"),
+            ),
+        )
+        val names = index.search("magisk").map { it.name }
+        assertEquals("Magisk", names.first())
+        assertEquals("Magisk-Alpha", names[1])
+        // 简介命中排在仓库命中之前
+        assertTrue(names.indexOf("bindhosts") < names.indexOf("AdGuard Home For Android"))
+        // 大小写不敏感同样生效
+        assertEquals("Magisk", index.search("MAGISK").first().name)
+    }
+
+    @Test
+    fun searchByIdAndCategoryStillWorks() {
+        val index = CatalogIndex(
+            version = 2,
+            updatedAt = null,
+            categories = listOf(CatalogCategory("hide", "隐藏", 1)),
+            modules = listOf(
+                module("shamiko", "Shamiko", category = "hide"),
+                module("shamiko-helper", "SHAMIKO Helper", category = "hide"),
+            ),
+        )
+        // 名称完全一致排在前缀匹配之前
+        assertEquals(listOf("Shamiko", "SHAMIKO Helper"), index.search("shamiko").map { it.name })
     }
 
     @Test

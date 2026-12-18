@@ -56,13 +56,35 @@ data class CatalogIndex(
     fun categoryTitle(id: String): String =
         categories.firstOrNull { it.id == id }?.title ?: id
 
-    /** 全局搜索：跨分类匹配名称 / 简介 / 仓库 / 分类 / 备注，按名称不区分大小写排序。 */
+    /**
+     * 相关性排序：名称完全一致 > 名称前缀 > id 完全一致 > 名称包含 >
+     * id 前缀 > 简介 > 仓库 > 备注 > 分类标题；同档再按名称不区分大小写排序。
+     * 这样搜 magisk 时 Magisk 永远排第一，Magisk-Alpha 次之，描述 / 仓库里顺带提到
+     * magisk 的 AdGuard、bindhosts 等排在后面，而不是按字母序把 AdGuard 顶到第一。
+     */
+    private fun relevance(m: CatalogModule, q: String, categoryTitle: String?): Int = when {
+        m.name.equals(q, ignoreCase = true) -> 0
+        m.name.startsWith(q, ignoreCase = true) -> 1
+        m.id.equals(q, ignoreCase = true) -> 2
+        m.name.contains(q, ignoreCase = true) -> 3
+        m.id.startsWith(q, ignoreCase = true) -> 4
+        m.description?.contains(q, ignoreCase = true) == true -> 5
+        m.repo.contains(q, ignoreCase = true) -> 6
+        m.note?.contains(q, ignoreCase = true) == true -> 7
+        categoryTitle?.contains(q, ignoreCase = true) == true -> 8
+        else -> Int.MAX_VALUE
+    }
+
+    /** 全局搜索：跨分类匹配名称 / 简介 / 仓库 / 分类 / 备注，按相关性排序后同档按名称。 */
     fun search(query: String): List<CatalogModule> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
         return modules
             .filter { it.matches(q, categoryTitle(it.category)) }
-            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+            .sortedWith(
+                compareBy<CatalogModule> { relevance(it, q, categoryTitle(it.category)) }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
+            )
     }
 }
 
