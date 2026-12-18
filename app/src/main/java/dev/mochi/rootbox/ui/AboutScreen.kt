@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -31,8 +29,8 @@ import ui.feice.mochi.theme.MochiTheme
 @Composable
 fun AboutScreen(navigationIcon: @Composable () -> Unit) {
     val context = LocalContext.current
-    // 直接放原始 PNG（drawable/logo.png，白底原图，不做抠图），不再通过 PackageManager 读系统应用图标：
-    // 关于页展示大幅原画更有视觉张力；白底按圆角徽章裁切并加一点投影，深色主题下也是完整的徽章卡片。
+    // 直接放透明底原图 PNG（drawable/logo.png，已抠掉白底与封闭空洞），不再通过 PackageManager
+    // 读系统应用图标；大图直接摊在页面背景上，不套卡片、不加阴影，深色主题下也干净。
     fun open(url: String) {
         runCatching {
             context.startActivity(
@@ -56,10 +54,7 @@ fun AboutScreen(navigationIcon: @Composable () -> Unit) {
                     Image(
                         painter = painterResource(R.drawable.logo),
                         contentDescription = "Root 工具箱 logo",
-                        modifier = Modifier
-                            .size(232.dp)
-                            .shadow(10.dp, MochiTheme.shapes.extraLarge)
-                            .clip(MochiTheme.shapes.extraLarge),
+                        modifier = Modifier.size(232.dp),
                         contentScale = ContentScale.Fit,
                     )
                     Spacer(Modifier.height(4.dp))
