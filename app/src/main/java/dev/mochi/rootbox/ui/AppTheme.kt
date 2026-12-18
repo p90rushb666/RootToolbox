@@ -4,7 +4,11 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import dev.mochi.rootbox.data.AppSettings
 import dev.mochi.rootbox.data.AppearanceStyle
 import dev.mochi.rootbox.data.PaletteAlgorithm
@@ -82,7 +86,13 @@ fun RootToolboxTheme(
         AppearanceStyle.IOS -> iosColorScheme(dark)
         AppearanceStyle.MOCHI -> if (settings.nothingPalette) nothingColorScheme(dark) else mochiColors
     }
-    val colors = animateMochiColorScheme(targetColors)
+    // 深浅色切换时不走 420ms 配色插值：先直接切到新明暗的完整配色，让 isDark 当帧翻转。
+    // 否则 surface 颜色缓慢过渡到一半才越过 isDark 阈值，玻璃底栏的 450ms 明暗过渡又被推迟启动，
+    // 看起来就是「切到深色后底栏过一会儿才变」。同明暗下换风格 / 种子色仍然保留平滑过渡。
+    var lastDark by remember { mutableStateOf(dark) }
+    val shadeChanged = dark != lastDark
+    SideEffect { lastDark = dark }
+    val colors = animateMochiColorScheme(targetColors, animate = !shadeChanged)
 
     val textStyles = remember(settings.serifTitles) {
         defaultTextStyles().let { if (settings.serifTitles) it.withSerifDisplay() else it }

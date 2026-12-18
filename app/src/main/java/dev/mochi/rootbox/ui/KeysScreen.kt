@@ -34,7 +34,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiBarGroup
-import ui.feice.mochi.basic.MochiBarIconButton
+import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiDialog
@@ -118,16 +118,17 @@ fun KeysScreen(
         },
         navigationIcon = navigationIcon,
         actions = {
+            // 组内必须用 MochiBarGroupItem：它与胶囊共用同一块栏玻璃；
+            // 之前放 MochiBarIconButton 会各自再画一层玻璃，叠在一起出现重影。
             MochiBarGroup(navId = "keys.actions") {
-                MochiBarIconButton(
+                MochiBarGroupItem(
                     onClick = { importLauncher.launch(arrayOf("*/*")) },
                     navId = "keys.import",
                     contentKey = "import",
                 ) { MochiLucideIcon("paperclip", contentDescription = "从本地导入 keybox.xml") }
-                MochiBarIconButton(
+                MochiBarGroupItem(
                     // 加载中保持 enabled：禁用态会让进度环变淡；loadKeys 本身会忽略重入。
                     onClick = { if (!state.keysLoading) viewModel.loadKeys() },
-                    enabled = true,
                     navId = "keys.refresh",
                     contentKey = "refresh",
                 ) { BarRefreshGlyph(state.keysLoading, "刷新密钥库") }
