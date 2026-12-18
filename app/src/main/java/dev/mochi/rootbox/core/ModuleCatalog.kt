@@ -21,7 +21,22 @@ data class CatalogModule(
     val repo: String,
     val description: String?,
     val note: String?,
-)
+) {
+    /**
+     * 搜索匹配：名称、简介、仓库、内部 id、备注与分类标题都算，忽略大小写。
+     * 分类标题在 [CatalogIndex.search] 里额外拼进来，分类页 / 全局搜索共用这一套字段。
+     */
+    fun matches(query: String, categoryTitle: String? = null): Boolean {
+        val q = query.trim()
+        if (q.isEmpty()) return true
+        return name.contains(q, true) ||
+            description?.contains(q, true) == true ||
+            repo.contains(q, true) ||
+            id.contains(q, true) ||
+            note?.contains(q, true) == true ||
+            (categoryTitle?.contains(q, true) == true)
+    }
+}
 
 data class CatalogIndex(
     val version: Int,
@@ -37,6 +52,18 @@ data class CatalogIndex(
                 .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
             if (items.isEmpty()) null else category to items
         }
+
+    fun categoryTitle(id: String): String =
+        categories.firstOrNull { it.id == id }?.title ?: id
+
+    /** 全局搜索：跨分类匹配名称 / 简介 / 仓库 / 分类 / 备注，按名称不区分大小写排序。 */
+    fun search(query: String): List<CatalogModule> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        return modules
+            .filter { it.matches(q, categoryTitle(it.category)) }
+            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+    }
 }
 
 data class ReleaseAsset(val name: String, val size: Long, val url: String)
@@ -73,6 +100,12 @@ object ModuleCatalogStore {
 
     /** 资产名里的 debug 标记（前后不能紧贴字母，避免误伤 nodebug 之类的名字）。 */
     private val DEBUG_NAME = Regex("(^|[^a-z])debug([^a-z]|$)", RegexOption.IGNORE_CASE)
+
+    /**
+     * 非默认变体标记：spoofed 是带机型伪装的 APK（KernelSU-Next 会同时发普通版与 spoofed 版，
+     * 两者只差 2KB，只按体积最大选会碰巧拿到 spoofed）。默认一律排除，选标准版。
+     */
+    private val SPOOFED_NAME = Regex("(^|[^a-z])spoof(ed)?([^a-z]|$)", RegexOption.IGNORE_CASE)
 
     private fun dir(context: Context): File =
         File(context.filesDir, "catalog").apply { mkdirs() }
@@ -300,21 +333,30 @@ object ModuleCatalogStore {
     }
 
     /**
-     * 同一个 Release 里常见 Debug 与 Release 两份产物（Debug 体积更大），
-     * 直接取最大文件会下到 Debug 包，因此先排除 debug 命名的资产，再优先 apk、其次 zip。
+     * 同一个 Release 里常见 Debug、spoofed 等非标准产物（Debug 体积更大，spoofed 与普通版只差几 KB），
+     * 直接取最大文件会选错，因此先排除非默认变体，再优先 apk、其次 zip。
+     * 若整个 Release 只剩被排除的变体（极端情况），仍按原规则兜底，不让下载直接失效。
      */
-    private fun pickAsset(assets: List<ReleaseAsset>): ReleaseAsset? {
+    internal fun pickAsset(
+        assets: List<ReleaseAsset>,
+        primaryAbi: String = runCatching { android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty() }
+            .getOrDefault(""),
+    ): ReleaseAsset? {
         fun usable(asset: ReleaseAsset) =
             asset.name.endsWith(".apk", true) || asset.name.endsWith(".zip", true)
         fun isDebug(asset: ReleaseAsset) =
             DEBUG_NAME.containsMatchIn(asset.name)
+        fun isVariant(asset: ReleaseAsset) =
+            isDebug(asset) || SPOOFED_NAME.containsMatchIn(asset.name)
 
         val pool = assets.filter(::usable)
         if (pool.isEmpty()) return null
-        val preferred = pool.filterNot(::isDebug).ifEmpty { pool }
+        val preferred = pool.filterNot(::isVariant)
+            .ifEmpty { pool.filterNot(::isDebug) }
+            .ifEmpty { pool }
         // 拆包仓库会为多个 ABI 各发一份（arm64-v8a / armeabi-v7a / x86_64…），
         // 只按体积最大选会选错：优先挑名称匹配设备主 ABI 的资产，没有匹配再按原规则。
-        val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+        val abi = primaryAbi
         val abiKey = abi.substringBefore('-')
         val abiMatched = if (abi.isNotEmpty()) {
             preferred.filter {

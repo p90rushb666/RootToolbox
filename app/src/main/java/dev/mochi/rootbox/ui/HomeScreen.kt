@@ -500,9 +500,9 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     title = "模块下载",
                     summary = if (catalogModuleCount > 0) {
-                        "$catalogCategoryCount 大类，$catalogModuleCount 个模块"
+                        "$catalogCategoryCount 类，$catalogModuleCount 个软件与模块"
                     } else {
-                        "浏览模块索引"
+                        "浏览软件与模块"
                     },
                     icon = "download",
                     iconContainer = scheme.primaryContainer,
