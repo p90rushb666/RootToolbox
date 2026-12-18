@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 启动器图标背景色。2.7.0 起自适应图标改用 mipmap/ic_launcher_background.png
-         （粉色渐变），这个颜色值仅作为无障碍/旧引用兜底，与新图标保持同一色系。 -->
-    <color name="ic_launcher_background">#F6A0B8</color>
+    <!-- 启动器图标背景色：新徽章图标为纯白底（自适应图标的背景层用 mipmap/ic_launcher_background.png），
+         这个颜色值仅作为旧引用/兜底，与白色背景保持一致。 -->
+    <color name="ic_launcher_background">#FFFFFF</color>
 </resources>

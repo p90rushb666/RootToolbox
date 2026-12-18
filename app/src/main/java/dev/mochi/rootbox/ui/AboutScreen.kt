@@ -10,17 +10,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.drawable.toBitmap
 import dev.mochi.rootbox.BuildConfig
+import dev.mochi.rootbox.R
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListCard
@@ -32,19 +29,8 @@ import ui.feice.mochi.theme.MochiTheme
 @Composable
 fun AboutScreen(navigationIcon: @Composable () -> Unit) {
     val context = LocalContext.current
-    // 用系统里的应用图标，保证和桌面上的 logo 完全一致（自适应图标由系统渲染）。
-    // 2.7.0 起桌面图标换成了粉色少女插画（mipmap/ic_launcher_*），
-    // 这里读的是同一份资源，无需单独维护。
-    // PackageManager 读取图标可能阻塞，放到 IO 线程，避免进入关于页时卡住主线程。
-    val appIcon by produceState<ImageBitmap?>(initialValue = null) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                context.packageManager.getApplicationIcon(context.packageName)
-                    .toBitmap(192, 192)
-                    .asImageBitmap()
-            }.getOrNull()
-        }
-    }
+    // 直接放透明底原始 PNG（drawable/logo.png），不再通过 PackageManager 读系统应用图标：
+    // 关于页展示大幅原画更有视觉张力，也不会被自适应图标的圆形遮罩裁切。
     fun open(url: String) {
         runCatching {
             context.startActivity(
@@ -62,19 +48,16 @@ fun AboutScreen(navigationIcon: @Composable () -> Unit) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 32.dp),
+                        .padding(top = 12.dp, bottom = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    appIcon?.let { bitmap ->
-                        Image(
-                            bitmap = bitmap,
-                            contentDescription = "Root 工具箱 logo",
-                            modifier = Modifier
-                                .size(96.dp)
-                                .clip(MochiTheme.shapes.extraLarge),
-                        )
-                    }
-                    Spacer(Modifier.height(16.dp))
+                    Image(
+                        painter = painterResource(R.drawable.logo),
+                        contentDescription = "Root 工具箱 logo",
+                        modifier = Modifier.size(232.dp),
+                        contentScale = ContentScale.Fit,
+                    )
+                    Spacer(Modifier.height(4.dp))
                     Text("Root 工具箱", style = MochiTheme.textStyles.titleLarge)
                     Spacer(Modifier.height(4.dp))
                     Text(
