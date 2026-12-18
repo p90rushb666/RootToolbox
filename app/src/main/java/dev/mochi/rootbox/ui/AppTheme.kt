@@ -1,0 +1,120 @@
+package dev.mochi.rootbox.ui
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import dev.mochi.rootbox.data.AppSettings
+import dev.mochi.rootbox.data.AppearanceStyle
+import dev.mochi.rootbox.data.PaletteAlgorithm
+import dev.mochi.rootbox.data.TopBarStyle
+import ui.feice.mochi.ios.IosPalette
+import ui.feice.mochi.ios.LocalIosPalette
+import ui.feice.mochi.ios.iosColorScheme
+import ui.feice.mochi.ios.iosControlPalette
+import ui.feice.mochi.nothing.nothingColorScheme
+import ui.feice.mochi.nothing.nothingControlPalette
+import ui.feice.mochi.theme.LocalMochiControlPalette
+import ui.feice.mochi.theme.MochiGlass
+import ui.feice.mochi.theme.MochiGlassDefaults
+import ui.feice.mochi.theme.MochiGlassStyle
+import ui.feice.mochi.theme.MochiGraphics
+import ui.feice.mochi.theme.MochiMaterials
+import ui.feice.mochi.theme.MochiScrollEdge
+import ui.feice.mochi.theme.MochiTheme
+import ui.feice.mochi.theme.MochiTopBarStyle
+import ui.feice.mochi.theme.PaletteStyle
+import ui.feice.mochi.theme.ThemeController
+import ui.feice.mochi.theme.animateMochiColorScheme
+import ui.feice.mochi.theme.defaultTextStyles
+import ui.feice.mochi.theme.isDark
+import ui.feice.mochi.theme.mochiGlassMaterials
+import ui.feice.mochi.theme.withSerifDisplay
+
+/** 设置里的取色算法 → mochi PaletteStyle（与官方 demo 的 Tonal / Expressive / Vibrant / Neutral 一致）。 */
+fun PaletteAlgorithm.toMochiPaletteStyle(): PaletteStyle = when (this) {
+    PaletteAlgorithm.TONAL -> PaletteStyle.TonalSpot
+    PaletteAlgorithm.EXPRESSIVE -> PaletteStyle.Expressive
+    PaletteAlgorithm.VIBRANT -> PaletteStyle.Vibrant
+    PaletteAlgorithm.NEUTRAL -> PaletteStyle.Neutral
+}
+
+/** 设置里的顶栏样式 → mochi MochiTopBarStyle。 */
+fun TopBarStyle.toMochiTopBarStyle(): MochiTopBarStyle = when (this) {
+    TopBarStyle.GRADIENT_BLUR -> MochiTopBarStyle.GradientBlur
+    TopBarStyle.FROSTED -> MochiTopBarStyle.Frosted
+    TopBarStyle.SOLID_FADE -> MochiTopBarStyle.SolidFade
+    TopBarStyle.TRANSLUCENT_FADE -> MochiTopBarStyle.TranslucentFade
+}
+
+/**
+ * 应用唯一的外观主题入口：对齐官方 demo 的做法——始终用同一个稳定的根部 [MochiTheme] 调用点，
+ * 运行时只替换 colors / textStyles / LocalMochiControlPalette / materials，不拆成多棵主题子树，
+ * 保证导航栈与滚动状态在切换风格时保留。
+ *
+ * - 风格：Mochi（Material 取色）↔ iOS（iOS 系统语义色 + 控件配色）
+ * - Mochi 下可切 Nothing 配色（中性黑白灰表面 + Nothing 红强调）
+ * - 取色：ThemeController 负责种子色 / PaletteStyle / 明暗 / 壁纸取色；iOS 与 Nothing 使用固定色板
+ * - 材质：液态玻璃（折射 Regular / 毛玻璃 Frosted）、MochiGraphics 旧系统完整玻璃与 GLSL 对照开关、
+ *   以及顶栏滚动边缘样式（默认渐变模糊）
+ */
+@Composable
+fun RootToolboxTheme(
+    settings: AppSettings,
+    controller: ThemeController,
+    content: @Composable () -> Unit,
+) {
+    val systemDark = isSystemInDarkTheme()
+    val dark = settings.colorSchemeMode().isDark(systemDark)
+
+    // 与 demo 的两枚调试/兼容开关一致：写进 MochiGraphics（内部是 mutableState，改动会触发重绘）。
+    LaunchedEffect(settings.legacyFullLiquidGlass, settings.forceGlsl) {
+        MochiGraphics.legacyFullLiquidGlass = settings.legacyFullLiquidGlass
+        MochiGraphics.forceGlsl = settings.forceGlsl
+    }
+
+    // 务必无条件调用 controller.colorScheme：它内部是 @Composable；
+    // 把 @Composable 调用放进 when 分支时，切换风格会改变分支里的组合结构、让下方整棵内容被重建（标签/滚动状态丢）。
+    val mochiColors = controller.colorScheme(dark)
+    val targetColors = when (settings.appearanceStyle) {
+        AppearanceStyle.IOS -> iosColorScheme(dark)
+        AppearanceStyle.MOCHI -> if (settings.nothingPalette) nothingColorScheme(dark) else mochiColors
+    }
+    val colors = animateMochiColorScheme(targetColors)
+
+    val textStyles = remember(settings.serifTitles) {
+        defaultTextStyles().let { if (settings.serifTitles) it.withSerifDisplay() else it }
+    }
+
+    val controlPalette = when (settings.appearanceStyle) {
+        AppearanceStyle.IOS -> iosControlPalette(dark)
+        AppearanceStyle.MOCHI -> if (settings.nothingPalette) nothingControlPalette(dark) else null
+    }
+
+    val materials = remember(settings.liquidGlass, settings.frostedGlass, settings.topBarStyle) {
+        val edge = MochiScrollEdge.of(settings.topBarStyle.toMochiTopBarStyle())
+        if (!settings.liquidGlass) {
+            MochiMaterials(scrollEdge = edge)
+        } else {
+            val glass = if (settings.frostedGlass) {
+                MochiGlass(style = MochiGlassStyle.Frosted)
+            } else {
+                MochiGlassDefaults.Regular
+            }
+            mochiGlassMaterials(glass = glass, scrollEdge = edge)
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalMochiControlPalette provides controlPalette,
+        LocalIosPalette provides IosPalette.of(dark),
+    ) {
+        MochiTheme(
+            colors = colors,
+            textStyles = textStyles,
+            materials = materials,
+            content = content,
+        )
+    }
+}

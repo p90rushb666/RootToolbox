@@ -4,12 +4,38 @@ import android.content.Context
 
 enum class DarkMode { SYSTEM, LIGHT, DARK }
 
+/** 3.0 外观风格：Mochi（Material 3 取色）或 iOS（iOS 系统语义色），布局与动效保持 Mochi 统一规范。 */
+enum class AppearanceStyle { MOCHI, IOS }
+
+/** 从种子色生成整套配色的算法，与 demo 的 Tonal / Expressive / Vibrant / Neutral 对齐。 */
+enum class PaletteAlgorithm { TONAL, EXPRESSIVE, VIBRANT, NEUTRAL }
+
+/** 顶栏滚动边缘样式，默认改为渐变模糊（iOS 26 柔和阴影边）。 */
+enum class TopBarStyle { GRADIENT_BLUR, FROSTED, SOLID_FADE, TRANSLUCENT_FADE }
+
 /** User-tunable options, persisted in SharedPreferences. */
 data class AppSettings(
     val darkMode: DarkMode = DarkMode.SYSTEM,
     val monet: Boolean = true,
     /** ARGB seed colour; null keeps the library default (matcha green). */
     val keyColor: Long? = null,
+    // ---- 3.0 外观系统（字段都带旧版本默认值，升级后现有设置原样保留） ----
+    val appearanceStyle: AppearanceStyle = AppearanceStyle.MOCHI,
+    /** Mochi 风格下的 Nothing 配色（中性黑白灰表面 + Nothing 红强调）。 */
+    val nothingPalette: Boolean = false,
+    val paletteAlgorithm: PaletteAlgorithm = PaletteAlgorithm.TONAL,
+    /** 液态玻璃开关：栏、菜单、弹窗、面板使用实时折射/模糊玻璃；默认关，开启后功耗更高。 */
+    val liquidGlass: Boolean = false,
+    /** 玻璃光学：false = 折射（标准玻璃），true = 毛玻璃（不做折射偏移）。 */
+    val frostedGlass: Boolean = false,
+    /** Android 10–12L：开启 GLSL 完整折射玻璃（demo 同名调试开关，更耗电）。 */
+    val legacyFullLiquidGlass: Boolean = false,
+    /** Android 13+：强制用 GLSL 替代 AGSL 渲染玻璃（demo 同名对照开关）。 */
+    val forceGlsl: Boolean = false,
+    /** 顶栏滚动边缘样式：默认渐变模糊。 */
+    val topBarStyle: TopBarStyle = TopBarStyle.GRADIENT_BLUR,
+    /** 标题使用系统衬线体，正文不变。 */
+    val serifTitles: Boolean = false,
     val predictiveBack: Boolean = true,
     val autoCheckRoot: Boolean = true,
     /** Show the 三绿 badge on keybox rows. */
@@ -50,6 +76,21 @@ class SettingsStore(context: Context) {
         },
         monet = safe(true) { prefs.getBoolean(KEY_MONET, true) },
         keyColor = safe(null) { prefs.getLong(KEY_COLOR, 0L).takeIf { it != 0L } },
+        appearanceStyle = safe(AppearanceStyle.MOCHI) {
+            enumValue(prefs.getString(KEY_APPEARANCE_STYLE, null), AppearanceStyle.MOCHI)
+        },
+        nothingPalette = safe(false) { prefs.getBoolean(KEY_NOTHING_PALETTE, false) },
+        paletteAlgorithm = safe(PaletteAlgorithm.TONAL) {
+            enumValue(prefs.getString(KEY_PALETTE_ALGORITHM, null), PaletteAlgorithm.TONAL)
+        },
+        liquidGlass = safe(false) { prefs.getBoolean(KEY_LIQUID_GLASS, false) },
+        frostedGlass = safe(false) { prefs.getBoolean(KEY_FROSTED_GLASS, false) },
+        legacyFullLiquidGlass = safe(false) { prefs.getBoolean(KEY_LEGACY_FULL_GLASS, false) },
+        forceGlsl = safe(false) { prefs.getBoolean(KEY_FORCE_GLSL, false) },
+        topBarStyle = safe(TopBarStyle.GRADIENT_BLUR) {
+            enumValue(prefs.getString(KEY_TOP_BAR_STYLE, null), TopBarStyle.GRADIENT_BLUR)
+        },
+        serifTitles = safe(false) { prefs.getBoolean(KEY_SERIF_TITLES, false) },
         predictiveBack = safe(true) { prefs.getBoolean(KEY_PREDICTIVE, true) },
         autoCheckRoot = safe(true) { prefs.getBoolean(KEY_AUTO_ROOT, true) },
         showGreenBadge = safe(true) { prefs.getBoolean(KEY_GREEN_BADGE, true) },
@@ -69,6 +110,10 @@ class SettingsStore(context: Context) {
      * 会抛 ClassCastException，旧实现只有 darkMode 包了 runCatching，其它键会在启动时直接崩溃。
      * 这里单个键异常退回默认值，不影响其它设置。
      */
+    /** 枚举按名字安全解析：旧版本/脏数据写坏时退回默认，不让设置页或启动崩掉。 */
+    private inline fun <reified T : Enum<T>> enumValue(name: String?, fallback: T): T =
+        enumValues<T>().firstOrNull { it.name == name } ?: fallback
+
     private inline fun <T> safe(default: T, block: () -> T): T =
         try {
             block()
@@ -81,6 +126,15 @@ class SettingsStore(context: Context) {
             .putString(KEY_DARK_MODE, settings.darkMode.name)
             .putBoolean(KEY_MONET, settings.monet)
             .putLong(KEY_COLOR, settings.keyColor ?: 0L)
+            .putString(KEY_APPEARANCE_STYLE, settings.appearanceStyle.name)
+            .putBoolean(KEY_NOTHING_PALETTE, settings.nothingPalette)
+            .putString(KEY_PALETTE_ALGORITHM, settings.paletteAlgorithm.name)
+            .putBoolean(KEY_LIQUID_GLASS, settings.liquidGlass)
+            .putBoolean(KEY_FROSTED_GLASS, settings.frostedGlass)
+            .putBoolean(KEY_LEGACY_FULL_GLASS, settings.legacyFullLiquidGlass)
+            .putBoolean(KEY_FORCE_GLSL, settings.forceGlsl)
+            .putString(KEY_TOP_BAR_STYLE, settings.topBarStyle.name)
+            .putBoolean(KEY_SERIF_TITLES, settings.serifTitles)
             .putBoolean(KEY_PREDICTIVE, settings.predictiveBack)
             .putBoolean(KEY_AUTO_ROOT, settings.autoCheckRoot)
             .putBoolean(KEY_GREEN_BADGE, settings.showGreenBadge)
@@ -112,14 +166,14 @@ class SettingsStore(context: Context) {
         const val KEY_SECURE_SCREEN = "secure_screen"
         const val KEY_AUTO_ACCESSIBILITY = "auto_restore_accessibility"
         const val KEY_ACCESSIBILITY_EVER = "accessibility_ever_enabled"
+        const val KEY_APPEARANCE_STYLE = "appearance_style"
+        const val KEY_NOTHING_PALETTE = "nothing_palette"
+        const val KEY_PALETTE_ALGORITHM = "palette_algorithm"
+        const val KEY_LIQUID_GLASS = "liquid_glass"
+        const val KEY_FROSTED_GLASS = "frosted_glass"
+        const val KEY_LEGACY_FULL_GLASS = "legacy_full_liquid_glass"
+        const val KEY_FORCE_GLSL = "force_glsl"
+        const val KEY_TOP_BAR_STYLE = "top_bar_style"
+        const val KEY_SERIF_TITLES = "serif_titles"
     }
 }
-
-/** Seed colours offered in settings. Value is ARGB. */
-val SeedColors: List<Pair<String, Long>> = listOf(
-    "抹茶" to 0xFF4C6B52,
-    "海蓝" to 0xFF31628D,
-    "靛紫" to 0xFF61558F,
-    "陶橙" to 0xFF8A5A32,
-    "绯红" to 0xFF8E4A5B,
-)

@@ -1,12 +1,10 @@
 package dev.mochi.rootbox.ui
 
-import androidx.compose.foundation.Canvas
+import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,21 +12,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
+import dev.mochi.rootbox.R
 import dev.mochi.rootbox.data.AppSettings
+import dev.mochi.rootbox.data.AppearanceStyle
 import dev.mochi.rootbox.data.DarkMode
-import dev.mochi.rootbox.data.SeedColors
+import dev.mochi.rootbox.data.PaletteAlgorithm
+import dev.mochi.rootbox.data.TopBarStyle
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
-import ui.feice.mochi.basic.MochiChip
-import ui.feice.mochi.basic.MochiChipGroup
 import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.Text
@@ -37,6 +39,8 @@ import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSliderRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.navigation.MochiLazyLargeTitleScaffold
+import ui.feice.mochi.picker.MochiSeedPalette
+import ui.feice.mochi.theme.DefaultKeyColor
 
 @Composable
 fun SettingsScreen(
@@ -47,6 +51,18 @@ fun SettingsScreen(
     onOpenTargets: () -> Unit,
 ) {
     var showRevocationDialog by remember { mutableStateOf(false) }
+    // LazyListScope 的 DSL 不是 @Composable 上下文，分组标题/说明要在进入脚手架前用 context 取好。
+    val context = LocalContext.current
+    val appearanceHeader = context.getString(R.string.settings_appearance)
+    val appearanceFooter = context.getString(
+        when {
+            settings.appearanceStyle == AppearanceStyle.IOS -> R.string.settings_appearance_footer_ios
+            settings.monet -> R.string.settings_appearance_footer_monet
+            else -> R.string.settings_appearance_footer_seed
+        },
+    )
+    val materialsHeader = context.getString(R.string.settings_materials)
+    val materialsFooter = context.getString(R.string.settings_materials_footer)
 
     MochiLazyLargeTitleScaffold(
         title = "设置",
@@ -55,9 +71,32 @@ fun SettingsScreen(
     ) {
         mochiListSection(
             key = "appearance",
-            header = "外观",
-            footer = if (settings.monet) "开启壁纸取色后主题色不生效。" else "浅色与深色共用同一种主题色。",
+            header = appearanceHeader,
+            footer = appearanceFooter,
         ) {
+            row(key = "style") {
+                MochiListPickerRow(
+                    title = stringResource(R.string.settings_style),
+                    options = persistentListOf("Mochi", "iOS"),
+                    selectedIndex = if (settings.appearanceStyle == AppearanceStyle.IOS) 1 else 0,
+                    onSelect = { index ->
+                        viewModel.setAppearanceStyle(
+                            if (index == 1) AppearanceStyle.IOS else AppearanceStyle.MOCHI,
+                        )
+                    },
+                )
+            }
+            if (settings.appearanceStyle == AppearanceStyle.MOCHI) {
+                row(key = "nothing") {
+                    MochiListRow(
+                        title = stringResource(R.string.settings_nothing_palette),
+                        subtitle = stringResource(R.string.settings_nothing_palette_desc),
+                        trailing = {
+                            MochiSwitch(settings.nothingPalette, { viewModel.setNothingPalette(it) })
+                        },
+                    )
+                }
+            }
             row(key = "mode") {
                 Box(
                     Modifier
@@ -84,36 +123,127 @@ fun SettingsScreen(
                     )
                 }
             }
-            row(key = "monet") {
-                MochiListRow(
-                    title = "壁纸取色",
-                    subtitle = "用系统壁纸自动生成配色",
-                    trailing = { MochiSwitch(settings.monet, { viewModel.setMonet(it) }) },
-                )
-            }
-            row(key = "seeds") {
-                MochiChipGroup(
-                    modifier = Modifier.fillMaxWidth(),
-                    wrap = true,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                ) {
-                    SeedColors.forEach { (name, value) ->
-                        MochiChip(
-                            label = name,
-                            selected = settings.keyColor == value,
-                            enabled = !settings.monet,
-                            onClick = { viewModel.setKeyColor(value) },
-                            leadingIcon = {
-                                Canvas(Modifier.size(10.dp)) { drawCircle(Color(value)) }
+            if (settings.appearanceStyle == AppearanceStyle.MOCHI && !settings.nothingPalette) {
+                row(key = "monet") {
+                    MochiListRow(
+                        title = "壁纸取色",
+                        subtitle = "用系统壁纸自动生成配色",
+                        trailing = { MochiSwitch(settings.monet, { viewModel.setMonet(it) }) },
+                    )
+                }
+                row(key = "palette") {
+                    MochiListPickerRow(
+                        title = stringResource(R.string.settings_palette_algorithm),
+                        options = persistentListOf(
+                            stringResource(R.string.settings_palette_tonal),
+                            stringResource(R.string.settings_palette_expressive),
+                            stringResource(R.string.settings_palette_vibrant),
+                            stringResource(R.string.settings_palette_neutral),
+                        ),
+                        selectedIndex = settings.paletteAlgorithm.ordinal,
+                        onSelect = { index ->
+                            viewModel.setPaletteAlgorithm(PaletteAlgorithm.entries[index])
+                        },
+                    )
+                }
+                row(key = "seeds") {
+                    val selectedSeed = if (settings.monet) {
+                        null
+                    } else {
+                        settings.keyColor?.let { Color(it) } ?: DefaultKeyColor
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        MochiSeedPalette(
+                            selected = selectedSeed,
+                            onSelect = { seed ->
+                                viewModel.selectSeedColor(seed.toArgb().toLong() and 0xFFFFFFFFL)
                             },
+                            style = settings.paletteAlgorithm.toMochiPaletteStyle(),
+                        )
+                    }
+                }
+                if (!settings.monet && settings.keyColor != null) {
+                    row(key = "reset-color") {
+                        MochiListRow(
+                            title = stringResource(R.string.settings_reset_seed),
+                            onClick = { viewModel.resetKeyColor() },
                         )
                     }
                 }
             }
-            if (settings.keyColor != null && !settings.monet) {
-                row(key = "reset-color") {
-                    MochiListRow("恢复默认主题色", onClick = { viewModel.setKeyColor(null) })
+            row(key = "serif") {
+                MochiListRow(
+                    title = stringResource(R.string.settings_serif_titles),
+                    subtitle = stringResource(R.string.settings_serif_titles_desc),
+                    trailing = { MochiSwitch(settings.serifTitles, { viewModel.setSerifTitles(it) }) },
+                )
+            }
+        }
+
+        mochiListSection(
+            key = "materials",
+            header = materialsHeader,
+            footer = materialsFooter,
+        ) {
+            row(key = "liquid-glass") {
+                MochiListRow(
+                    title = stringResource(R.string.settings_liquid_glass),
+                    subtitle = stringResource(R.string.settings_liquid_glass_desc),
+                    trailing = { MochiSwitch(settings.liquidGlass, { viewModel.setLiquidGlass(it) }) },
+                )
+            }
+            if (settings.liquidGlass) {
+                row(key = "glass-optics") {
+                    MochiListPickerRow(
+                        title = stringResource(R.string.settings_glass_optics),
+                        options = persistentListOf(
+                            stringResource(R.string.settings_glass_refract),
+                            stringResource(R.string.settings_glass_frosted),
+                        ),
+                        selectedIndex = if (settings.frostedGlass) 1 else 0,
+                        onSelect = { index -> viewModel.setFrostedGlass(index == 1) },
+                    )
                 }
+                if (Build.VERSION.SDK_INT in 29..32) {
+                    row(key = "legacy-full-glass") {
+                        MochiListRow(
+                            title = stringResource(R.string.settings_legacy_full_glass),
+                            subtitle = stringResource(R.string.settings_legacy_full_glass_desc),
+                            trailing = {
+                                MochiSwitch(
+                                    settings.legacyFullLiquidGlass,
+                                    { viewModel.setLegacyFullLiquidGlass(it) },
+                                )
+                            },
+                        )
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= 33) {
+                    row(key = "force-glsl") {
+                        MochiListRow(
+                            title = stringResource(R.string.settings_force_glsl),
+                            subtitle = stringResource(R.string.settings_force_glsl_desc),
+                            trailing = { MochiSwitch(settings.forceGlsl, { viewModel.setForceGlsl(it) }) },
+                        )
+                    }
+                }
+            }
+            row(key = "topbar") {
+                MochiListPickerRow(
+                    title = stringResource(R.string.settings_topbar_style),
+                    options = persistentListOf(
+                        stringResource(R.string.settings_topbar_gradient_blur),
+                        stringResource(R.string.settings_topbar_frosted),
+                        stringResource(R.string.settings_topbar_solid_fade),
+                        stringResource(R.string.settings_topbar_translucent_fade),
+                    ),
+                    selectedIndex = settings.topBarStyle.ordinal,
+                    onSelect = { index -> viewModel.setTopBarStyle(TopBarStyle.entries[index]) },
+                )
             }
         }
 

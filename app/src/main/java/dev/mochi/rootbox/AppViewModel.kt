@@ -53,7 +53,10 @@ import dev.mochi.rootbox.core.Shell
 import dev.mochi.rootbox.core.TrickyStoreScan
 import dev.mochi.rootbox.core.TrickyStoreScanner
 import dev.mochi.rootbox.data.AppSettings
+import dev.mochi.rootbox.data.AppearanceStyle
 import dev.mochi.rootbox.data.DarkMode
+import dev.mochi.rootbox.data.PaletteAlgorithm
+import dev.mochi.rootbox.data.TopBarStyle
 import dev.mochi.rootbox.data.DownloadCancelledException
 import dev.mochi.rootbox.data.Http
 import dev.mochi.rootbox.data.InstallPreview
@@ -1633,6 +1636,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setMonet(enabled: Boolean) = updateSettings { it.copy(monet = enabled) }
 
     fun setKeyColor(color: Long?) = updateSettings { it.copy(keyColor = color) }
+
+    /** 从 MochiSeedPalette 选种子色：同时退出壁纸取色，改用该种子在同样明暗下生成静态配色。 */
+    fun selectSeedColor(color: Long) = updateSettings { it.copy(keyColor = color, monet = false) }
+
+    fun resetKeyColor() = updateSettings { it.copy(keyColor = null, monet = false) }
+
+    fun setAppearanceStyle(style: AppearanceStyle) = updateSettings { it.copy(appearanceStyle = style) }
+
+    fun setNothingPalette(enabled: Boolean) = updateSettings { it.copy(nothingPalette = enabled) }
+
+    fun setPaletteAlgorithm(algorithm: PaletteAlgorithm) =
+        updateSettings { it.copy(paletteAlgorithm = algorithm) }
+
+    fun setLiquidGlass(enabled: Boolean) = updateSettings { it.copy(liquidGlass = enabled) }
+
+    fun setFrostedGlass(enabled: Boolean) = updateSettings { it.copy(frostedGlass = enabled) }
+
+    fun setLegacyFullLiquidGlass(enabled: Boolean) =
+        updateSettings { it.copy(legacyFullLiquidGlass = enabled) }
+
+    fun setForceGlsl(enabled: Boolean) = updateSettings { it.copy(forceGlsl = enabled) }
+
+    fun setTopBarStyle(style: TopBarStyle) = updateSettings { it.copy(topBarStyle = style) }
+
+    fun setSerifTitles(enabled: Boolean) = updateSettings { it.copy(serifTitles = enabled) }
 
     fun setPredictiveBack(enabled: Boolean) = updateSettings { it.copy(predictiveBack = enabled) }
 

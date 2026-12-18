@@ -2,4 +2,37 @@
 <resources>
     <string name="app_name">Root 工具箱</string>
     <string name="accessibility_keep_alive_desc">仅用于在 dex2oat 编译期间提升本应用进程优先级，避免被系统回收；不会读取屏幕内容，也不会执行任何操作。</string>
+
+    <!-- 3.0 外观设置（新文案统一走字符串资源，英文翻译在阶段 7 统一补齐） -->
+    <string name="settings_appearance">外观</string>
+    <string name="settings_style">主题风格</string>
+    <string name="settings_nothing_palette">Nothing 配色</string>
+    <string name="settings_nothing_palette_desc">中性黑白灰表面配 Nothing 红强调色</string>
+    <string name="settings_appearance_footer_ios">iOS 风格使用系统语义色与控件配色；布局、手势与动效仍保持 Mochi 规范。</string>
+    <string name="settings_appearance_footer_monet">开启壁纸取色后，种子色与取色算法暂不生效。</string>
+    <string name="settings_appearance_footer_seed">选种子色会关闭壁纸取色，改用该颜色在同样明暗下生成静态配色。</string>
+    <string name="settings_palette_algorithm">取色算法</string>
+    <string name="settings_palette_tonal">Tonal</string>
+    <string name="settings_palette_expressive">Expressive</string>
+    <string name="settings_palette_vibrant">Vibrant</string>
+    <string name="settings_palette_neutral">Neutral</string>
+    <string name="settings_reset_seed">恢复默认主题色</string>
+    <string name="settings_serif_titles">衬线体标题</string>
+    <string name="settings_serif_titles_desc">标题使用系统衬线体，正文不变</string>
+    <string name="settings_materials">材质与顶栏</string>
+    <string name="settings_liquid_glass">液态玻璃</string>
+    <string name="settings_liquid_glass_desc">栏、菜单、弹窗与面板实时折射或模糊背景</string>
+    <string name="settings_glass_optics">玻璃光学</string>
+    <string name="settings_glass_refract">折射</string>
+    <string name="settings_glass_frosted">毛玻璃</string>
+    <string name="settings_legacy_full_glass">低版本完整液态玻璃</string>
+    <string name="settings_legacy_full_glass_desc">Android 10–12 使用 GLSL 开启折射，功耗更高</string>
+    <string name="settings_force_glsl">强制使用 GLSL</string>
+    <string name="settings_force_glsl_desc">Android 13+ 用 GLSL 对照 AGSL 渲染</string>
+    <string name="settings_topbar_style">顶栏样式</string>
+    <string name="settings_topbar_gradient_blur">渐变模糊</string>
+    <string name="settings_topbar_frosted">毛玻璃</string>
+    <string name="settings_topbar_solid_fade">实色渐隐</string>
+    <string name="settings_topbar_translucent_fade">半透明渐隐</string>
+    <string name="settings_materials_footer">液态玻璃每帧实时采样并渲染背景，功耗高于纯色表面；关闭玻璃后栏与浮层恢复纯色，顶栏仍保留所选滚动边缘样式。</string>
 </resources>

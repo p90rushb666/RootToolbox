@@ -2,32 +2,18 @@ package dev.mochi.rootbox
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import dev.mochi.rootbox.ui.AboutScreen
 import dev.mochi.rootbox.ui.BackupScreen
 import dev.mochi.rootbox.ui.DexoptScreen
@@ -42,30 +28,29 @@ import dev.mochi.rootbox.ui.ModuleCatalogScreen
 import dev.mochi.rootbox.ui.ModuleCategoryScreen
 import dev.mochi.rootbox.ui.ModuleDownloadsScreen
 import dev.mochi.rootbox.ui.ModuleUpdateScreen
+import dev.mochi.rootbox.ui.RootToolboxTheme
 import dev.mochi.rootbox.ui.SettingsScreen
 import dev.mochi.rootbox.ui.TargetScreen
 import dev.mochi.rootbox.ui.colorSchemeMode
+import dev.mochi.rootbox.ui.toMochiPaletteStyle
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import ui.feice.mochi.basic.MochiEmptyState
-import ui.feice.mochi.basic.MochiTabBar
 import ui.feice.mochi.basic.MochiTabBarDefaults
 import ui.feice.mochi.basic.MochiTabItem
 import ui.feice.mochi.basic.MochiToastHost
 import ui.feice.mochi.basic.rememberMochiToastState
-import ui.feice.mochi.effect.content.MochiBlurCrossfade
-import ui.feice.mochi.effect.content.MochiBlurTransition
 import ui.feice.mochi.effect.overscroll.ProvideMochiOverscroll
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiLucide
 import ui.feice.mochi.icons.MochiLucideIcon
-import ui.feice.mochi.navigation.LocalMochiBottomBarInset
 import ui.feice.mochi.navigation.MochiBackButton
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
 import ui.feice.mochi.navigation.MochiNavHost
+import ui.feice.mochi.navigation.MochiTabScaffold
 import ui.feice.mochi.navigation.rememberMochiNavigator
-import ui.feice.mochi.theme.MochiDefaults
-import ui.feice.mochi.theme.MochiTheme
+import ui.feice.mochi.navigation.rememberMochiTabScaffoldState
+import ui.feice.mochi.theme.DefaultKeyColor
 import ui.feice.mochi.theme.ProvideMochiIcons
 import ui.feice.mochi.theme.ThemeController
 
@@ -99,14 +84,27 @@ private const val SourceDexoptStatus = "home/dexopt-status"
 @Composable
 fun RootToolboxApp(viewModel: AppViewModel) {
     val settings by viewModel.settings.collectAsState()
-    val controller = remember { ThemeController(settings.colorSchemeMode()) }
-    val libraryDefaultKeyColor = remember { controller.keyColor }
-    LaunchedEffect(settings.darkMode, settings.monet, settings.keyColor) {
+    val libraryDefaultKeyColor = remember { DefaultKeyColor }
+    val controller = remember {
+        ThemeController(
+            colorSchemeMode = settings.colorSchemeMode(),
+            keyColor = settings.keyColor?.let { Color(it) } ?: libraryDefaultKeyColor,
+            paletteStyle = settings.paletteAlgorithm.toMochiPaletteStyle(),
+        )
+    }
+    LaunchedEffect(
+        settings.darkMode,
+        settings.monet,
+        settings.keyColor,
+        settings.paletteAlgorithm,
+    ) {
         controller.colorSchemeMode = settings.colorSchemeMode()
         controller.keyColor = settings.keyColor?.let { Color(it) } ?: libraryDefaultKeyColor
+        controller.paletteStyle = settings.paletteAlgorithm.toMochiPaletteStyle()
     }
 
-    MochiTheme(controller = controller) {
+    val tabState = rememberMochiTabScaffoldState()
+    RootToolboxTheme(settings = settings, controller = controller) {
       ProvideMochiIcons(MochiLucide.Provider) {
         val toast = rememberMochiToastState()
         val context = LocalContext.current
@@ -153,19 +151,11 @@ fun RootToolboxApp(viewModel: AppViewModel) {
             }.getOrDefault(false)
         }
 
-        val selectedTab = rememberSaveable { mutableIntStateOf(0) }
-        val tabStateHolder = rememberSaveableStateHolder()
-        // demo TabBarPage 里的「融球残影」开关：fuseRadius > 0 时选中块后面会拖出一颗
-        // 水滴并在追上后融回。material = null 锁定纯色标签栏——玻璃分支不画这颗水滴。
+        // 官方根页标签脚手架：自动保留各标签页状态 / 滚动位置、重选回顶、底部留白，
+        // 并在液态玻璃开启时只录制底栏条带作为背景采样源（关闭时不产生额外录制开销）。
         val barBehavior = remember {
             MochiTabBarDefaults.behavior(gel = 0.6f, fuseRadius = 22.dp)
         }
-        // 底栏占用的总高度固定公式 = 栏高 + 上下外留白 + 系统导航栏 inset：
-        // MochiTabBar 自带 navigationBars 内边距，这里把同一份高度告诉页面（LocalMochiBottomBarInset），
-        // 内容底部 padding 才与底栏实际占地一致 —— 手势条设备不再重叠，无手势条设备也有固定下留白。
-        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        val barOuterPadding = 12.dp
-        val barInset: Dp = barBehavior.height + barOuterPadding * 2 + navBottom
         val tabItems = remember {
             persistentListOf(
                 MochiTabItem(
@@ -187,45 +177,19 @@ fun RootToolboxApp(viewModel: AppViewModel) {
         }
 
         ProvideMochiOverscroll {
-            // 用公开的 MochiTabBar 自己搭标签页，而不是 MochiTabScaffold：
-            // 后者会把整页录进 backdrop 图层并套一层同层转场，长列表滚动时每帧都要重录，实测掉帧严重。
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(MochiDefaults.groupedBackground()),
-            ) {
-                CompositionLocalProvider(LocalMochiBottomBarInset provides barInset) {
-                    // 组件库的模糊替换转场，配 blur = 0 / scale = 1 退化成纯淡入淡出：
-                    // 半径为 0 时 mochiBlur 不建离屏图层，不会回到 MochiTabScaffold 那种整页录制的掉帧路径。
-                    MochiBlurCrossfade(
-                        targetState = selectedTab.intValue,
-                        transition = MochiBlurTransition(blur = 0.dp, scale = 1f, slide = 0f),
-                        modifier = Modifier.fillMaxSize(),
-                    ) { tab ->
-                        tabStateHolder.SaveableStateProvider(tab) {
-                            Box(Modifier.fillMaxSize()) {
-                                when (tab) {
-                                    0 -> HomeTab(state, settings, viewModel, showToast)
-                                    1 -> KeysTab(settings, state, viewModel, showToast, openBrowser)
-                                    else -> SettingsTab(
-                                        settings, state, viewModel, settings.predictiveBack, showToast,
-                                    )
-                                }
-                            }
-                        }
-                    }
+            MochiTabScaffold(
+                items = tabItems,
+                modifier = Modifier.fillMaxSize(),
+                state = tabState,
+                behavior = barBehavior,
+            ) { tab ->
+                when (tab) {
+                    0 -> HomeTab(state, settings, viewModel, showToast)
+                    1 -> KeysTab(settings, state, viewModel, showToast, openBrowser)
+                    else -> SettingsTab(
+                        settings, state, viewModel, settings.predictiveBack, showToast,
+                    )
                 }
-
-                MochiTabBar(
-                    selectedIndex = selectedTab.intValue,
-                    onSelect = { selectedTab.intValue = it },
-                    items = tabItems,
-                    behavior = barBehavior,
-                    material = null,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 24.dp, vertical = barOuterPadding),
-                )
             }
             MochiToastHost(toast)
         }

@@ -14,8 +14,8 @@ android {
         applicationId = "dev.mochi.rootbox"
         minSdk = 29
         targetSdk = 36
-        versionCode = 17
-        versionName = "2.9.1"
+        versionCode = 18
+        versionName = "3.0.0"
     }
 
     // 正式签名：项目根目录存在 keystore.properties 时启用，否则回退 debug 签名（保持本地可直接安装）。
@@ -105,6 +105,10 @@ dependencies {
 
     implementation("io.github.feice11:mochi-compose:0.5.0")
     implementation("io.github.feice11:mochi-icons:0.5.0")
+    // 3.0 外观系统：iPhone 系统语义色 / 控件配色（MochiIosTheme 同一套常量）与 Nothing 配色；
+    // 运行时只换根部 MochiTheme 的 colors / LocalMochiControlPalette / materials，不替换界面树。
+    implementation("io.github.feice11:mochi-ios:0.5.0")
+    implementation("io.github.feice11:mochi-nothing:0.5.0")
 
     // 纯 JVM 单测（app/src/test，JUnit 4）：日志脱敏、路径校验、版本比较、模块文件名等纯逻辑。
     // 运行：./gradlew :app:testDebugUnitTest（CI 同此命令）。
