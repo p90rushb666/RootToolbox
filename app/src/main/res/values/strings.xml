@@ -3,23 +3,97 @@
     <string name="app_name">Root 工具箱</string>
     <string name="accessibility_keep_alive_desc">仅用于在 dex2oat 编译期间提升本应用进程优先级，避免被系统回收；不会读取屏幕内容，也不会执行任何操作。</string>
 
-    <!-- 3.0 外观设置（新文案统一走字符串资源，英文翻译在阶段 7 统一补齐） -->
+    <!-- 3.0 设置页（新文案统一走字符串资源，英文翻译在阶段 7 统一补齐） -->
+    <string name="settings_title">设置</string>
+    <string name="settings_subtitle">外观、安全与通用</string>
+
     <string name="settings_appearance">外观</string>
+    <string name="settings_appearance_entry">外观与主题</string>
+    <string name="settings_appearance_entry_desc">风格、配色、材质与顶栏</string>
+
+    <string name="settings_group_keybox">密钥库</string>
+    <string name="settings_target">替换目标</string>
+    <string name="settings_target_desc">决定 keybox.xml 写入哪里</string>
+    <string name="settings_view">查看</string>
+    <string name="settings_keep_backups">保留最近 N 个备份</string>
+    <string name="settings_keep_backups_value">%1$d 个</string>
+    <string name="settings_keep_backups_desc">批量清理时每个目录各保留最新的 N 个 .bak 文件</string>
+    <string name="settings_show_archived">默认显示归档</string>
+    <string name="settings_show_archived_desc">密钥库默认展示已过期与已吊销条目</string>
+    <string name="settings_green_badge">显示三绿标识</string>
+    <string name="settings_green_badge_desc">密钥列表里标注三绿评级</string>
+
+    <string name="settings_group_security">安全与检测</string>
+    <string name="settings_group_security_footer">写入前校验设备凭据：每次真正落盘前验证一次锁屏 PIN / 图案 / 生物识别。禁止截屏：给窗口加 FLAG_SECURE，截屏与录屏都会变成黑屏。检测超时：个别设备 Keystore 可能卡住，超时后显示「无法检测」。</string>
+    <string name="settings_require_credential">写入前校验设备凭据</string>
+    <string name="settings_require_credential_desc">使用锁屏 PIN / 图案 / 生物识别</string>
+    <string name="settings_secure_screen">禁止截屏与录屏</string>
+    <string name="settings_secure_screen_desc">避免 keybox 与证书信息被截走</string>
+    <string name="settings_attestation_details">显示证书链与明细</string>
+    <string name="settings_attestation_details_desc">关闭后只显示「有效 / 无效」结论</string>
+    <string name="settings_timeout">检测超时</string>
+    <string name="settings_timeout_5">5 秒</string>
+    <string name="settings_timeout_10">10 秒</string>
+    <string name="settings_timeout_20">20 秒</string>
+
+    <string name="settings_revocation_title">吊销列表</string>
+    <string name="settings_revocation_footer">数据来自 Google 官方接口，缓存在本机。超过 24 小时会在密钥检测页提示更新；国内网络访问 Google 可能需要 VPN。</string>
+    <string name="settings_revocation_last_update">上次更新</string>
+    <string name="settings_revocation_count">共 %1$d 条</string>
+    <string name="settings_revocation_never">还没有获取过，检测时会自动尝试一次</string>
+    <string name="settings_revocation_fetch">获取最新吊销列表</string>
+    <string name="settings_revocation_fetching">获取中…（点击取消）</string>
+    <string name="settings_revocation_dialog_title">获取最新吊销列表</string>
+    <string name="settings_revocation_dialog_message">需要访问 Google 服务器（android.googleapis.com/attestation/status）。\n\n国内网络可能需要 VPN 才能成功；获取失败时会保留现有缓存，不会影响已有结论。</string>
+    <string name="settings_cancel">取消</string>
+    <string name="settings_fetch">获取</string>
+    <string name="revocation_never_updated">从未更新</string>
+    <string name="revocation_just_now">刚刚</string>
+    <string name="revocation_minutes_ago">%1$d 分钟前</string>
+    <string name="revocation_hours_ago">%1$d 小时前</string>
+    <string name="revocation_days_ago">%1$d 天前</string>
+
+    <string name="settings_group_root">Root 与模块</string>
+    <string name="settings_auto_check_root">启动时检测</string>
+    <string name="settings_auto_check_root_desc">每次重新打开 App 才检测 Root 与密钥，切换后台不检测</string>
+    <string name="settings_auto_accessibility">自动恢复无障碍保活</string>
+    <string name="settings_auto_accessibility_desc">被系统关闭后用 Root 重新开启；关闭后只在你手动开启时生效</string>
+
+    <string name="settings_group_about">关于</string>
+    <string name="settings_about_entry">关于 Root 工具箱</string>
+    <string name="settings_about_entry_desc">版本、作者与开源许可</string>
+
+    <!-- 外观与主题子页 -->
+    <string name="appearance_title">外观与主题</string>
+    <string name="appearance_subtitle">风格、配色、材质与顶栏</string>
     <string name="settings_style">主题风格</string>
     <string name="settings_nothing_palette">Nothing 配色</string>
     <string name="settings_nothing_palette_desc">中性黑白灰表面配 Nothing 红强调色</string>
     <string name="settings_appearance_footer_ios">iOS 风格使用系统语义色与控件配色；布局、手势与动效仍保持 Mochi 规范。</string>
     <string name="settings_appearance_footer_monet">开启壁纸取色后，种子色与取色算法暂不生效。</string>
     <string name="settings_appearance_footer_seed">选种子色会关闭壁纸取色，改用该颜色在同样明暗下生成静态配色。</string>
+    <string name="settings_serif_titles">衬线体标题</string>
+    <string name="settings_serif_titles_desc">标题使用系统衬线体，正文不变</string>
+    <string name="settings_predictive_back">预测性返回手势</string>
+    <string name="settings_predictive_back_desc">返回时页面跟手缩放</string>
+
+    <string name="settings_colors">配色</string>
+    <string name="settings_dark_mode">明暗模式</string>
+    <string name="settings_dark_system">跟随系统</string>
+    <string name="settings_dark_light">浅色</string>
+    <string name="settings_dark_dark">深色</string>
+    <string name="settings_monet">壁纸取色</string>
+    <string name="settings_monet_desc">用系统壁纸自动生成配色</string>
     <string name="settings_palette_algorithm">取色算法</string>
     <string name="settings_palette_tonal">Tonal</string>
     <string name="settings_palette_expressive">Expressive</string>
     <string name="settings_palette_vibrant">Vibrant</string>
     <string name="settings_palette_neutral">Neutral</string>
+    <string name="settings_seed_palette">主题色</string>
+    <string name="settings_seed_palette_footer">点选色块会关闭壁纸取色，改用同一明暗下的静态配色。</string>
     <string name="settings_reset_seed">恢复默认主题色</string>
-    <string name="settings_serif_titles">衬线体标题</string>
-    <string name="settings_serif_titles_desc">标题使用系统衬线体，正文不变</string>
-    <string name="settings_materials">材质与顶栏</string>
+
+    <string name="settings_materials">材质</string>
     <string name="settings_liquid_glass">液态玻璃</string>
     <string name="settings_liquid_glass_desc">栏、菜单、弹窗与面板实时折射或模糊背景</string>
     <string name="settings_glass_optics">玻璃光学</string>
@@ -27,12 +101,13 @@
     <string name="settings_glass_frosted">毛玻璃</string>
     <string name="settings_legacy_full_glass">低版本完整液态玻璃</string>
     <string name="settings_legacy_full_glass_desc">Android 10–12 使用 GLSL 开启折射，功耗更高</string>
-    <string name="settings_force_glsl">强制使用 GLSL</string>
-    <string name="settings_force_glsl_desc">Android 13+ 用 GLSL 对照 AGSL 渲染</string>
+    <string name="settings_materials_footer">液态玻璃每帧实时采样并渲染背景，功耗高于纯色表面；关闭玻璃后栏与浮层恢复纯色，顶栏仍保留所选滚动边缘样式。</string>
+
+    <string name="settings_topbar">顶栏</string>
     <string name="settings_topbar_style">顶栏样式</string>
     <string name="settings_topbar_gradient_blur">渐变模糊</string>
     <string name="settings_topbar_frosted">毛玻璃</string>
     <string name="settings_topbar_solid_fade">实色渐隐</string>
     <string name="settings_topbar_translucent_fade">半透明渐隐</string>
-    <string name="settings_materials_footer">液态玻璃每帧实时采样并渲染背景，功耗高于纯色表面；关闭玻璃后栏与浮层恢复纯色，顶栏仍保留所选滚动边缘样式。</string>
+    <string name="settings_topbar_footer">顶栏在内容滚动到边缘时呈现的样式，默认渐变模糊。</string>
 </resources>

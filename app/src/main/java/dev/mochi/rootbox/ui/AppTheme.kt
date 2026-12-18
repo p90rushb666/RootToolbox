@@ -56,8 +56,8 @@ fun TopBarStyle.toMochiTopBarStyle(): MochiTopBarStyle = when (this) {
  * - 风格：Mochi（Material 取色）↔ iOS（iOS 系统语义色 + 控件配色）
  * - Mochi 下可切 Nothing 配色（中性黑白灰表面 + Nothing 红强调）
  * - 取色：ThemeController 负责种子色 / PaletteStyle / 明暗 / 壁纸取色；iOS 与 Nothing 使用固定色板
- * - 材质：液态玻璃（折射 Regular / 毛玻璃 Frosted）、MochiGraphics 旧系统完整玻璃与 GLSL 对照开关、
- *   以及顶栏滚动边缘样式（默认渐变模糊）
+ * - 材质：液态玻璃（折射 Regular / 毛玻璃 Frosted）、Android 10–12L 旧系统完整玻璃，
+ *   以及顶栏滚动边缘样式（默认渐变模糊）；强制 GLSL 对照开关已移除，始终走默认渲染路径
  */
 @Composable
 fun RootToolboxTheme(
@@ -68,10 +68,11 @@ fun RootToolboxTheme(
     val systemDark = isSystemInDarkTheme()
     val dark = settings.colorSchemeMode().isDark(systemDark)
 
-    // 与 demo 的两枚调试/兼容开关一致：写进 MochiGraphics（内部是 mutableState，改动会触发重绘）。
-    LaunchedEffect(settings.legacyFullLiquidGlass, settings.forceGlsl) {
+    // 低版本完整液态玻璃是 demo 同名兼容开关（仅 Android 10–12L 控件可调）。
+    // 强制 GLSL 对照开关已按需求移除：Android 13+ 一律走默认渲染路径。
+    LaunchedEffect(settings.legacyFullLiquidGlass) {
         MochiGraphics.legacyFullLiquidGlass = settings.legacyFullLiquidGlass
-        MochiGraphics.forceGlsl = settings.forceGlsl
+        MochiGraphics.forceGlsl = false
     }
 
     // 务必无条件调用 controller.colorScheme：它内部是 @Composable；

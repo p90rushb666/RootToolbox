@@ -30,8 +30,6 @@ data class AppSettings(
     val frostedGlass: Boolean = false,
     /** Android 10–12L：开启 GLSL 完整折射玻璃（demo 同名调试开关，更耗电）。 */
     val legacyFullLiquidGlass: Boolean = false,
-    /** Android 13+：强制用 GLSL 替代 AGSL 渲染玻璃（demo 同名对照开关）。 */
-    val forceGlsl: Boolean = false,
     /** 顶栏滚动边缘样式：默认渐变模糊。 */
     val topBarStyle: TopBarStyle = TopBarStyle.GRADIENT_BLUR,
     /** 标题使用系统衬线体，正文不变。 */
@@ -86,7 +84,6 @@ class SettingsStore(context: Context) {
         liquidGlass = safe(false) { prefs.getBoolean(KEY_LIQUID_GLASS, false) },
         frostedGlass = safe(false) { prefs.getBoolean(KEY_FROSTED_GLASS, false) },
         legacyFullLiquidGlass = safe(false) { prefs.getBoolean(KEY_LEGACY_FULL_GLASS, false) },
-        forceGlsl = safe(false) { prefs.getBoolean(KEY_FORCE_GLSL, false) },
         topBarStyle = safe(TopBarStyle.GRADIENT_BLUR) {
             enumValue(prefs.getString(KEY_TOP_BAR_STYLE, null), TopBarStyle.GRADIENT_BLUR)
         },
@@ -132,7 +129,6 @@ class SettingsStore(context: Context) {
             .putBoolean(KEY_LIQUID_GLASS, settings.liquidGlass)
             .putBoolean(KEY_FROSTED_GLASS, settings.frostedGlass)
             .putBoolean(KEY_LEGACY_FULL_GLASS, settings.legacyFullLiquidGlass)
-            .putBoolean(KEY_FORCE_GLSL, settings.forceGlsl)
             .putString(KEY_TOP_BAR_STYLE, settings.topBarStyle.name)
             .putBoolean(KEY_SERIF_TITLES, settings.serifTitles)
             .putBoolean(KEY_PREDICTIVE, settings.predictiveBack)
@@ -172,7 +168,6 @@ class SettingsStore(context: Context) {
         const val KEY_LIQUID_GLASS = "liquid_glass"
         const val KEY_FROSTED_GLASS = "frosted_glass"
         const val KEY_LEGACY_FULL_GLASS = "legacy_full_liquid_glass"
-        const val KEY_FORCE_GLSL = "force_glsl"
         const val KEY_TOP_BAR_STYLE = "top_bar_style"
         const val KEY_SERIF_TITLES = "serif_titles"
     }

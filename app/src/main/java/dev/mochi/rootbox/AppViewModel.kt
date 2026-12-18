@@ -1656,8 +1656,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setLegacyFullLiquidGlass(enabled: Boolean) =
         updateSettings { it.copy(legacyFullLiquidGlass = enabled) }
 
-    fun setForceGlsl(enabled: Boolean) = updateSettings { it.copy(forceGlsl = enabled) }
-
     fun setTopBarStyle(style: TopBarStyle) = updateSettings { it.copy(topBarStyle = style) }
 
     fun setSerifTitles(enabled: Boolean) = updateSettings { it.copy(serifTitles = enabled) }

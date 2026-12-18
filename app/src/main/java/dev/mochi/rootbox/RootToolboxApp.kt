@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import dev.mochi.rootbox.ui.AboutScreen
+import dev.mochi.rootbox.ui.AppearanceScreen
 import dev.mochi.rootbox.ui.BackupScreen
 import dev.mochi.rootbox.ui.DexoptScreen
 import dev.mochi.rootbox.ui.DiagnosticsScreen
@@ -61,6 +62,7 @@ private const val RouteTarget = "target"
 private const val RouteDiagnostics = "diagnostics"
 private const val RouteAbout = "about"
 private const val RouteSettings = "settings"
+private const val RouteAppearance = "appearance"
 private const val RouteBackup = "backup"
 private const val RouteAttestation = "attestation"
 private const val RouteModuleUpdates = "module-updates"
@@ -326,8 +328,18 @@ private fun SettingsTab(
     MochiNavHost(nav, Modifier.fillMaxSize(), predictiveBack = predictiveBack) { route ->
         val back: @Composable () -> Unit = { MochiBackButton(history = ::titleFor) }
         when (route) {
-            RouteSettings -> SettingsScreen(settings, state, viewModel, null, { nav.push(RouteTarget) })
+            RouteSettings -> SettingsScreen(
+                settings = settings,
+                state = state,
+                viewModel = viewModel,
+                navigationIcon = null,
+                onOpenAppearance = { nav.push(RouteAppearance) },
+                onOpenTargets = { nav.push(RouteTarget) },
+                onOpenAbout = { nav.push(RouteAbout) },
+            )
+            RouteAppearance -> AppearanceScreen(settings, viewModel, back)
             RouteTarget -> TargetScreen(state, viewModel, back, showToast)
+            RouteAbout -> AboutScreen(back)
         }
     }
 }
@@ -340,6 +352,7 @@ private fun titleFor(route: String): String = when (route) {
     RouteDiagnostics -> "诊断"
     RouteAbout -> "关于"
     RouteSettings -> "设置"
+    RouteAppearance -> "外观与主题"
     RouteBackup -> "备份中心"
     RouteAttestation -> "密钥检测"
     RouteModuleUpdates -> "模块更新"
