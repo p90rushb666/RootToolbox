@@ -1,0 +1,71 @@
+<?xml version="1.0"?>
+<AndroidAttestation>
+    <NumberOfKeyboxes>1</NumberOfKeyboxes>
+    <Keybox DeviceID="rootbox-test-device">
+        <Key algorithm="ecdsa">
+            <CertificateChain>
+                <NumberOfCertificates>3</NumberOfCertificates>
+                <Certificate format="pem">
+                -----BEGIN CERTIFICATE-----
+                MIICuDCCAl2gAwIBAgIUAYFThKXWHw53fdS2KCzvIbaJ5RMwCgYIKoZIzj0EAwIw
+                PjElMCMGA1UEAwwcUm9vdEJveCBUZXN0IEludGVybWVkaWF0ZSBDQTEVMBMGA1UE
+                CgwMUm9vdEJveCBUZXN0MB4XDTI2MTIxOTA4NTMwNFoXDTI4MTIxODA4NTMwNFow
+                MzEaMBgGA1UEAwwRUm9vdEJveCBUZXN0IExlYWYxFTATBgNVBAoMDFJvb3RCb3gg
+                VGVzdDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABA/+md/ABc1Qcl3o0oqinmHX
+                HQ2WNNL9aycgXZPhwK5aRw4T+qOyVotOwSpc1OCgNCsaDZT/6izfB0i4EdSfZWuj
+                ggFCMIIBPjAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDCB3QYKKwYBBAHW
+                eQIBHgSBzqUBGCADZlhpYW9taQWlAWhBUFBST1ZFRAJ4QGEyYTA4ZmY0MzRhNGMy
+                YTA5MzBjZjcwMzIwMjNmMmE2OGIxZjFjMTlhMzRmMzc0ZDdkMTNmNjljNGE1MTUw
+                YTUDaEFQUFJPVkVEBHhRUmVkbWkvcGVyaWRvdC9wZXJpZG90OjE2L0JQMkEuMjUw
+                NjA1LjAzMS5BMy9PUzMuMC4zMDUuMC5XTlBDTlhNOnVzZXIvcmVsZWFzZS1rZXlz
+                BmVQSE9ORQcaATUnwQhmb3JhbmdlMB0GA1UdDgQWBBSd1X/hihLcmhOe2SuFGzXs
+                Q5gvADAfBgNVHSMEGDAWgBSn7ceHtKTnjNtrO5CjUiRLbzG13zAKBggqhkjOPQQD
+                AgNJADBGAiEAl8s6IBA0Gq1QfFaWl7IqtIFqcPVSjnpy1ZICTzsjIzICIQCMQDnr
+                DuDpwEf14IpLCicFKGsQE6ZGeSX2Jh97GZu9ng==
+                -----END CERTIFICATE-----
+                </Certificate>
+                <Certificate format="pem">
+                -----BEGIN CERTIFICATE-----
+                MIICmjCCAYKgAwIBAgIUBnfZv8ja154hnRCtqRqiV7dEetgwDQYJKoZIhvcNAQEL
+                BQAwNjEdMBsGA1UEAwwUUm9vdEJveCBUZXN0IFJvb3QgQ0ExFTATBgNVBAoMDFJv
+                b3RCb3ggVGVzdDAeFw0yNjEyMTkwODUzMDNaFw0zMTEyMTgwODUzMDNaMD4xJTAj
+                BgNVBAMMHFJvb3RCb3ggVGVzdCBJbnRlcm1lZGlhdGUgQ0ExFTATBgNVBAoMDFJv
+                b3RCb3ggVGVzdDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABI3UuR2XfR+XuIoJ
+                p1G4pbrvKvcXDIiuRN1dHYUPE1c/7xKNbRA6hdqUhzzfKM20vl3yJrCLj/duB6Va
+                FhN3h2ijYzBhMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgEGMB0GA1Ud
+                DgQWBBSn7ceHtKTnjNtrO5CjUiRLbzG13zAfBgNVHSMEGDAWgBTSgW2J6VIJ+q/p
+                Qme6zjh0cqXdBzANBgkqhkiG9w0BAQsFAAOCAQEAlRpPyt2lg6KKfFXqQ7St64Qd
+                o8w2MisNTDRYKPCeQNxIuasOHavJiFUcQHHgg79TKYayBHpe7dcLFex9WkAoCHpE
+                Vly9kvFk7QM7AX/H+XXeFHX8kA89RGWJuOi7Lo3DgGkJBV/j5ln7fbgkd4uBerbR
+                /UeA+cVQpQGUEMl0e3IEzQqjrRMKbXfykRTGn/EYtk+JxbjjDvxOfY9tjuOaPop3
+                7b4Kq16bFGf3cfrPrRbgD+5ABpJ9iV7btJRswFSPu1/rC5QCfeMoit7N6Tk3L8RR
+                fnDbgLMi6gsXEhCl7P56HQ8HQi4rcnZkBaInW+Pl1TELxw8ub30Q5jKwFE+bYw==
+                -----END CERTIFICATE-----
+                </Certificate>
+                <Certificate format="pem">
+                -----BEGIN CERTIFICATE-----
+                MIIDXTCCAkWgAwIBAgIUd2svWbf2BtOboHphp5ma5f5AYNowDQYJKoZIhvcNAQEL
+                BQAwNjEdMBsGA1UEAwwUUm9vdEJveCBUZXN0IFJvb3QgQ0ExFTATBgNVBAoMDFJv
+                b3RCb3ggVGVzdDAeFw0yNjEyMTkwODUzMDNaFw0zNjEyMTYwODUzMDNaMDYxHTAb
+                BgNVBAMMFFJvb3RCb3ggVGVzdCBSb290IENBMRUwEwYDVQQKDAxSb290Qm94IFRl
+                c3QwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQCzsMNMOEKSuN1movnG
+                2j1AWpFsbbndNcZUuNOHuHhqkyQ/m8kGn6EJG2PTPsWzrFUag8R88Mx+DxFbebvd
+                mwCC07xu42xDH8qjFIkSiTPCkcNPDt5DxE0gaglKSxAnRj088JtX+6eSvtBt3F5C
+                VMZZbdBGh8gGyj10scHtxYyLkaLWHxXSeARc1CuniTtQoAAx8hBPjIEZZ19j4hop
+                khgIAx7cf7RDNLLjvDtsCkQdpkTY9v4p7I9YCOWrpjKqV4Lo9vRnC68MIGgPuFjL
+                bJc6x044Dxey9vuN81fW2S7zzP1Yv7NEtaN9u/8SD4SsJMeTNqC+1JKqY6M98b0Z
+                LXNbAgMBAAGjYzBhMB0GA1UdDgQWBBTSgW2J6VIJ+q/pQme6zjh0cqXdBzAfBgNV
+                HSMEGDAWgBTSgW2J6VIJ+q/pQme6zjh0cqXdBzAPBgNVHRMBAf8EBTADAQH/MA4G
+                A1UdDwEB/wQEAwIBBjANBgkqhkiG9w0BAQsFAAOCAQEAjKoJzAkOBYWrAahwOu0R
+                qRxR9vWSAZ8yMT0R3GHDAsIgGmwcXFWoZIlH3qzQOGQRvVoE804RoburFXo2wgNl
+                v64fTEeSB9DcW+GdpuUKyTwbwfyBnzwxLV8ipOoG0MwV6SU+T1M11dpDsYq0qx6z
+                bKWMoZaSpdh7e5Q61nWgRczsa6LHTyGDLIVhsYb4Y+N5WUO8IFbo2u6UZSC1HPb1
+                zL7jK9TOoGf+qFWJfljyx/uhSMzNArJlxlAEfdhc3tYOg4mymPmF9gPSjAkveZ90
+                I2hwv1geOQUsa0EYviqUfx06MYhxazMgOVqv1YgFmi9Ln/wtn+tvV9EsXXfSYGbw
+                SA==
+                -----END CERTIFICATE-----
+                </Certificate>
+            </CertificateChain>
+        </Key>
+    </Keybox>
+</AndroidAttestation>

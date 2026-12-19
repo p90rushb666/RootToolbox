@@ -23,6 +23,7 @@ import dev.mochi.rootbox.ui.EnvironmentScreen
 import dev.mochi.rootbox.ui.HomeScreen
 import dev.mochi.rootbox.ui.InstallPreviewScreen
 import dev.mochi.rootbox.ui.AttestationScreen
+import dev.mochi.rootbox.ui.KeyboxDetailScreen
 import dev.mochi.rootbox.ui.KeysScreen
 import dev.mochi.rootbox.ui.ModuleScreen
 import dev.mochi.rootbox.ui.ModuleCatalogScreen
@@ -73,6 +74,7 @@ private const val RouteModuleDetail = "module-detail"
 private const val RouteModuleDownloads = "module-downloads"
 private const val RouteDexopt = "dexopt"
 private const val RouteKeys = "keys"
+private const val RouteKeyboxDetail = "keybox-detail"
 private const val RoutePreview = "preview"
 
 // 打开式转场（mochiNavSource）的 source key，需与 HomeScreen 卡片上的标记一致。
@@ -333,15 +335,52 @@ private fun KeysTab(
                 onDone = { nav.pop() },
                 showToast = showToast,
             )
-            else -> KeysScreen(
-                state = state,
-                viewModel = viewModel,
-                navigationIcon = null,
-                showToast = showToast,
-                openBrowser = openBrowser,
-                showGreenBadge = settings.showGreenBadge,
-                onOpenPreview = { nav.push(RoutePreview) },
-            )
+            else -> {
+                val detailUid = route.substringAfter("$RouteKeyboxDetail:", missingDelimiterValue = "")
+                val detailItem = if (detailUid.isNotEmpty()) {
+                    state.allItems.firstOrNull { it.uid == detailUid }
+                } else {
+                    null
+                }
+                if (detailItem != null) {
+                    KeyboxDetailScreen(
+                        item = detailItem,
+                        state = state,
+                        viewModel = viewModel,
+                        navigationIcon = back,
+                        onOpenPreview = { nav.push(RoutePreview) },
+                        showToast = showToast,
+                        openBrowser = openBrowser,
+                        showGreenBadge = settings.showGreenBadge,
+                    )
+                } else if (detailUid.isNotEmpty()) {
+                    // 刷新后条目可能被移除：给出可返回的空态页，不能什么都不画。
+                    MochiLazyCompactTitleScaffold(
+                        title = "密钥不存在",
+                        subtitle = "列表可能已刷新",
+                        navigationIcon = back,
+                    ) {
+                        item(key = "missing") {
+                            MochiEmptyState(
+                                title = "找不到这个密钥",
+                                message = "密钥库刷新后该条目可能已被移除，请返回列表重新选择。",
+                                icon = { MochiLucideIcon("key") },
+                            )
+                        }
+                    }
+                } else {
+                    KeysScreen(
+                        state = state,
+                        viewModel = viewModel,
+                        navigationIcon = null,
+                        showToast = showToast,
+                        openBrowser = openBrowser,
+                        showGreenBadge = settings.showGreenBadge,
+                        onOpenPreview = { nav.push(RoutePreview) },
+                        onOpenDetail = { item -> nav.push("$RouteKeyboxDetail:${item.uid}") },
+                    )
+                }
+            }
         }
     }
 }
@@ -391,9 +430,9 @@ private fun titleFor(route: String): String = when (route) {
     RouteDexopt -> "dex2oat 编译"
     RouteKeys -> "密钥库"
     RoutePreview -> "安装预览"
-    else -> if (route.startsWith("$RouteModuleCategory:") || route.startsWith("$RouteModuleDetail:")) {
-        "模块&软件下载"
-    } else {
-        route
+    else -> when {
+        route.startsWith("$RouteModuleCategory:") || route.startsWith("$RouteModuleDetail:") -> "模块&软件下载"
+        route.startsWith("$RouteKeyboxDetail:") -> "密钥详情"
+        else -> route
     }
 }

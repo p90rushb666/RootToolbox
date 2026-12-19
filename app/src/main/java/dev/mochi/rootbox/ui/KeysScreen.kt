@@ -26,7 +26,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
-import dev.mochi.rootbox.data.GreenRating
 import dev.mochi.rootbox.data.KeyboxItem
 import dev.mochi.rootbox.data.KeyboxRepository
 import dev.mochi.rootbox.data.KeyboxStatus
@@ -37,9 +36,6 @@ import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
-import ui.feice.mochi.basic.MochiDialog
-import ui.feice.mochi.basic.MochiDialogAction
-import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.MochiProgressBar
 import ui.feice.mochi.basic.MochiSearchBar
@@ -63,14 +59,12 @@ fun KeysScreen(
     openBrowser: (String) -> Boolean,
     showGreenBadge: Boolean = true,
     onOpenPreview: () -> Unit = {},
+    onOpenDetail: (KeyboxItem) -> Unit = {},
 ) {
     LaunchedEffect(Unit) { viewModel.ensureKeysLoaded() }
     val listState = rememberLazyListState()
     val canScroll = listState.canScrollForward || listState.canScrollBackward
     val libraryRefresh: (suspend () -> Unit)? = if (canScroll) ({ viewModel.refreshKeys() }) else null
-    var selected by remember { mutableStateOf<KeyboxItem?>(null) }
-    var lastShown by remember { mutableStateOf<KeyboxItem?>(null) }
-    if (selected != null) lastShown = selected
 
     var query by remember { mutableStateOf("") }
     // 整页只起一个秒级时钟：到期时间轴倒计时共用，避免每条各起一个计时器。
@@ -261,7 +255,7 @@ fun KeysScreen(
                 key = "source-${source.sourceId}",
                 header = "${source.sourceTitle}（${visibleRows.size}）",
                 footer = when (source.sourceId) {
-                    KeyboxRepository.KOWX712_ID -> "该来源的下载接口需要 Cloudflare 人机验证，点击条目会在浏览器中打开。"
+                    KeyboxRepository.KOWX712_ID -> "该来源的下载接口需要 Cloudflare 人机验证，点条目在详情页可跳转浏览器下载。"
                     else -> "点条目先看预览，确认后才写入；替换前会自动备份原文件。"
                 },
             ) {
@@ -333,7 +327,7 @@ fun KeysScreen(
                                         StatusChip(entry)
                                     }
                                 },
-                                onClick = { selected = entry },
+                                onClick = { onOpenDetail(entry) },
                             )
                             entry.expiresAt?.let { expiry ->
                                 ExpiryGauge(
@@ -352,37 +346,6 @@ fun KeysScreen(
 
     }
     }
-
-    val dialogItem = lastShown
-    MochiDialog(
-        visible = selected != null,
-        onDismissRequest = { selected = null },
-        title = dialogItem?.name.orEmpty(),
-        message = dialogItem?.let { describe(it) },
-        actions = persistentListOf(
-            MochiDialogAction("取消", MochiDialogActionRole.Cancel),
-            MochiDialogAction(
-                label = if (dialogItem?.downloadUrl != null) "预览安装" else "浏览器打开",
-                role = MochiDialogActionRole.Primary,
-                onClick = {
-                    val target = dialogItem
-                    if (target != null) {
-                        if (target.downloadUrl != null) {
-                            // 只下载并生成预览，不写设备；确认动作在预览页完成。
-                            viewModel.prepareInstall(target)
-                        } else {
-                            if (openBrowser(target.sourcePageUrl)) {
-                                showToast("已打开浏览器，通过验证后请手动下载")
-                            } else {
-                                showToast("没有可打开链接的应用")
-                            }
-                        }
-                    }
-                    selected = null
-                },
-            ),
-        ),
-    )
 }
 
 private fun subtitleOf(item: KeyboxItem): String {
@@ -400,27 +363,5 @@ private fun statusBarColor(item: KeyboxItem): Color {
         KeyboxStatus.EXPIRED -> scheme.error.copy(alpha = 0.65f)
         KeyboxStatus.USABLE -> scheme.primary
         else -> scheme.outline.copy(alpha = 0.45f)
-    }
-}
-
-private fun describe(item: KeyboxItem): String {
-    val greenText = when (item.green) {
-        GreenRating.THREE_GREEN -> "是（来源评级 3/3）"
-        GreenRating.NOT_THREE -> "否（${item.greenDetail ?: "来源评级不足 3/3"}）"
-        GreenRating.UNVERIFIED -> "无法判断（${item.greenDetail ?: "来源未提供评级"}）"
-    }
-    return buildString {
-        appendLine("来源：${item.sourceTitle}")
-        item.rkpBrand?.let { appendLine("设备来源：${it.name}") }
-        appendLine("状态：${item.statusLabel}")
-        appendLine("三绿：$greenText")
-        appendLine("更新：${formatDateTime(item.updatedAt)}（${relativeTime(item.updatedAt)}）")
-        appendLine("到期：${formatDate(item.expiresAt)}")
-        if (item.detail.isNotBlank()) appendLine("特征：${item.detail}")
-        item.sha256?.let { appendLine("SHA-256：${it.take(24)}…") }
-        if (item.downloadUrl == null) {
-            appendLine()
-            append("该来源的下载需要人机验证，只能跳转浏览器手动下载。")
-        }
     }
 }

@@ -28,6 +28,7 @@ import dev.mochi.rootbox.core.listDexoptApps
 import dev.mochi.rootbox.core.InstallResult
 import dev.mochi.rootbox.core.isKeepAliveComponent
 import dev.mochi.rootbox.core.keepAliveShortComponent
+import dev.mochi.rootbox.core.KeyboxInspector
 import dev.mochi.rootbox.core.KeyboxInstaller
 import dev.mochi.rootbox.core.KeyboxMeta
 import dev.mochi.rootbox.core.KeyboxParser
@@ -64,6 +65,7 @@ import dev.mochi.rootbox.data.KeyboxItem
 import dev.mochi.rootbox.data.KeyboxRepository
 import dev.mochi.rootbox.data.SettingsStore
 import dev.mochi.rootbox.data.SourceResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -149,6 +151,19 @@ data class DownloadProgress(
     val fraction: Float,
 )
 
+/** 密钥详情页对某一条目的解析状态（按条目 uid 缓存，避免每次进入都重新下载解析）。 */
+sealed interface KeyboxDetailState {
+    data object Loading : KeyboxDetailState
+
+    /** 解析成功；[xml] 是下载到的原文，用于导出。 */
+    data class Ready(val detail: dev.mochi.rootbox.core.KeyboxDetail, val xml: String?) : KeyboxDetailState
+
+    /** 该来源不提供直链（页面需人机验证），应用内拿不到 keybox.xml 原文。 */
+    data object Unavailable : KeyboxDetailState
+
+    data class Error(val message: String) : KeyboxDetailState
+}
+
 data class AppState(
     val rootChecking: Boolean = true,
     val root: RootInfo? = null,
@@ -168,6 +183,8 @@ data class AppState(
     val keysReady: Int = 0,
     val keysTotal: Int = 0,
     val showArchived: Boolean = false,
+    /** 密钥详情页：uid → 解析状态。 */
+    val keyboxDetails: Map<String, KeyboxDetailState> = emptyMap(),
     val install: InstallUi? = null,
     val message: String? = null,
     /** 阶段 A 产物：预览中就绪但尚未写入。 */
@@ -482,6 +499,67 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 keysTotal = total,
             )
         }
+    }
+
+    // ---------------------------------------------------------------- 密钥详情
+
+    private val keyboxDetailJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
+
+    /**
+     * 打开密钥详情：下载对应 keybox.xml（约 5KB）并解析证书链与 RKP 预配信息。
+     *
+     * 结果按条目 uid 缓存在 [AppState.keyboxDetails] 里，同一条目再次进入不重复下载；
+     * 失败后可 [force] 重试。没有直链的来源（kowx712 需人机验证）直接标为 Unavailable，
+     * 详情页仍展示索引里的元数据并提示去浏览器下载。
+     */
+    fun loadKeyboxDetail(item: KeyboxItem, force: Boolean = false) {
+        val existing = _state.value.keyboxDetails[item.uid]
+        if (!force && existing != null && existing !is KeyboxDetailState.Error) return
+        val url = item.downloadUrl
+        if (url == null) {
+            if (existing !is KeyboxDetailState.Unavailable) {
+                _state.update {
+                    it.copy(keyboxDetails = it.keyboxDetails + (item.uid to KeyboxDetailState.Unavailable))
+                }
+            }
+            return
+        }
+        if (keyboxDetailJobs[item.uid]?.isActive == true) return
+        _state.update {
+            it.copy(keyboxDetails = it.keyboxDetails + (item.uid to KeyboxDetailState.Loading))
+        }
+        keyboxDetailJobs[item.uid] = viewModelScope.launch {
+            try {
+                val bytes = Http.getBytes(url)
+                val (detail, xml) = withContext(Dispatchers.IO) {
+                    KeyboxInspector.inspect(bytes) to runCatching { bytes.toString(Charsets.UTF_8) }.getOrNull()
+                }
+                _state.update {
+                    it.copy(
+                        keyboxDetails = it.keyboxDetails + (item.uid to KeyboxDetailState.Ready(detail, xml)),
+                    )
+                }
+            } catch (t: CancellationException) {
+                throw t
+            } catch (t: Throwable) {
+                DiagLog.warn("keybox", "读取详情失败 ${item.name}：${t.javaClass.simpleName}: ${t.message}")
+                _state.update {
+                    it.copy(
+                        keyboxDetails = it.keyboxDetails + (
+                            item.uid to KeyboxDetailState.Error(friendlyDetailError(t))
+                            ),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun friendlyDetailError(t: Throwable): String = when (t) {
+        is java.net.UnknownHostException -> "无法解析域名，请检查网络或 DNS 设置"
+        is java.net.ConnectException -> "无法建立连接，请检查网络或该站点是否可访问"
+        is java.net.SocketTimeoutException -> "连接超时，请稍后重试"
+        is Http.HttpException -> "下载失败：${t.message}"
+        else -> "下载失败：${t.javaClass.simpleName}: ${t.message}"
     }
 
     // ---------------------------------------------------------------- 安装预览（阶段 A）
