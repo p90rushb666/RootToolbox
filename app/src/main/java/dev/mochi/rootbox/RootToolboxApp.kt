@@ -27,6 +27,7 @@ import dev.mochi.rootbox.ui.KeysScreen
 import dev.mochi.rootbox.ui.ModuleScreen
 import dev.mochi.rootbox.ui.ModuleCatalogScreen
 import dev.mochi.rootbox.ui.ModuleCategoryScreen
+import dev.mochi.rootbox.ui.ModuleDetailScreen
 import dev.mochi.rootbox.ui.ModuleDownloadsScreen
 import dev.mochi.rootbox.ui.ModuleUpdateScreen
 import dev.mochi.rootbox.ui.RootToolboxTheme
@@ -68,6 +69,7 @@ private const val RouteAttestation = "attestation"
 private const val RouteModuleUpdates = "module-updates"
 private const val RouteModuleCatalog = "module-catalog"
 private const val RouteModuleCategory = "module-category"
+private const val RouteModuleDetail = "module-detail"
 private const val RouteModuleDownloads = "module-downloads"
 private const val RouteDexopt = "dexopt"
 private const val RouteKeys = "keys"
@@ -241,6 +243,7 @@ private fun HomeTab(
                 viewModel = viewModel,
                 navigationIcon = back,
                 onOpenCategory = { category -> nav.push("$RouteModuleCategory:${category.id}") },
+                onOpenModule = { module -> nav.push("$RouteModuleDetail:${module.id}") },
                 onOpenDownloads = { nav.push(RouteModuleDownloads) },
                 showToast = showToast,
             )
@@ -250,7 +253,33 @@ private fun HomeTab(
             RouteDiagnostics -> DiagnosticsScreen(state, viewModel, back, showToast)
             RouteAbout -> AboutScreen(back)
             else -> {
-                if (route.startsWith("$RouteModuleCategory:")) {
+                if (route.startsWith("$RouteModuleDetail:")) {
+                    val id = route.substringAfter(":")
+                    val module = state.catalog.index.modules.firstOrNull { it.id == id }
+                    if (module != null) {
+                        ModuleDetailScreen(
+                            module = module,
+                            state = state,
+                            viewModel = viewModel,
+                            navigationIcon = back,
+                            showToast = showToast,
+                        )
+                    } else {
+                        MochiLazyCompactTitleScaffold(
+                            title = "条目不存在",
+                            subtitle = "模块索引可能已更新",
+                            navigationIcon = back,
+                        ) {
+                            item(key = "missing") {
+                                MochiEmptyState(
+                                    title = "找不到这个软件或模块",
+                                    message = "索引刷新后这个条目可能已被移除，请返回上一页重新选择。",
+                                    icon = { MochiLucideIcon("circle-exclamation-point") },
+                                )
+                            }
+                        }
+                    }
+                } else if (route.startsWith("$RouteModuleCategory:")) {
                     val id = route.substringAfter(":")
                     val category = state.catalog.index.categories.firstOrNull { it.id == id }
                     if (category != null) {
@@ -259,6 +288,7 @@ private fun HomeTab(
                             state = state,
                             viewModel = viewModel,
                             navigationIcon = back,
+                            onOpenModule = { module -> nav.push("$RouteModuleDetail:${module.id}") },
                             showToast = showToast,
                         )
                     } else {
@@ -361,5 +391,9 @@ private fun titleFor(route: String): String = when (route) {
     RouteDexopt -> "dex2oat 编译"
     RouteKeys -> "密钥库"
     RoutePreview -> "安装预览"
-    else -> if (route.startsWith("$RouteModuleCategory:")) "模块&软件下载" else route
+    else -> if (route.startsWith("$RouteModuleCategory:") || route.startsWith("$RouteModuleDetail:")) {
+        "模块&软件下载"
+    } else {
+        route
+    }
 }

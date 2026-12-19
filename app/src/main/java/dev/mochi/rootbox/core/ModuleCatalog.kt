@@ -155,7 +155,11 @@ object ModuleCatalogStore {
     fun loadIndex(context: Context): IndexResult {
         val cached = cachedIndex(context)
         val bundled = runCatching { bundledIndex(context) }.getOrNull()
+        // 缓存可能来自旧版本（例如升级前缓存了 v1 的 23 条旧分类）：只有缓存版本不低于内置版本时才优先用缓存，
+        // 否则用随 APK 打包的新索引，避免升级后仍显示旧目录。
         return when {
+            cached != null && bundled != null ->
+                if (cached.index.version >= bundled.index.version) cached else bundled
             cached != null -> cached
             bundled != null -> bundled
             else -> IndexResult(CatalogIndex(1, null, emptyList(), emptyList()), "内置", 0L)
@@ -163,12 +167,20 @@ object ModuleCatalogStore {
     }
 
     suspend fun refreshIndex(context: Context): IndexResult = withContext(Dispatchers.IO) {
+        val bundledVersion = runCatching { bundledIndex(context).index.version }.getOrDefault(0)
         var lastError: Throwable? = null
         for (url in INDEX_URLS) {
             val result = runCatching {
-                val text = Http.getText(url)
+                // 手动刷新时索引只是锦上添花：raw / jsDelivr 在部分网络下会卡很久甚至不通，
+                // 单个地址最多等 8 秒就换下一个，最后失败也静默回退到内置 / 缓存副本，不拖住版本查询。
+                val text = Http.getText(url, totalTimeoutMs = 8_000L)
                 val index = parseIndex(text)
                 if (index.modules.isEmpty()) throw IllegalStateException("索引里没有模块")
+                // 远程索引比安装包内置的还旧（例如 3.0 发布前远端 main 仍是旧版索引）时拒绝覆盖，
+                // 避免手动刷新反而把新分类 / 新条目刷回旧清单。
+                if (index.version < bundledVersion) {
+                    throw IllegalStateException("远程索引版本 v${index.version} 落后于内置 v$bundledVersion，已保留内置索引")
+                }
                 indexPath(context).writeText(text)
                 DiagLog.info("catalog", "索引已更新：${index.modules.size} 个模块（$url）")
                 IndexResult(index, "网络", System.currentTimeMillis())

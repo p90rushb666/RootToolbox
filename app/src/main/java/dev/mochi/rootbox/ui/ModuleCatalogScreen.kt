@@ -2,6 +2,8 @@ package dev.mochi.rootbox.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,7 +23,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
@@ -35,6 +40,7 @@ import dev.mochi.rootbox.core.openCatalogFile
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem
+import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiDialog
@@ -46,14 +52,21 @@ import ui.feice.mochi.basic.MochiProgressRing
 import ui.feice.mochi.basic.MochiSearchBar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiLucideIcon
+import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
 import ui.feice.mochi.theme.MochiTheme
 
+/** 版本信息缓存超过 6 小时就提示用户再刷新一次（只在界面提示，不自动联网）。 */
+internal const val CATALOG_STALE_MS = 6 * 60 * 60 * 1000L
+
+/** 索引里最近一次版本刷新时间（来自各仓库缓存的 fetchedAt）；0 表示从未刷新过。 */
+internal fun CatalogUi.lastCheckedAt(): Long = releases.values.maxOfOrNull { it.fetchedAt } ?: 0L
+
 /**
- * 模块下载（一级）：顶部搜索 + 清爽的分类列表。
- * 索引自动用内置 / 缓存副本填充，联网刷新只查过期仓库并把进度收成一条细进度条。
+ * 模块&软件下载（一级）：搜索 + 分类列表。
+ * 版本信息改为手动刷新：进入页面只读本地缓存，顶部卡片明确提示「下载前先刷新一次」。
  */
 @Composable
 fun ModuleCatalogScreen(
@@ -61,6 +74,7 @@ fun ModuleCatalogScreen(
     viewModel: AppViewModel,
     navigationIcon: @Composable () -> Unit,
     onOpenCategory: (CatalogCategory) -> Unit,
+    onOpenModule: (CatalogModule) -> Unit,
     onOpenDownloads: () -> Unit,
     showToast: (String) -> Unit,
 ) {
@@ -74,6 +88,10 @@ fun ModuleCatalogScreen(
     val results = remember(ui.index, query) {
         if (query.isBlank()) emptyList() else ui.index.search(query)
     }
+    val releaseLoading = ui.loadingReleases
+    val refreshing = ui.loadingIndex || releaseLoading
+    val lastCheckedAt = ui.lastCheckedAt()
+    val refresh: () -> Unit = { viewModel.loadCatalog(force = true) }
 
     val openFile: (CatalogDownload) -> Unit = { file ->
         if (!openCatalogFile(context, file.path)) {
@@ -84,18 +102,18 @@ fun ModuleCatalogScreen(
     MochiLazyCompactTitleScaffold(
         title = "模块&软件下载",
         subtitle = when {
-            ui.loadingIndex -> "正在加载索引…"
-            ui.loadingReleases -> "正在查询版本 ${ui.releaseChecked}/${ui.releaseTotal}"
+            releaseLoading -> "正在查询版本 ${ui.releaseChecked}/${ui.releaseTotal}"
+            ui.loadingIndex -> "正在刷新索引…"
             else -> "${allModules.size} 个软件与模块"
         },
         navigationIcon = navigationIcon,
         actions = {
             MochiBarGroup(navId = "catalog.actions") {
                 MochiBarGroupItem(
-                    onClick = { viewModel.loadCatalog(force = true) },
+                    onClick = refresh,
                     navId = "catalog.refresh",
                     contentKey = "refresh",
-                ) { BarRefreshGlyph(ui.loadingIndex || ui.loadingReleases, "刷新模块索引") }
+                ) { BarRefreshGlyph(refreshing, "刷新索引与版本信息") }
                 MochiBarGroupItem(
                     onClick = onOpenDownloads,
                     navId = "catalog.downloads",
@@ -105,11 +123,7 @@ fun ModuleCatalogScreen(
         },
     ) {
         item(key = "search") {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
-            ) {
+            Box(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 MochiSearchBar(
                     query = query,
                     onQueryChange = { query = it },
@@ -119,16 +133,22 @@ fun ModuleCatalogScreen(
             }
         }
 
-        if (ui.loadingReleases) {
+        item(key = "version-hint") {
+            VersionRefreshCard(
+                lastCheckedAt = lastCheckedAt,
+                refreshing = releaseLoading,
+                enabled = !ui.loadingIndex,
+                onRefresh = refresh,
+            )
+        }
+
+        if (releaseLoading || ui.loadingIndex) {
             item(key = "release-progress") {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                ) {
+                Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                    val showReleaseProgress = releaseLoading && !ui.loadingIndex
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         MochiProgressRing(
-                            progress = if (ui.releaseTotal > 0) {
+                            progress = if (showReleaseProgress && ui.releaseTotal > 0) {
                                 ui.releaseChecked.toFloat() / ui.releaseTotal.toFloat()
                             } else {
                                 null
@@ -137,12 +157,15 @@ fun ModuleCatalogScreen(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            "查询版本 ${ui.releaseChecked}/${ui.releaseTotal}",
+                            when {
+                                releaseLoading -> "查询版本 ${ui.releaseChecked}/${ui.releaseTotal}"
+                                else -> "正在后台更新索引…"
+                            },
                             style = MochiTheme.textStyles.footnote,
                             color = scheme.onSurfaceVariant,
                         )
                     }
-                    if (ui.releaseTotal > 0) {
+                    if (showReleaseProgress && ui.releaseTotal > 0) {
                         Spacer(Modifier.height(6.dp))
                         MochiProgressBar(ui.releaseChecked.toFloat() / ui.releaseTotal.toFloat())
                     }
@@ -182,6 +205,9 @@ fun ModuleCatalogScreen(
                                 progress = ui.downloading[module.id],
                                 file = CatalogDownloadStore.findIn(ui.files, module.id, allIds),
                                 badge = ui.index.categoryTitle(module.category),
+                                refreshing = refreshing,
+                                onOpenDetail = { onOpenModule(module) },
+                                onRefreshVersion = refresh,
                                 onDownload = { viewModel.downloadCatalogModule(module) },
                                 onCancel = { viewModel.cancelCatalogDownload(module.id) },
                                 onOpen = openFile,
@@ -194,7 +220,7 @@ fun ModuleCatalogScreen(
             mochiListSection(
                 key = "categories",
                 header = "分类",
-                footer = "索引来自项目仓库，离线时使用内置副本；版本查询缓存 6 小时。",
+                footer = "索引来自项目仓库，离线时使用内置副本；版本信息只在你手动刷新时查询，缓存 6 小时。",
             ) {
                 if (!ui.indexReady) {
                     row(key = "index-loading") {
@@ -211,7 +237,7 @@ fun ModuleCatalogScreen(
                                 title = category.title,
                                 subtitle = "${modules.size} 个",
                                 chevron = true,
-                                leading = { MochiLucideIcon(categoryIcon(category.id)) },
+                                leading = { CategoryIconTile(category.id) },
                                 onClick = { onOpenCategory(category) },
                             )
                         }
@@ -222,23 +248,96 @@ fun ModuleCatalogScreen(
     }
 }
 
-/** 模块下载（二级）：某个分类下的模块列表，顶部可搜索，行内直接显示简介、版本与下载按钮。 */
+/**
+ * 版本刷新提示卡：没有版本信息 / 缓存过期时提醒先刷新；刷新按钮与右上角刷新等效。
+ */
+@Composable
+internal fun VersionRefreshCard(
+    lastCheckedAt: Long,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    enabled: Boolean = true,
+    staleAfterMs: Long = CATALOG_STALE_MS,
+) {
+    val scheme = MochiTheme.colorScheme
+    val stale = lastCheckedAt > 0 && System.currentTimeMillis() - lastCheckedAt > staleAfterMs
+    MochiListCard {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(MochiTheme.shapes.medium)
+                    .background(scheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                MochiLucideIcon("rotate-cw", size = 20.dp, tint = scheme.onPrimaryContainer)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    when {
+                        refreshing -> "正在刷新版本信息…"
+                        lastCheckedAt <= 0L -> "还没刷新版本信息"
+                        else -> "版本信息更新于 ${formatDateTime(lastCheckedAt)}"
+                    },
+                    style = MochiTheme.textStyles.bodyMedium,
+                )
+                Text(
+                    when {
+                        refreshing -> "正在联网查询 GitHub Release，请稍候"
+                        lastCheckedAt <= 0L -> "下载前建议先手动刷新一次，获取最新版本与安装包"
+                        stale -> "缓存已超过 6 小时，下载前建议再刷新一次"
+                        else -> "下载前建议再手动刷新一次，确保拿到最新版本"
+                    },
+                    style = MochiTheme.textStyles.footnote,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            MochiButton(
+                onClick = onRefresh,
+                style = MochiButtonStyle.Tonal,
+                enabled = enabled && !refreshing,
+            ) { Text(if (refreshing) "刷新中" else "刷新") }
+        }
+    }
+}
+
+/** 分类下载页：分类头卡 + 搜索 + 带字母头像的模块列表。 */
 @Composable
 fun ModuleCategoryScreen(
     category: CatalogCategory,
     state: AppState,
     viewModel: AppViewModel,
     navigationIcon: @Composable () -> Unit,
+    onOpenModule: (CatalogModule) -> Unit,
     showToast: (String) -> Unit,
 ) {
     val ui = state.catalog
     val context = LocalContext.current
+    val scheme = MochiTheme.colorScheme
     var query by rememberSaveable(category.id) { mutableStateOf("") }
     val allModules = ui.index.grouped().firstOrNull { it.first.id == category.id }?.second.orEmpty()
     val modules = remember(allModules, query) {
         if (query.isBlank()) allModules else allModules.filter { it.matches(query) }
     }
     val allIds = remember(ui.index.modules) { ui.index.modules.map { it.id } }
+    val releaseLoading = ui.loadingReleases
+    val refreshing = ui.loadingIndex || releaseLoading
+    val refresh: () -> Unit = { viewModel.loadCatalog(force = true) }
+    val categoryCheckedAt = remember(ui.releases, allModules) {
+        allModules.mapNotNull { ui.releases[it.repo]?.fetchedAt }.maxOrNull() ?: 0L
+    }
+    val versionSummary = when {
+        releaseLoading -> "正在刷新版本信息…"
+        ui.loadingIndex -> "正在刷新索引…"
+        categoryCheckedAt <= 0L -> "尚未刷新版本信息，下载前建议点右上角刷新"
+        else -> "版本信息更新于 ${formatDateTime(categoryCheckedAt)}"
+    }
 
     val openFile: (CatalogDownload) -> Unit = { file ->
         if (!openCatalogFile(context, file.path)) {
@@ -249,19 +348,33 @@ fun ModuleCategoryScreen(
     MochiLazyCompactTitleScaffold(
         title = category.title,
         subtitle = when {
-            ui.loadingReleases -> "正在查询版本 ${ui.releaseChecked}/${ui.releaseTotal}"
+            releaseLoading -> "正在查询版本 ${ui.releaseChecked}/${ui.releaseTotal}"
+            ui.loadingIndex -> "正在刷新索引…"
             query.isNotBlank() -> "找到 ${modules.size} / ${allModules.size} 个"
-            else -> "${allModules.size} 个"
+            else -> "${allModules.size} 个软件与模块"
         },
         navigationIcon = navigationIcon,
+        actions = {
+            MochiBarIconButton(
+                onClick = refresh,
+                navId = "catalog.refresh",
+                contentKey = "refresh",
+            ) { BarRefreshGlyph(refreshing, "刷新版本信息") }
+        },
     ) {
+        item(key = "hero") {
+            CategoryHeroCard(
+                category = category,
+                count = allModules.size,
+                versionSummary = versionSummary,
+                accent = scheme.secondaryContainer,
+                onAccent = scheme.onSecondaryContainer,
+            )
+        }
+
         if (allModules.isNotEmpty()) {
             item(key = "search") {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
-                ) {
+                Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp)) {
                     MochiSearchBar(
                         query = query,
                         onQueryChange = { query = it },
@@ -289,7 +402,7 @@ fun ModuleCategoryScreen(
                 )
             }
 
-            else -> mochiListSection(key = "modules") {
+            else -> mochiListSection(key = "modules", header = if (query.isBlank()) "全部" else "搜索结果") {
                 modules.forEach { module ->
                     row(key = module.id) {
                         CatalogModuleRow(
@@ -297,6 +410,9 @@ fun ModuleCategoryScreen(
                             release = ui.releases[module.repo],
                             progress = ui.downloading[module.id],
                             file = CatalogDownloadStore.findIn(ui.files, module.id, allIds),
+                            refreshing = refreshing,
+                            onOpenDetail = { onOpenModule(module) },
+                            onRefreshVersion = refresh,
                             onDownload = { viewModel.downloadCatalogModule(module) },
                             onCancel = { viewModel.cancelCatalogDownload(module.id) },
                             onOpen = openFile,
@@ -308,13 +424,60 @@ fun ModuleCategoryScreen(
     }
 }
 
-/** 单个模块行：名称 / 简介 / 元信息在左，下载・打开・取消按钮在最右。 */
+/** 分类头卡：大图标 + 标题 + 条目数 + 版本信息状态。 */
 @Composable
-private fun CatalogModuleRow(
+private fun CategoryHeroCard(
+    category: CatalogCategory,
+    count: Int,
+    versionSummary: String,
+    accent: androidx.compose.ui.graphics.Color,
+    onAccent: androidx.compose.ui.graphics.Color,
+) {
+    val scheme = MochiTheme.colorScheme
+    MochiListCard {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(54.dp)
+                    .clip(MochiTheme.shapes.large)
+                    .background(accent),
+                contentAlignment = Alignment.Center,
+            ) {
+                MochiLucideIcon(categoryIcon(category.id), size = 28.dp, tint = onAccent)
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(category.title, style = MochiTheme.textStyles.titleLarge)
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    "$count 个软件与模块",
+                    style = MochiTheme.textStyles.footnote,
+                    color = scheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    versionSummary,
+                    style = MochiTheme.textStyles.footnote,
+                    color = scheme.outline,
+                )
+            }
+        }
+    }
+}
+
+/** 单个模块行：字母头像 + 名称 / 简介 / 元信息在左，下载・刷新・取消按钮在最右；点击行进入详情。 */
+@Composable
+internal fun CatalogModuleRow(
     module: CatalogModule,
     release: ModuleRelease?,
     progress: DownloadProgress?,
     file: CatalogDownload?,
+    refreshing: Boolean,
+    onOpenDetail: () -> Unit,
+    onRefreshVersion: () -> Unit,
     onDownload: () -> Unit,
     onCancel: () -> Unit,
     onOpen: (CatalogDownload) -> Unit,
@@ -323,20 +486,23 @@ private fun CatalogModuleRow(
     val scheme = MochiTheme.colorScheme
     val textStyles = MochiTheme.textStyles
     val version = release?.tag?.takeIf { it.isNotBlank() }
-    // 元信息行只放版本 / 大小 / 日期，保持一行放得下（过长的仓库路径交给搜索匹配，不在列表里挤占空间）。
-    // 注意：mochi Text 在 Ellipsis 且真正触发省略时会整行画不出来，这里统一用 Clip，不加 Ellipsis。
+    // 元信息行只放版本 / 大小 / 日期，保持一行放得下（仓库路径交给详情页与搜索匹配）。
+    // 注意：mochi Text 在 Ellipsis 且真正触发省略时会整行画不出来，这里统一用默认 Clip。
     val meta = buildList {
         version?.let(::add)
         release?.asset?.let { add(formatBytes(it.size)) }
         release?.publishedAt?.take(10)?.takeIf { it.length == 10 }?.let(::add)
-    }.ifEmpty { listOf(module.repo) }.joinToString(" · ")
+    }.joinToString(" · ")
 
     Column(
         Modifier
             .fillMaxWidth()
+            .clickable(onClick = onOpenDetail)
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            ModuleAvatar(module.name)
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -373,19 +539,28 @@ private fun CatalogModuleRow(
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
-                Text(
-                    meta,
-                    style = textStyles.labelSmall,
-                    color = scheme.outline,
-                    maxLines = 1,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
+                when {
+                    meta.isNotBlank() -> Text(
+                        meta,
+                        style = textStyles.labelSmall,
+                        color = scheme.outline,
+                        maxLines = 1,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                    release == null -> Text(
+                        "尚未查询版本，先点刷新",
+                        style = textStyles.labelSmall,
+                        color = scheme.outline,
+                        maxLines = 1,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                }
                 if (release?.error != null && progress == null && file == null) {
                     Text(
                         release.error,
                         style = textStyles.footnote,
                         color = scheme.error,
-                        maxLines = 1,
+                        maxLines = 2,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
@@ -400,11 +575,15 @@ private fun CatalogModuleRow(
                     onClick = { onOpen(file) },
                     style = MochiButtonStyle.Tonal,
                 ) { Text("打开") }
-                else -> MochiButton(
+                release?.ok == true -> MochiButton(
                     onClick = onDownload,
                     style = MochiButtonStyle.Filled,
-                    enabled = release?.ok == true,
-                ) { Text(if (release?.ok == true) "下载" else "…") }
+                ) { Text("下载") }
+                else -> MochiButton(
+                    onClick = onRefreshVersion,
+                    style = MochiButtonStyle.Tonal,
+                    enabled = !refreshing,
+                ) { Text(if (refreshing) "…" else "刷新") }
             }
         }
 
@@ -415,7 +594,7 @@ private fun CatalogModuleRow(
 }
 
 @Composable
-private fun DownloadBlock(progress: DownloadProgress) {
+internal fun DownloadBlock(progress: DownloadProgress) {
     val animated by animateFloatAsState(
         targetValue = progress.fraction.coerceIn(0f, 1f),
         animationSpec = tween(180),
@@ -443,6 +622,40 @@ private fun DownloadBlock(progress: DownloadProgress) {
             Spacer(Modifier.height(6.dp))
             MochiProgressBar(animated)
         }
+    }
+}
+
+/** 列表里模块的字母头像：取名称首字母放进主题色圆角块，比纯文字列表更有层次。 */
+@Composable
+internal fun ModuleAvatar(name: String, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+    val scheme = MochiTheme.colorScheme
+    Box(
+        modifier
+            .size(size)
+            .clip(MochiTheme.shapes.medium)
+            .background(scheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = name.trim().take(1).uppercase(),
+            style = MochiTheme.textStyles.titleMedium,
+            color = scheme.onPrimaryContainer,
+        )
+    }
+}
+
+/** 分类图标块：统一 38dp 圆角底，用于分类列表。 */
+@Composable
+internal fun CategoryIconTile(id: String, modifier: Modifier = Modifier) {
+    val scheme = MochiTheme.colorScheme
+    Box(
+        modifier
+            .size(38.dp)
+            .clip(MochiTheme.shapes.medium)
+            .background(scheme.secondaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        MochiLucideIcon(categoryIcon(id), size = 20.dp, tint = scheme.onSecondaryContainer)
     }
 }
 
@@ -578,7 +791,7 @@ fun ModuleDownloadsScreen(
     )
 }
 
-private fun categoryIcon(id: String): String = when (id) {
+internal fun categoryIcon(id: String): String = when (id) {
     "app", "root" -> "layout-grid"
     "zygisk" -> "git-branch"
     "lsposed" -> "box"

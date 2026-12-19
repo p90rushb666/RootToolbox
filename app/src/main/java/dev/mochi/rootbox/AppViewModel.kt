@@ -1232,11 +1232,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---------------------------------------------------------------- 模块下载
 
-    /** 用内置/缓存索引把页面填出来（不自动联网），只有手动刷新（force）才联网更新索引；版本查询后台继续。 */
+    /**
+     * 打开「模块&软件下载」时只用内置 / 缓存索引与本地缓存的版本信息填充，不自动联网查询。
+     * 版本查询（GitHub Release，共 30+ 个仓库）改为手动刷新：用户点刷新才更新索引并强制重查全部版本，
+     * 避免每次进页面都消耗大量 GitHub API 配额。列表与详情页都会提示用户下载前先手动刷新一次。
+     */
     fun loadCatalog(force: Boolean = false) {
         if (_state.value.catalog.loadingIndex || _state.value.catalog.loadingReleases) return
         viewModelScope.launch {
             val local = withContext(Dispatchers.IO) { ModuleCatalogStore.loadIndex(getApplication()) }
+            val cachedReleases = withContext(Dispatchers.IO) { ModuleCatalogStore.loadReleases(getApplication()) }
             _state.update {
                 it.copy(
                     catalog = it.catalog.copy(
@@ -1245,29 +1250,34 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         indexAt = local.fetchedAt,
                         // 内置/缓存索引立即就绪，分类直接可进，不再自动联网刷新
                         indexReady = true,
+                        // 只读本地缓存的版本信息（上次手动刷新的结果），没有就保持空 → 界面提示先刷新
+                        releases = cachedReleases,
                     ),
                 )
             }
-            if (force) {
-                // 仅手动刷新时才联网更新索引；失败静默保留内置/缓存，不弹「failed to connect」之类的错误。
-                _state.update { it.copy(catalog = it.catalog.copy(loadingIndex = true)) }
-                val refreshed = withContext(Dispatchers.IO) {
-                    runCatching { ModuleCatalogStore.refreshIndex(getApplication()) }
-                }
-                _state.update { state ->
-                    val result = refreshed.getOrNull()
-                    state.copy(
-                        catalog = state.catalog.copy(
-                            index = result?.index ?: state.catalog.index,
-                            indexSource = result?.source ?: state.catalog.indexSource,
-                            indexAt = result?.fetchedAt ?: state.catalog.indexAt,
-                            loadingIndex = false,
-                        ),
-                    )
+            refreshCatalogFiles()
+            if (!force) return@launch
+            // 手动刷新：版本查询（界面展示进度）与索引更新（后台静默）并行。
+            // 索引地址是 raw.githubusercontent / jsDelivr，在部分网络下连接要等十几秒甚至不通；
+            // 不能让它拖住或卡住版本查询的进度与按钮，失败也静默回退到内置/缓存副本。
+            if (catalogIndexJob?.isActive != true) {
+                catalogIndexJob = viewModelScope.launch {
+                    val refreshed = withContext(Dispatchers.IO) {
+                        runCatching { ModuleCatalogStore.refreshIndex(getApplication()) }
+                    }
+                    _state.update { state ->
+                        val result = refreshed.getOrNull() ?: return@update state
+                        state.copy(
+                            catalog = state.catalog.copy(
+                                index = result.index,
+                                indexSource = result.source,
+                                indexAt = result.fetchedAt,
+                            ),
+                        )
+                    }
                 }
             }
-            fetchCatalogReleases(force)
-            refreshCatalogFiles()
+            fetchCatalogReleases(force = true)
         }
     }
 
@@ -1497,6 +1507,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** 下载中的 Job，按模块 id 存；IO 线程会读取消集合，所以用并发容器。 */
     private val downloadJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
     private val catalogJobs = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+
+    /** 后台静默刷新远程索引的任务（不显示进度，不阻塞版本查询）。 */
+    private var catalogIndexJob: Job? = null
 
     /** 下载 zip 到 app 私有目录，UI 展示实时进度。 */
     fun downloadModuleUpdate(item: ModuleUpdateItem) {
