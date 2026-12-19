@@ -56,7 +56,8 @@ import dev.mochi.rootbox.data.KeyboxItem
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import ui.feice.mochi.basic.MochiActivityIndicator
-import ui.feice.mochi.basic.MochiBarIconButton
+import ui.feice.mochi.basic.MochiBarGroup
+import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiDialog
@@ -64,6 +65,7 @@ import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.MochiProgressBar
 import ui.feice.mochi.basic.Text
+import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListRow
@@ -95,6 +97,7 @@ fun KeyboxDetailScreen(
     openBrowser: (String) -> Boolean,
     showGreenBadge: Boolean = true,
     requireCredential: Boolean = true,
+    onCompareWithDevice: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scheme = MochiTheme.colorScheme
@@ -213,17 +216,32 @@ fun KeyboxDetailScreen(
         subtitle = item.sourceTitle,
         navigationIcon = navigationIcon,
         actions = {
-            MochiBarIconButton(
-                onClick = {
-                    if (detailLoading) {
-                        showToast("正在解析，请稍候")
-                    } else {
-                        viewModel.loadKeyboxDetail(item, force = true)
-                    }
-                },
-                navId = "keybox.detail.refresh",
-                contentKey = "refresh",
-            ) { BarRefreshGlyph(detailLoading, "重新读取") }
+            val isFavorite = item.favoriteKey in state.keyboxFavorites
+            MochiBarGroup(navId = "keybox.detail.actions") {
+                MochiBarGroupItem(
+                    onClick = { viewModel.toggleKeyboxFavorite(item) },
+                    navId = "keybox.detail.favorite",
+                    contentKey = "favorite",
+                ) {
+                    MochiLucideIcon(
+                        "star",
+                        style = if (isFavorite) MochiIconStyle.Filled else MochiIconStyle.Outline,
+                        tint = if (isFavorite) Color(0xFFF5A623) else MochiTheme.colorScheme.onSurface,
+                        contentDescription = if (isFavorite) "取消收藏" else "收藏",
+                    )
+                }
+                MochiBarGroupItem(
+                    onClick = {
+                        if (detailLoading) {
+                            showToast("正在解析，请稍候")
+                        } else {
+                            viewModel.loadKeyboxDetail(item, force = true)
+                        }
+                    },
+                    navId = "keybox.detail.refresh",
+                    contentKey = "refresh",
+                ) { BarRefreshGlyph(detailLoading, "重新读取") }
+            }
         },
     ) {
         // ---- 概览与操作 ----
@@ -423,9 +441,10 @@ fun KeyboxDetailScreen(
                             title = "预配时解锁状态",
                             value = vbStateShort(rkp.vbState) ?: rkp.vbState ?: "未记录",
                             subtitle = "证书签发时设备上报的 Verified Boot 状态；orange 表示 Bootloader 已解锁",
-                            leading = {
+                            trailing = {
                                 Box(
                                     Modifier
+                                        .padding(start = 8.dp)
                                         .size(10.dp)
                                         .clip(CircleShape)
                                         .background(vbStateColor(rkp.vbState, MochiTheme.colorScheme.error)),
@@ -455,6 +474,22 @@ fun KeyboxDetailScreen(
                             subtitle = "Google RKP 签发服务对本次预配的审批状态",
                         )
                     }
+                }
+            }
+        }
+
+        // ---- 与当前设备对比（左侧当前设备 / 右侧这份新密钥）----
+        if (detail != null) {
+            mochiListSection(key = "compare") {
+                row(key = "compare-device") {
+                    MochiListRow(
+                        title = "与当前设备对比",
+                        subtitle = "左侧为当前设备 keybox，右侧为这份新密钥，逐项标出差异",
+                        value = "对比",
+                        chevron = true,
+                        leading = { MochiLucideIcon("git-compare") },
+                        onClick = onCompareWithDevice,
+                    )
                 }
             }
         }

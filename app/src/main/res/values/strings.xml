@@ -110,4 +110,13 @@
     <string name="settings_topbar_solid_fade">实色渐隐</string>
     <string name="settings_topbar_translucent_fade">半透明渐隐</string>
     <string name="settings_topbar_footer">顶栏在内容滚动到边缘时呈现的样式，默认渐变模糊。</string>
+
+    <string name="settings_keybox_cache">密钥离线缓存</string>
+    <string name="settings_keybox_cache_desc">已打开过的 keybox 原文件缓存在本地，上限 16MB，超出自动清理最久未用的条目</string>
+    <string name="settings_keybox_cache_value">%1$d 项 · %2$s</string>
+    <string name="settings_keybox_cache_empty">暂无缓存</string>
+    <string name="settings_keybox_cache_clear_title">清理离线缓存？</string>
+    <string name="settings_keybox_cache_clear_message">将删除本地缓存的 %1$d 个 keybox 文件（约 %2$s），收藏的密钥不受影响；之后查看详情需要重新联网下载。</string>
+    <string name="settings_action_cancel">取消</string>
+    <string name="settings_action_clear">清理</string>
 </resources>

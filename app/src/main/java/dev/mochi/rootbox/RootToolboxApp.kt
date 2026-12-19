@@ -23,6 +23,7 @@ import dev.mochi.rootbox.ui.EnvironmentScreen
 import dev.mochi.rootbox.ui.HomeScreen
 import dev.mochi.rootbox.ui.InstallPreviewScreen
 import dev.mochi.rootbox.ui.AttestationScreen
+import dev.mochi.rootbox.ui.KeyboxCompareScreen
 import dev.mochi.rootbox.ui.KeyboxDetailScreen
 import dev.mochi.rootbox.ui.KeysScreen
 import dev.mochi.rootbox.ui.ModuleScreen
@@ -75,6 +76,8 @@ private const val RouteModuleDownloads = "module-downloads"
 private const val RouteDexopt = "dexopt"
 private const val RouteKeys = "keys"
 private const val RouteKeyboxDetail = "keybox-detail"
+private const val RouteKeyboxCompare = "keybox-compare"
+private const val RouteKeyboxCompareDevice = "keybox-compare-device"
 private const val RoutePreview = "preview"
 
 // 打开式转场（mochiNavSource）的 source key，需与 HomeScreen 卡片上的标记一致。
@@ -336,13 +339,57 @@ private fun KeysTab(
                 showToast = showToast,
             )
             else -> {
+                val comparePair = route.takeIf { it.startsWith("$RouteKeyboxCompare:") }
+                    ?.substringAfter("$RouteKeyboxCompare:")
+                val compareDeviceUid = route.takeIf { it.startsWith("$RouteKeyboxCompareDevice:") }
+                    ?.substringAfter("$RouteKeyboxCompareDevice:")
                 val detailUid = route.substringAfter("$RouteKeyboxDetail:", missingDelimiterValue = "")
                 val detailItem = if (detailUid.isNotEmpty()) {
                     state.allItems.firstOrNull { it.uid == detailUid }
                 } else {
                     null
                 }
-                if (detailItem != null) {
+                val pairItems = comparePair?.split("|")?.mapNotNull { uid ->
+                    state.allItems.firstOrNull { it.uid == uid }
+                }.orEmpty()
+                val deviceCompareItem = if (compareDeviceUid != null) {
+                    state.allItems.firstOrNull { it.uid == compareDeviceUid }
+                } else {
+                    null
+                }
+                if (comparePair != null && pairItems.size == 2) {
+                    KeyboxCompareScreen(
+                        leftItem = pairItems[0],
+                        rightItem = pairItems[1],
+                        leftIsDevice = false,
+                        state = state,
+                        viewModel = viewModel,
+                        navigationIcon = back,
+                    )
+                } else if (compareDeviceUid != null && deviceCompareItem != null) {
+                    KeyboxCompareScreen(
+                        leftItem = null,
+                        rightItem = deviceCompareItem,
+                        leftIsDevice = true,
+                        state = state,
+                        viewModel = viewModel,
+                        navigationIcon = back,
+                    )
+                } else if (comparePair != null || compareDeviceUid != null) {
+                    MochiLazyCompactTitleScaffold(
+                        title = "密钥对比",
+                        subtitle = "条目可能已被移除",
+                        navigationIcon = back,
+                    ) {
+                        item(key = "missing") {
+                            MochiEmptyState(
+                                title = "找不到要对比的密钥",
+                                message = "密钥库刷新后相关条目可能已被移除，请返回列表重新选择。",
+                                icon = { MochiLucideIcon("key") },
+                            )
+                        }
+                    }
+                } else if (detailItem != null) {
                     KeyboxDetailScreen(
                         item = detailItem,
                         state = state,
@@ -352,6 +399,7 @@ private fun KeysTab(
                         openBrowser = openBrowser,
                         showGreenBadge = settings.showGreenBadge,
                         requireCredential = settings.requireCredential,
+                        onCompareWithDevice = { nav.push("$RouteKeyboxCompareDevice:${detailItem.uid}") },
                     )
                 } else if (detailUid.isNotEmpty()) {
                     // 刷新后条目可能被移除：给出可返回的空态页，不能什么都不画。
@@ -378,6 +426,7 @@ private fun KeysTab(
                         showGreenBadge = settings.showGreenBadge,
                         onOpenPreview = { nav.push(RoutePreview) },
                         onOpenDetail = { item -> nav.push("$RouteKeyboxDetail:${item.uid}") },
+                        onOpenCompare = { a, b -> nav.push("$RouteKeyboxCompare:${a.uid}|${b.uid}") },
                     )
                 }
             }
@@ -433,6 +482,7 @@ private fun titleFor(route: String): String = when (route) {
     else -> when {
         route.startsWith("$RouteModuleCategory:") || route.startsWith("$RouteModuleDetail:") -> "模块&软件下载"
         route.startsWith("$RouteKeyboxDetail:") -> "密钥详情"
+        route.startsWith("$RouteKeyboxCompare:") || route.startsWith("$RouteKeyboxCompareDevice:") -> "密钥对比"
         else -> route
     }
 }

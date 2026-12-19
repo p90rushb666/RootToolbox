@@ -28,6 +28,7 @@ import dev.mochi.rootbox.core.listDexoptApps
 import dev.mochi.rootbox.core.InstallResult
 import dev.mochi.rootbox.core.isKeepAliveComponent
 import dev.mochi.rootbox.core.keepAliveShortComponent
+import dev.mochi.rootbox.core.KeyboxDetail
 import dev.mochi.rootbox.core.KeyboxInspector
 import dev.mochi.rootbox.core.KeyboxInstaller
 import dev.mochi.rootbox.core.KeyboxMeta
@@ -61,6 +62,8 @@ import dev.mochi.rootbox.data.TopBarStyle
 import dev.mochi.rootbox.data.DownloadCancelledException
 import dev.mochi.rootbox.data.Http
 import dev.mochi.rootbox.data.InstallPreview
+import dev.mochi.rootbox.data.KeyboxCacheStore
+import dev.mochi.rootbox.data.KeyboxFavoritesStore
 import dev.mochi.rootbox.data.KeyboxItem
 import dev.mochi.rootbox.data.KeyboxRepository
 import dev.mochi.rootbox.data.SettingsStore
@@ -176,6 +179,8 @@ data class AppState(
     val scan: TrickyStoreScan? = null,
     val targetPath: String? = null,
     val currentMeta: KeyboxMeta? = null,
+    /** 当前设备 keybox 的完整解析（证书链 + RKP 字段），供「与当前设备对比」使用。 */
+    val currentDetail: KeyboxDetail? = null,
     /** 正在读取/解析当前 keybox：首页合并卡片在首次启动时显示填充动画。 */
     val keyboxLoading: Boolean = false,
     val currentError: String? = null,
@@ -190,6 +195,11 @@ data class AppState(
     val showArchived: Boolean = false,
     /** 密钥详情页：uid → 解析状态。 */
     val keyboxDetails: Map<String, KeyboxDetailState> = emptyMap(),
+    /** 收藏的密钥稳定键集合（见 KeyboxItem.favoriteKey）。 */
+    val keyboxFavorites: Set<String> = emptySet(),
+    /** 离线缓存统计：条目数 / 占用字节数。 */
+    val keyboxCacheCount: Int = 0,
+    val keyboxCacheBytes: Long = 0L,
     val install: InstallUi? = null,
     val message: String? = null,
     /** 阶段 A 产物：预览中就绪但尚未写入。 */
@@ -255,8 +265,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             // 首页的「N 大类 · M 个模块」来自索引：先把内置/缓存索引读进来（不联网），
             // 否则首页在用户第一次打开模块下载前拿不到分类与模块数量。
             val cachedIndex = runCatching { ModuleCatalogStore.loadIndex(app) }.getOrNull()
+            val favorites0 = KeyboxFavoritesStore.load(app)
+            val cacheStats0 = KeyboxCacheStore.stats(app)
             _state.update {
                 it.copy(
+                    keyboxFavorites = favorites0,
+                    keyboxCacheCount = cacheStats0.count,
+                    keyboxCacheBytes = cacheStats0.bytes,
                     dexopt = it.dexopt.copy(
                         scope = scope0,
                         mode = mode0,
@@ -352,6 +367,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     keyboxLoading = false,
                     targetPath = saved ?: empty.defaultTarget,
                     currentMeta = null,
+                    currentDetail = null,
                 )
             }
             return
@@ -385,25 +401,32 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val result = Shell.su("base64 ${quotePath(path)} 2>/dev/null | tr -d '\\n'", sensitive = true)
             if (!result.ok || result.truncated) {
                 val reason = if (result.truncated) "读取输出超过上限" else result.brief()
-                _state.update { it.copy(currentMeta = null, currentError = "读取失败：$reason") }
+                _state.update { it.copy(currentMeta = null, currentDetail = null, currentError = "读取失败：$reason") }
                 return
             }
             if (result.out.isBlank()) {
-                _state.update { it.copy(currentMeta = null, currentError = "文件为空或不存在") }
+                _state.update { it.copy(currentMeta = null, currentDetail = null, currentError = "文件为空或不存在") }
                 return
             }
             // 解码 + 解析（含私钥↔证书签名验签）都放到 IO，别压主线程。
-            val meta = withContext(Dispatchers.IO) {
+            // 同时生成详情解析（证书链 / RKP 字段），供「与当前设备对比」使用。
+            val parsed = withContext(Dispatchers.IO) {
                 val bytes = runCatching {
                     android.util.Base64.decode(result.out.trim(), android.util.Base64.DEFAULT)
                 }.getOrNull()
-                if (bytes == null || bytes.isEmpty()) null else KeyboxParser.parse(bytes)
+                if (bytes == null || bytes.isEmpty()) {
+                    null
+                } else {
+                    val meta = KeyboxParser.parse(bytes)
+                    meta to runCatching { KeyboxInspector.inspect(bytes) }.getOrNull()
+                }
             }
-            if (meta == null) {
-                _state.update { it.copy(currentMeta = null, currentError = "读取失败：内容不是有效的 base64") }
+            if (parsed == null) {
+                _state.update { it.copy(currentMeta = null, currentDetail = null, currentError = "读取失败：内容不是有效的 base64") }
                 return
             }
-            _state.update { it.copy(currentMeta = meta, currentError = meta.error) }
+            val (meta, detail) = parsed
+            _state.update { it.copy(currentMeta = meta, currentDetail = detail, currentError = meta.error) }
         } finally {
             _state.update { it.copy(keyboxLoading = false) }
         }
@@ -511,11 +534,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val keyboxDetailJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
 
     /**
-     * 打开密钥详情：下载对应 keybox.xml（约 5KB）并解析证书链与 RKP 预配信息。
+     * 打开密钥详情：优先读本地离线缓存，没有才下载 keybox.xml（约 5KB）并解析证书链与 RKP 预配信息。
      *
      * 结果按条目 uid 缓存在 [AppState.keyboxDetails] 里，同一条目再次进入不重复下载；
-     * 失败后可 [force] 重试。没有直链的来源（kowx712 需人机验证）直接标为 Unavailable，
-     * 详情页仍展示索引里的元数据并提示去浏览器下载。
+     * 下载成功的原文同时写入磁盘缓存（[KeyboxCacheStore]，上限 16MB），断网也能进详情；
+     * [force] 跳过缓存重新下载。没有直链的来源（kowx712 需人机验证）直接标为 Unavailable。
      */
     fun loadKeyboxDetail(item: KeyboxItem, force: Boolean = false) {
         val existing = _state.value.keyboxDetails[item.uid]
@@ -534,12 +557,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(keyboxDetails = it.keyboxDetails + (item.uid to KeyboxDetailState.Loading))
         }
         keyboxDetailJobs[item.uid] = viewModelScope.launch {
+            val app = getApplication<Application>()
             try {
+                // 1) 非强制刷新时先查离线缓存：命中则直接解析，不再联网。
+                if (!force) {
+                    val cached = withContext(Dispatchers.IO) { KeyboxCacheStore.read(app, item.favoriteKey) }
+                    if (cached != null) {
+                        val detail = withContext(Dispatchers.IO) { KeyboxInspector.inspect(cached) }
+                        _state.update {
+                            it.copy(keyboxDetails = it.keyboxDetails + (item.uid to KeyboxDetailState.Ready(detail, cached)))
+                        }
+                        DiagLog.info("keybox", "详情命中离线缓存 ${item.name}（${cached.size}B）")
+                        return@launch
+                    }
+                }
+                // 2) 联网下载并解析，成功后写入离线缓存（并按上限淘汰最久未用条目）。
                 val bytes = Http.getBytes(url)
-                val detail = withContext(Dispatchers.IO) { KeyboxInspector.inspect(bytes) }
+                val (detail, stats) = withContext(Dispatchers.IO) {
+                    val d = KeyboxInspector.inspect(bytes)
+                    d to KeyboxCacheStore.write(app, item.favoriteKey, bytes)
+                }
                 _state.update {
                     it.copy(
                         keyboxDetails = it.keyboxDetails + (item.uid to KeyboxDetailState.Ready(detail, bytes)),
+                        keyboxCacheCount = stats.count,
+                        keyboxCacheBytes = stats.bytes,
                     )
                 }
             } catch (t: CancellationException) {
@@ -554,6 +596,47 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
+        }
+    }
+
+    /** 收藏 / 取消收藏：按稳定键保存在本地，列表分组内置顶显示。 */
+    fun toggleKeyboxFavorite(item: KeyboxItem) {
+        val key = item.favoriteKey
+        val current = _state.value.keyboxFavorites
+        val next = if (key in current) current - key else current + key
+        val app = getApplication<Application>()
+        _state.update { it.copy(keyboxFavorites = next, message = if (key in next) "已收藏 ${item.name}" else "已取消收藏 ${item.name}") }
+        viewModelScope.launch(Dispatchers.IO) { KeyboxFavoritesStore.save(app, next) }
+    }
+
+    /** 清理磁盘上的离线缓存（内存里本次会话已解析的数据不受影响）。 */
+    fun clearKeyboxCache() {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val (count, bytes) = withContext(Dispatchers.IO) { KeyboxCacheStore.clear(app) }
+            _state.update {
+                it.copy(
+                    keyboxCacheCount = 0,
+                    keyboxCacheBytes = 0L,
+                    message = if (count > 0) "已清理离线缓存：$count 个文件，释放 ${formatByteSize(bytes)}" else "离线缓存已经是空的",
+                )
+            }
+            DiagLog.info("keybox", "清理离线缓存：$count 个文件 ${bytes}B")
+        }
+    }
+
+    private fun formatByteSize(bytes: Long): String = when {
+        bytes < 1024 -> "${bytes}B"
+        bytes < 1024 * 1024 -> String.format(Locale.US, "%.1fKB", bytes / 1024.0)
+        else -> String.format(Locale.US, "%.2fMB", bytes / (1024.0 * 1024.0))
+    }
+
+    /** 刷新缓存统计（设置页进入时读取一次最新值）。 */
+    fun refreshKeyboxCacheStats() {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val stats = withContext(Dispatchers.IO) { KeyboxCacheStore.stats(app) }
+            _state.update { it.copy(keyboxCacheCount = stats.count, keyboxCacheBytes = stats.bytes) }
         }
     }
 

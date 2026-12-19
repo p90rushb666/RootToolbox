@@ -2,6 +2,7 @@ package dev.mochi.rootbox.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,9 +29,12 @@ import androidx.compose.ui.unit.dp
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.KeyboxDetailState
+import dev.mochi.rootbox.data.GreenRating
 import dev.mochi.rootbox.data.KeyboxItem
 import dev.mochi.rootbox.data.KeyboxRepository
+import dev.mochi.rootbox.data.KeySort
 import dev.mochi.rootbox.data.KeyboxStatus
+import dev.mochi.rootbox.data.keyboxComparator
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import ui.feice.mochi.basic.MochiActivityIndicator
@@ -37,6 +42,10 @@ import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.MochiProgressBar
 import ui.feice.mochi.basic.MochiSearchBar
@@ -61,6 +70,7 @@ fun KeysScreen(
     showGreenBadge: Boolean = true,
     onOpenPreview: () -> Unit = {},
     onOpenDetail: (KeyboxItem) -> Unit = {},
+    onOpenCompare: (KeyboxItem, KeyboxItem) -> Unit = { _, _ -> },
 ) {
     LaunchedEffect(Unit) { viewModel.ensureKeysLoaded() }
     val listState = rememberLazyListState()
@@ -68,6 +78,16 @@ fun KeysScreen(
     val libraryRefresh: (suspend () -> Unit)? = if (canScroll) ({ viewModel.refreshKeys() }) else null
 
     var query by remember { mutableStateOf("") }
+    // 筛选与排序（4B）：默认排序 = 收藏置顶 + 可用优先 + 最近更新在前。
+    var sortMode by remember { mutableStateOf(KeySort.DEFAULT) }
+    var filterFavorite by remember { mutableStateOf(false) }
+    var filterThreeGreen by remember { mutableStateOf(false) }
+    var filterRkp by remember { mutableStateOf(false) }
+    var showSortDialog by remember { mutableStateOf(false) }
+    // 对比模式：在列表里勾选两条有下载来源的密钥后进入对比页。
+    var compareMode by remember { mutableStateOf(false) }
+    var compareSelected by remember { mutableStateOf(listOf<String>()) }
+
     // 整页只起一个秒级时钟：到期时间轴倒计时共用，避免每条各起一个计时器。
     val nowMs by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -97,6 +117,31 @@ fun KeysScreen(
 
     val allItems = state.allItems
     val usableCount = allItems.count { it.usable }
+    val favorites = state.keyboxFavorites
+    val hasActiveFilter = filterFavorite || filterThreeGreen || filterRkp
+    val clearFiltersAndQuery: () -> Unit = {
+        filterFavorite = false
+        filterThreeGreen = false
+        filterRkp = false
+        query = ""
+    }
+    val matchesQuery: (KeyboxItem, String) -> Boolean = { item, q ->
+        q.isBlank() ||
+            item.name.contains(q, ignoreCase = true) ||
+            item.uid.contains(q, ignoreCase = true) ||
+            item.sha256.orEmpty().contains(q, ignoreCase = true) ||
+            item.rkpBrand?.name.orEmpty().contains(q, ignoreCase = true) ||
+            item.detail.contains(q, ignoreCase = true)
+    }
+    val matchesFilters: (KeyboxItem) -> Boolean = { item ->
+        (!filterFavorite || item.favoriteKey in favorites) &&
+            (!filterThreeGreen || item.green == GreenRating.THREE_GREEN) &&
+            (!filterRkp || item.isRkp)
+    }
+    // 全局是否还有可见条目：筛选 / 搜索一个都没命中时只显示一块空态，而不是每个来源各一块。
+    val anyVisible = allItems.any {
+        (state.showArchived || it.usable) && matchesFilters(it) && matchesQuery(it, query.trim())
+    }
 
     // 点击条目后先在列表行内预下载（解析完成才进入详情页）；这里记住正在等待的条目 uid。
     var pendingOpenUid by remember { mutableStateOf<String?>(null) }
@@ -149,6 +194,14 @@ fun KeysScreen(
             // 之前放 MochiBarIconButton 会各自再画一层玻璃，叠在一起出现重影。
             MochiBarGroup(navId = "keys.actions") {
                 MochiBarGroupItem(
+                    onClick = {
+                        compareMode = !compareMode
+                        compareSelected = emptyList()
+                    },
+                    navId = "keys.compare",
+                    contentKey = "compare",
+                ) { MochiLucideIcon("git-compare", contentDescription = if (compareMode) "退出对比" else "对比两条密钥") }
+                MochiBarGroupItem(
                     onClick = { importLauncher.launch(arrayOf("*/*")) },
                     navId = "keys.import",
                     contentKey = "import",
@@ -182,6 +235,87 @@ fun KeysScreen(
                 items = persistentListOf("可用", "全部"),
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+
+        // ---- 排序与筛选工具条：排序下拉 + 三个可组合的筛选胶囊 ----
+        item(key = "tools") {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MochiChip(
+                    label = "排序：${sortMode.label}",
+                    selected = sortMode != KeySort.DEFAULT,
+                    onClick = { showSortDialog = true },
+                )
+                MochiChip(
+                    label = "仅收藏",
+                    selected = filterFavorite,
+                    onClick = { filterFavorite = !filterFavorite },
+                )
+                MochiChip(
+                    label = "三绿",
+                    selected = filterThreeGreen,
+                    onClick = { filterThreeGreen = !filterThreeGreen },
+                )
+                MochiChip(
+                    label = "仅 RKP",
+                    selected = filterRkp,
+                    onClick = { filterRkp = !filterRkp },
+                )
+            }
+        }
+
+        // ---- 对比模式提示条：选满两条后可开始对比 ----
+        if (compareMode) {
+            item(key = "compare-bar") {
+                MochiListCard {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    ) {
+                        Text(
+                            "选择两条密钥进行对比（${compareSelected.size}/2）",
+                            style = MochiTheme.textStyles.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "只支持有下载来源的条目；选中两条后逐项对比 DeviceID、证书数、到期时间与预配字段。",
+                            style = MochiTheme.textStyles.footnote,
+                            color = MochiTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            MochiButton(
+                                onClick = {
+                                    val a = allItems.firstOrNull { it.uid == compareSelected.getOrNull(0) }
+                                    val b = allItems.firstOrNull { it.uid == compareSelected.getOrNull(1) }
+                                    if (a != null && b != null) {
+                                        compareMode = false
+                                        compareSelected = emptyList()
+                                        onOpenCompare(a, b)
+                                    }
+                                },
+                                style = MochiButtonStyle.Filled,
+                                enabled = compareSelected.size == 2,
+                                modifier = Modifier.weight(1f),
+                            ) { Text("开始对比") }
+                            MochiButton(
+                                onClick = {
+                                    compareMode = false
+                                    compareSelected = emptyList()
+                                },
+                                style = MochiButtonStyle.Tonal,
+                                modifier = Modifier.weight(1f),
+                            ) { Text("退出对比") }
+                        }
+                    }
+                }
+            }
         }
 
         val hasFailure = state.sources.any { it.error != null }
@@ -269,128 +403,167 @@ fun KeysScreen(
             }
         }
 
-        state.sources.forEach { source ->
-            val q = query.trim()
-            val visibleRows = allItems
-                .filter { it.sourceId == source.sourceId }
-                .filter { state.showArchived || it.usable }
-                .filter {
-                    q.isBlank() ||
-                        it.name.contains(q, ignoreCase = true) ||
-                        it.uid.contains(q, ignoreCase = true) ||
-                        it.sha256.orEmpty().contains(q, ignoreCase = true) ||
-                        it.rkpBrand?.name.orEmpty().contains(q, ignoreCase = true) ||
-                        it.detail.contains(q, ignoreCase = true)
-                }
-                .sortedWith(compareByDescending<KeyboxItem> { it.usable }.thenByDescending { it.updatedAt ?: 0L })
+        val globallyEmpty = !anyVisible && !state.keysLoading && allItems.isNotEmpty()
+        if (globallyEmpty) {
+            item(key = "empty-all") {
+                MochiEmptyState(
+                    title = if (query.isNotBlank()) "没有匹配的密钥" else "没有符合条件的密钥",
+                    message = "换个关键词或筛选条件试试",
+                    icon = { MochiLucideIcon("key") },
+                    action = {
+                        MochiButton(
+                            onClick = clearFiltersAndQuery,
+                            style = MochiButtonStyle.Tonal,
+                        ) { Text("清除搜索与筛选") }
+                    },
+                )
+            }
+        } else {
+            state.sources.forEach { source ->
+                val q = query.trim()
+                val visibleRows = allItems
+                    .filter { it.sourceId == source.sourceId }
+                    .filter { state.showArchived || it.usable }
+                    .filter(matchesFilters)
+                    .filter { matchesQuery(it, q) }
+                    .sortedWith(keyboxComparator(sortMode, favorites))
 
-            mochiListSection(
-                key = "source-${source.sourceId}",
-                header = "${source.sourceTitle}（${visibleRows.size}）",
-                footer = when (source.sourceId) {
-                    KeyboxRepository.KOWX712_ID -> "该来源的下载接口需要 Cloudflare 人机验证，点条目在详情页可跳转浏览器下载。"
-                    else -> "点条目先看预览，确认后才写入；替换前会自动备份原文件。"
-                },
-            ) {
-                if (source.error != null) {
-                    row(key = "error") {
-                        MochiListRow(
-                            title = "拉取失败",
-                            subtitle = source.error,
-                            destructive = true,
-                            leading = { MochiLucideIcon("circle-exclamation-point") },
-                        )
-                    }
-                } else if (visibleRows.isEmpty()) {
-                    row(key = "empty") {
-                        MochiEmptyState(
-                            title = when {
-                                q.isNotBlank() -> "没有匹配的密钥"
-                                state.showArchived -> "暂无条目"
-                                else -> "没有可用密钥"
-                            },
-                            message = when {
-                                q.isNotBlank() -> "换个关键词试试，或清除搜索"
-                                state.showArchived -> "该来源这次没有返回任何条目"
-                                else -> "切到「全部」可以看到已过期与已吊销的归档"
-                            },
-                            icon = { MochiLucideIcon("key") },
-                            action = {
-                                if (q.isNotBlank()) {
-                                    MochiButton(
-                                        onClick = { query = "" },
-                                        style = MochiButtonStyle.Tonal,
-                                    ) { Text("清除搜索") }
-                                } else {
-                                    MochiButton(
-                                        onClick = { viewModel.loadKeys() },
-                                        style = MochiButtonStyle.Tonal,
-                                    ) { Text("重新拉取") }
-                                }
-                            },
-                        )
-                    }
-                } else {
-                    rows(visibleRows, key = { it.uid }) { entry ->
-                        // 颜色必须在 Composable 上下文里先算好：drawWithContent 的 lambda 不是 @Composable
-                        val barColor = statusBarColor(entry)
-                        val brand = entry.rkpBrand
-                        val brandTrailing: (@Composable () -> Unit)? = if (brand != null) {
-                            { RkpBrandPill(brand = brand, compact = true) }
-                        } else {
-                            null
-                        }
-                        val detailState = state.keyboxDetails[entry.uid]
-                        Column(Modifier.fillMaxWidth()) {
+                mochiListSection(
+                    key = "source-${source.sourceId}",
+                    header = "${source.sourceTitle}（${visibleRows.size}）",
+                    footer = when (source.sourceId) {
+                        KeyboxRepository.KOWX712_ID -> "该来源的下载接口需要 Cloudflare 人机验证；点条目可在详情页跳转浏览器下载。"
+                        else -> "点条目会先下载并校验，完成自动进入详情；确认后才写入，替换前会自动备份原文件。"
+                    },
+                ) {
+                    if (source.error != null) {
+                        row(key = "error") {
                             MochiListRow(
-                                title = entry.name,
-                                subtitle = subtitleOf(entry),
-                                modifier = Modifier.drawWithContent {
-                                    drawContent()
-                                    // 左缘 3dp 状态色条：比彩色胶囊安静，也更容易一眼扫读
-                                    drawRect(
-                                        color = barColor,
-                                        size = Size(3.dp.toPx(), size.height),
-                                    )
+                                title = "拉取失败",
+                                subtitle = source.error,
+                                destructive = true,
+                                leading = { MochiLucideIcon("circle-exclamation-point") },
+                            )
+                        }
+                    } else if (visibleRows.isEmpty()) {
+                        row(key = "empty") {
+                            MochiEmptyState(
+                                title = when {
+                                    q.isNotBlank() -> "没有匹配的密钥"
+                                    state.showArchived -> "暂无条目"
+                                    else -> "没有可用密钥"
                                 },
-                                leading = { MochiLucideIcon("key") },
-                                titleTrailing = brandTrailing,
-                                status = {
-                                    // 预下载加载动画放在 Strong / 三绿 胶囊上方；失败时同一位置显示重试提示。
-                                    Column(
-                                        horizontalAlignment = Alignment.End,
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        when (detailState) {
-                                            is KeyboxDetailState.Loading -> {
-                                                MochiActivityIndicator(size = 16.dp)
-                                            }
-                                            is KeyboxDetailState.Error -> {
-                                                Text(
-                                                    text = "下载失败，点此重试",
-                                                    style = MochiTheme.textStyles.labelSmall,
-                                                    color = MochiTheme.colorScheme.error,
-                                                    maxLines = 1,
-                                                )
-                                            }
-                                            else -> Unit
-                                        }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            if (showGreenBadge) GreenChip(entry.green)
-                                            StatusChip(entry)
-                                        }
+                                message = when {
+                                    q.isNotBlank() -> "换个关键词试试，或清除搜索"
+                                    state.showArchived -> "该来源这次没有返回任何条目"
+                                    else -> "切到「全部」可以看到已过期与已吊销的归档"
+                                },
+                                icon = { MochiLucideIcon("key") },
+                                action = {
+                                    if (q.isNotBlank()) {
+                                        MochiButton(
+                                            onClick = { query = "" },
+                                            style = MochiButtonStyle.Tonal,
+                                        ) { Text("清除搜索") }
+                                    } else {
+                                        MochiButton(
+                                            onClick = { viewModel.loadKeys() },
+                                            style = MochiButtonStyle.Tonal,
+                                        ) { Text("重新拉取") }
                                     }
                                 },
-                                onClick = { openDetail(entry) },
                             )
-                            entry.expiresAt?.let { expiry ->
-                                ExpiryGauge(
-                                    expiresAt = expiry,
-                                    nowMs = nowMs,
-                                    modifier = Modifier
-                                        .padding(horizontal = 16.dp)
-                                        .padding(bottom = 12.dp),
+                        }
+                    } else {
+                        rows(visibleRows, key = { it.uid }) { entry ->
+                            // 颜色必须在 Composable 上下文里先算好：drawWithContent 的 lambda 不是 @Composable
+                            val barColor = statusBarColor(entry)
+                            val brand = entry.rkpBrand
+                            val brandTrailing: (@Composable () -> Unit)? = if (brand != null) {
+                                { RkpBrandPill(brand = brand, compact = true) }
+                            } else {
+                                null
+                            }
+                            val detailState = state.keyboxDetails[entry.uid]
+                            val isFavorite = entry.favoriteKey in favorites
+                            val selectable = entry.downloadUrl != null
+                            val checked = entry.uid in compareSelected
+                            Column(Modifier.fillMaxWidth()) {
+                                MochiListRow(
+                                    title = entry.name,
+                                    subtitle = subtitleOf(entry),
+                                    modifier = Modifier.drawWithContent {
+                                        drawContent()
+                                        // 左缘 3dp 状态色条：比彩色胶囊安静，也更容易一眼扫读
+                                        drawRect(
+                                            color = barColor,
+                                            size = Size(3.dp.toPx(), size.height),
+                                        )
+                                    },
+                                    leading = { MochiLucideIcon("key") },
+                                    titleTrailing = brandTrailing,
+                                    checked = compareMode && checked,
+                                    enabled = !compareMode || selectable,
+                                    status = {
+                                        // 预下载加载动画放在 Strong / 三绿 胶囊上方；失败时同一位置显示重试提示。
+                                        Column(
+                                            horizontalAlignment = Alignment.End,
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            when (detailState) {
+                                                is KeyboxDetailState.Loading -> {
+                                                    MochiActivityIndicator(size = 16.dp)
+                                                }
+                                                is KeyboxDetailState.Error -> {
+                                                    Text(
+                                                        text = "下载失败，点此重试",
+                                                        style = MochiTheme.textStyles.labelSmall,
+                                                        color = MochiTheme.colorScheme.error,
+                                                        maxLines = 1,
+                                                    )
+                                                }
+                                                else -> Unit
+                                            }
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                if (showGreenBadge) GreenChip(entry.green)
+                                                StatusChip(entry)
+                                                if (!compareMode) {
+                                                    KeyboxStarButton(
+                                                        selected = isFavorite,
+                                                        onToggle = { viewModel.toggleKeyboxFavorite(entry) },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onClick = {
+                                        if (compareMode) {
+                                            if (!selectable) {
+                                                showToast("该来源没有可下载文件，不能参与对比")
+                                            } else if (checked) {
+                                                compareSelected = compareSelected - entry.uid
+                                            } else if (compareSelected.size >= 2) {
+                                                showToast("最多选择两条，先取消一条")
+                                            } else {
+                                                compareSelected = compareSelected + entry.uid
+                                            }
+                                        } else {
+                                            openDetail(entry)
+                                        }
+                                    },
                                 )
+                                entry.expiresAt?.let { expiry ->
+                                    ExpiryGauge(
+                                        expiresAt = expiry,
+                                        nowMs = nowMs,
+                                        modifier = Modifier
+                                            .padding(horizontal = 16.dp)
+                                            .padding(bottom = 12.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -399,6 +572,28 @@ fun KeysScreen(
         }
 
     }
+    }
+
+    // 排序方式选择弹窗
+    MochiDialog(
+        visible = showSortDialog,
+        onDismissRequest = { showSortDialog = false },
+        title = "排序方式",
+        actions = persistentListOf(
+            MochiDialogAction("取消", MochiDialogActionRole.Cancel) { showSortDialog = false },
+        ),
+    ) {
+        KeySort.entries.forEach { option ->
+            MochiListRow(
+                title = option.label,
+                subtitle = option.description,
+                checked = sortMode == option,
+                onClick = {
+                    sortMode = option
+                    showSortDialog = false
+                },
+            )
+        }
     }
 }
 

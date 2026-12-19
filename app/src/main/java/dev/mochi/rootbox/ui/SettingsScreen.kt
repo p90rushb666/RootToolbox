@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +50,8 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit,
 ) {
     var showRevocationDialog by remember { mutableStateOf(false) }
+    var showCacheDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { viewModel.refreshKeyboxCacheStats() }
     // LazyListScope 的 DSL 不是 @Composable 上下文，分组标题/说明要在进入脚手架前用 context 取好。
     val context = LocalContext.current
     val appearanceValue = remember(settings) { appearanceSummary(settings) }
@@ -116,6 +119,24 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_keep_backups),
                     valueText = stringResource(R.string.settings_keep_backups_value, settings.keepBackups),
                     supportingText = stringResource(R.string.settings_keep_backups_desc),
+                )
+            }
+            row(key = "keybox-cache") {
+                MochiListRow(
+                    title = stringResource(R.string.settings_keybox_cache),
+                    subtitle = stringResource(R.string.settings_keybox_cache_desc),
+                    value = if (state.keyboxCacheCount > 0) {
+                        stringResource(
+                            R.string.settings_keybox_cache_value,
+                            state.keyboxCacheCount,
+                            formatBytes(state.keyboxCacheBytes),
+                        )
+                    } else {
+                        stringResource(R.string.settings_keybox_cache_empty)
+                    },
+                    enabled = state.keyboxCacheCount > 0,
+                    chevron = state.keyboxCacheCount > 0,
+                    onClick = { if (state.keyboxCacheCount > 0) showCacheDialog = true },
                 )
             }
         }
@@ -271,6 +292,33 @@ fun SettingsScreen(
             ),
         ),
     )
+
+    if (showCacheDialog) {
+        MochiDialog(
+            visible = true,
+            onDismissRequest = { showCacheDialog = false },
+            title = stringResource(R.string.settings_keybox_cache_clear_title),
+            message = stringResource(
+                R.string.settings_keybox_cache_clear_message,
+                state.keyboxCacheCount,
+                formatBytes(state.keyboxCacheBytes),
+            ),
+            actions = persistentListOf(
+                MochiDialogAction(
+                    label = stringResource(R.string.settings_action_cancel),
+                    role = MochiDialogActionRole.Cancel,
+                ) { showCacheDialog = false },
+                MochiDialogAction(
+                    label = stringResource(R.string.settings_action_clear),
+                    role = MochiDialogActionRole.Destructive,
+                    onClick = {
+                        showCacheDialog = false
+                        viewModel.clearKeyboxCache()
+                    },
+                ),
+            ),
+        )
+    }
 }
 
 /** 设置主页「外观与主题」入口右侧的当前配置摘要。 */

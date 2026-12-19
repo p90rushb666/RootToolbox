@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.clickable
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
@@ -43,6 +44,7 @@ import androidx.compose.foundation.shape.CircleShape
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.shape.MochiCapsule
 import ui.feice.mochi.basic.MochiActivityIndicator
+import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.theme.ColorSchemeMode
 import ui.feice.mochi.theme.MochiDefaults
@@ -364,5 +366,30 @@ fun BarRefreshGlyph(loading: Boolean, contentDescription: String) {
         MochiActivityIndicator(size = 18.dp)
     } else {
         MochiLucideIcon("rotate-cw", contentDescription = contentDescription)
+    }
+}
+
+/** 密钥收藏星标按钮：未收藏为灰色描边星，收藏后为实心金色星。 */
+@Composable
+fun KeyboxStarButton(
+    selected: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+) {
+    val tint = if (selected) Color(0xFFF5A623) else MochiTheme.colorScheme.outline
+    Box(
+        modifier = modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .clickable(onClickLabel = contentDescription, onClick = onToggle),
+        contentAlignment = Alignment.Center,
+    ) {
+        MochiLucideIcon(
+            "star",
+            style = if (selected) MochiIconStyle.Filled else MochiIconStyle.Outline,
+            tint = tint,
+            contentDescription = contentDescription ?: if (selected) "取消收藏" else "收藏",
+        )
     }
 }

@@ -45,6 +45,12 @@ data class KeyboxItem(
     val rkpLookup: RkpBrandLookup? = null,
 ) {
     val usable: Boolean get() = status == KeyboxStatus.USABLE
+
+    /** 收藏用的稳定键：来源 + 文件名/编号，不受列表顺序和内容更新影响。 */
+    val favoriteKey: String get() = "$sourceId:$name"
+
+    /** 是否 RKP 条目（两个来源构造 detail 时都以 RKP / Hardware 开头）。 */
+    val isRkp: Boolean get() = detail.startsWith("RKP")
 }
 
 data class SourceResult(
