@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -95,16 +98,16 @@ fun ModuleCatalogScreen(
 
     val openFile: (CatalogDownload) -> Unit = { file ->
         if (!openCatalogFile(context, file.path)) {
-            showToast("没有可打开该文件的应用")
+            showToast(T("没有可打开该文件的应用"))
         }
     }
 
     MochiLazyCompactTitleScaffold(
-        title = "模块&软件下载",
+        title = T("模块&软件下载"),
         subtitle = when {
-            releaseLoading -> "正在查询版本 ${ui.releaseChecked}/${ui.releaseTotal}"
-            ui.loadingIndex -> "正在刷新索引…"
-            else -> "${allModules.size} 个软件与模块"
+            releaseLoading -> tf("正在查询版本 %s/%s", ui.releaseChecked, ui.releaseTotal)
+            ui.loadingIndex -> T("正在刷新索引…")
+            else -> tf("%s 个软件与模块", allModules.size)
         },
         navigationIcon = navigationIcon,
         actions = {
@@ -113,12 +116,12 @@ fun ModuleCatalogScreen(
                     onClick = refresh,
                     navId = "catalog.refresh",
                     contentKey = "refresh",
-                ) { BarRefreshGlyph(refreshing, "刷新索引与版本信息") }
+                ) { BarRefreshGlyph(refreshing, T("刷新索引与版本信息")) }
                 MochiBarGroupItem(
                     onClick = onOpenDownloads,
                     navId = "catalog.downloads",
                     contentKey = "downloads",
-                ) { MochiLucideIcon("folder-open", contentDescription = "下载管理") }
+                ) { MochiLucideIcon("folder-open", contentDescription = T("下载管理")) }
             }
         },
     ) {
@@ -127,7 +130,7 @@ fun ModuleCatalogScreen(
                 MochiSearchBar(
                     query = query,
                     onQueryChange = { query = it },
-                    placeholder = "搜索软件、模块、仓库或分类",
+                    placeholder = T("搜索软件、模块、仓库或分类"),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -158,8 +161,8 @@ fun ModuleCatalogScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             when {
-                                releaseLoading -> "查询版本 ${ui.releaseChecked}/${ui.releaseTotal}"
-                                else -> "正在后台更新索引…"
+                                releaseLoading -> tf("查询版本 %s/%s", ui.releaseChecked, ui.releaseTotal)
+                                else -> T("正在后台更新索引…")
                             },
                             style = MochiTheme.textStyles.footnote,
                             color = scheme.onSurfaceVariant,
@@ -177,7 +180,7 @@ fun ModuleCatalogScreen(
             mochiListSection(key = "error") {
                 row(key = "error-row") {
                     MochiListRow(
-                        title = "提示",
+                        title = T("提示"),
                         subtitle = ui.error,
                         destructive = true,
                         leading = { MochiLucideIcon("circle-exclamation-point") },
@@ -190,13 +193,13 @@ fun ModuleCatalogScreen(
             if (results.isEmpty()) {
                 item(key = "search-empty") {
                     MochiEmptyState(
-                        title = "没有匹配的结果",
-                        message = "可搜索名称、简介、仓库或分类，例如「magisk」「隐藏」「TEE」。",
+                        title = T("没有匹配的结果"),
+                        message = T("可搜索名称、简介、仓库或分类，例如「magisk」「隐藏」「TEE」。"),
                         icon = { MochiLucideIcon("search") },
                     )
                 }
             } else {
-                mochiListSection(key = "search-results", header = "搜索结果 · ${results.size}") {
+                mochiListSection(key = "search-results", header = tf("搜索结果 · %s", results.size)) {
                     results.forEach { module ->
                         row(key = "search-${module.id}") {
                             CatalogModuleRow(
@@ -219,14 +222,14 @@ fun ModuleCatalogScreen(
         } else {
             mochiListSection(
                 key = "categories",
-                header = "分类",
-                footer = "索引来自项目仓库，离线时使用内置副本；版本信息只在你手动刷新时查询，缓存 6 小时。",
+                header = T("分类"),
+                footer = T("索引来自项目仓库，离线时使用内置副本；版本信息只在你手动刷新时查询，缓存 6 小时。"),
             ) {
                 if (!ui.indexReady) {
                     row(key = "index-loading") {
                         MochiEmptyState(
-                            title = "正在加载索引",
-                            message = "马上就好，分类与搜索会在索引就绪后出现。",
+                            title = T("正在加载索引"),
+                            message = T("马上就好，分类与搜索会在索引就绪后出现。"),
                             icon = { MochiLucideIcon("download") },
                         )
                     }
@@ -234,8 +237,8 @@ fun ModuleCatalogScreen(
                     ui.index.grouped().forEach { (category, modules) ->
                         row(key = "cat-${category.id}") {
                             MochiListRow(
-                                title = category.title,
-                                subtitle = "${modules.size} 个",
+                                title = category.displayTitle(),
+                                subtitle = tf("%s 个", modules.size),
                                 chevron = true,
                                 leading = { CategoryIconTile(category.id) },
                                 onClick = { onOpenCategory(category) },
@@ -279,18 +282,18 @@ internal fun VersionRefreshCard(
             Column(Modifier.weight(1f)) {
                 Text(
                     when {
-                        refreshing -> "正在刷新版本信息…"
-                        lastCheckedAt <= 0L -> "还没刷新版本信息"
-                        else -> "版本信息更新于 ${formatDateTime(lastCheckedAt)}"
+                        refreshing -> T("正在刷新版本信息…")
+                        lastCheckedAt <= 0L -> T("还没刷新版本信息")
+                        else -> tf("版本信息更新于 %s", formatDateTime(lastCheckedAt))
                     },
                     style = MochiTheme.textStyles.bodyMedium,
                 )
                 Text(
                     when {
-                        refreshing -> "正在联网查询 GitHub Release，请稍候"
-                        lastCheckedAt <= 0L -> "下载前建议先手动刷新一次，获取最新版本与安装包"
-                        stale -> "缓存已超过 6 小时，下载前建议再刷新一次"
-                        else -> "下载前建议再手动刷新一次，确保拿到最新版本"
+                        refreshing -> T("正在联网查询 GitHub Release，请稍候")
+                        lastCheckedAt <= 0L -> T("下载前建议先手动刷新一次，获取最新版本与安装包")
+                        stale -> T("缓存已超过 6 小时，下载前建议再刷新一次")
+                        else -> T("下载前建议再手动刷新一次，确保拿到最新版本")
                     },
                     style = MochiTheme.textStyles.footnote,
                     color = scheme.onSurfaceVariant,
@@ -302,7 +305,7 @@ internal fun VersionRefreshCard(
                 onClick = onRefresh,
                 style = MochiButtonStyle.Tonal,
                 enabled = enabled && !refreshing,
-            ) { Text(if (refreshing) "刷新中" else "刷新") }
+            ) { Text(if (refreshing) T("刷新中") else T("刷新")) }
         }
     }
 }
@@ -333,25 +336,25 @@ fun ModuleCategoryScreen(
         allModules.mapNotNull { ui.releases[it.repo]?.fetchedAt }.maxOrNull() ?: 0L
     }
     val versionSummary = when {
-        releaseLoading -> "正在刷新版本信息…"
-        ui.loadingIndex -> "正在刷新索引…"
-        categoryCheckedAt <= 0L -> "尚未刷新版本信息，下载前建议点右上角刷新"
-        else -> "版本信息更新于 ${formatDateTime(categoryCheckedAt)}"
+        releaseLoading -> T("正在刷新版本信息…")
+        ui.loadingIndex -> T("正在刷新索引…")
+        categoryCheckedAt <= 0L -> T("尚未刷新版本信息，下载前建议点右上角刷新")
+        else -> tf("版本信息更新于 %s", formatDateTime(categoryCheckedAt))
     }
 
     val openFile: (CatalogDownload) -> Unit = { file ->
         if (!openCatalogFile(context, file.path)) {
-            showToast("没有可打开该文件的应用")
+            showToast(T("没有可打开该文件的应用"))
         }
     }
 
     MochiLazyCompactTitleScaffold(
-        title = category.title,
+        title = category.displayTitle(),
         subtitle = when {
-            releaseLoading -> "正在查询版本 ${ui.releaseChecked}/${ui.releaseTotal}"
-            ui.loadingIndex -> "正在刷新索引…"
-            query.isNotBlank() -> "找到 ${modules.size} / ${allModules.size} 个"
-            else -> "${allModules.size} 个软件与模块"
+            releaseLoading -> tf("正在查询版本 %s/%s", ui.releaseChecked, ui.releaseTotal)
+            ui.loadingIndex -> T("正在刷新索引…")
+            query.isNotBlank() -> tf("找到 %s / %s 个", modules.size, allModules.size)
+            else -> tf("%s 个软件与模块", allModules.size)
         },
         navigationIcon = navigationIcon,
         actions = {
@@ -359,7 +362,7 @@ fun ModuleCategoryScreen(
                 onClick = refresh,
                 navId = "catalog.refresh",
                 contentKey = "refresh",
-            ) { BarRefreshGlyph(refreshing, "刷新版本信息") }
+            ) { BarRefreshGlyph(refreshing, T("刷新版本信息")) }
         },
     ) {
         item(key = "hero") {
@@ -378,7 +381,7 @@ fun ModuleCategoryScreen(
                     MochiSearchBar(
                         query = query,
                         onQueryChange = { query = it },
-                        placeholder = "在「${category.title}」中搜索",
+                        placeholder = tf("在「%s」中搜索", category.displayTitle()),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -388,21 +391,21 @@ fun ModuleCategoryScreen(
         when {
             allModules.isEmpty() -> item(key = "empty") {
                 MochiEmptyState(
-                    title = "该分类暂无模块",
-                    message = "模块索引可能已更新，返回刷新后再试。",
+                    title = T("该分类暂无模块"),
+                    message = T("模块索引可能已更新，返回刷新后再试。"),
                     icon = { MochiLucideIcon("box") },
                 )
             }
 
             modules.isEmpty() -> item(key = "search-empty") {
                 MochiEmptyState(
-                    title = "没有匹配的模块",
-                    message = "换个关键词试试，可搜索名称、简介或仓库。",
+                    title = T("没有匹配的模块"),
+                    message = T("换个关键词试试，可搜索名称、简介或仓库。"),
                     icon = { MochiLucideIcon("search") },
                 )
             }
 
-            else -> mochiListSection(key = "modules", header = if (query.isBlank()) "全部" else "搜索结果") {
+            else -> mochiListSection(key = "modules", header = if (query.isBlank()) T("全部") else T("搜索结果")) {
                 modules.forEach { module ->
                     row(key = module.id) {
                         CatalogModuleRow(
@@ -450,10 +453,10 @@ private fun CategoryHeroCard(
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(category.title, style = MochiTheme.textStyles.titleLarge)
+                Text(category.displayTitle(), style = MochiTheme.textStyles.titleLarge)
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    "$count 个软件与模块",
+                    tf("%s 个软件与模块", count),
                     style = MochiTheme.textStyles.footnote,
                     color = scheme.onSurfaceVariant,
                 )
@@ -501,12 +504,12 @@ internal fun CatalogModuleRow(
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            ModuleAvatar(module.name)
+            ModuleAvatar(module.displayName())
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        module.name,
+                        module.displayName(),
                         style = textStyles.bodyMedium,
                         maxLines = 1,
                         modifier = Modifier.weight(1f, fill = false),
@@ -530,12 +533,13 @@ internal fun CatalogModuleRow(
                         )
                     }
                 }
-                if (module.description != null) {
+                val description = module.displayDescription()
+                if (description != null) {
                     Text(
-                        module.description,
+                        description,
                         style = textStyles.footnote,
                         color = scheme.onSurfaceVariant,
-                        maxLines = 2,
+                        maxLines = 3,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
@@ -548,7 +552,7 @@ internal fun CatalogModuleRow(
                         modifier = Modifier.padding(top = 2.dp),
                     )
                     release == null -> Text(
-                        "尚未查询版本，先点刷新",
+                        T("尚未查询版本，先点刷新"),
                         style = textStyles.labelSmall,
                         color = scheme.outline,
                         maxLines = 1,
@@ -569,21 +573,21 @@ internal fun CatalogModuleRow(
             Spacer(Modifier.width(10.dp))
             when {
                 progress != null -> MochiButton(onClick = onCancel, style = MochiButtonStyle.Tonal) {
-                    Text("取消")
+                    Text(T("取消"))
                 }
                 file != null -> MochiButton(
                     onClick = { onOpen(file) },
                     style = MochiButtonStyle.Tonal,
-                ) { Text("打开") }
+                ) { Text(T("打开")) }
                 release?.ok == true -> MochiButton(
                     onClick = onDownload,
                     style = MochiButtonStyle.Filled,
-                ) { Text("下载") }
+                ) { Text(T("下载")) }
                 else -> MochiButton(
                     onClick = onRefreshVersion,
                     style = MochiButtonStyle.Tonal,
                     enabled = !refreshing,
-                ) { Text(if (refreshing) "…" else "刷新") }
+                ) { Text(if (refreshing) "…" else T("刷新")) }
             }
         }
 
@@ -609,9 +613,9 @@ internal fun DownloadBlock(progress: DownloadProgress) {
             Spacer(Modifier.width(10.dp))
             Text(
                 if (progress.total > 0) {
-                    "${formatBytes(progress.read)} / ${formatBytes(progress.total)}，${(animated * 100).toInt()}%"
+                    tf("%s / %s，%s%%", formatBytes(progress.read), formatBytes(progress.total), (animated * 100).toInt())
                 } else {
-                    "${formatBytes(progress.read)} 已下载"
+                    tf("%s 已下载", formatBytes(progress.read))
                 },
                 style = MochiTheme.textStyles.footnote,
                 color = MochiTheme.colorScheme.onSurfaceVariant,
@@ -676,20 +680,20 @@ fun ModuleDownloadsScreen(
     var confirmClear by remember { mutableStateOf(false) }
 
     MochiLazyCompactTitleScaffold(
-        title = "下载管理",
-        subtitle = "${ui.files.size} 个文件，共 ${formatBytes(ui.files.sumOf { it.size })}",
+        title = T("下载管理"),
+        subtitle = tf("%s 个文件，共 %s", ui.files.size, formatBytes(ui.files.sumOf { it.size })),
         navigationIcon = navigationIcon,
     ) {
         mochiListSection(
             key = "files",
-            header = "已下载",
-            footer = "文件保存在应用私有目录，卸载应用会一起删除；「打开」会以 content:// 临时授权给系统安装器或文件查看器。",
+            header = T("已下载"),
+            footer = T("文件保存在应用私有目录，卸载应用会一起删除；「打开」会以 content:// 临时授权给系统安装器或文件查看器。"),
         ) {
             if (ui.files.isEmpty()) {
                 row(key = "empty") {
                     MochiEmptyState(
-                        title = "还没有下载文件",
-                        message = "去「模块&软件下载」页挑一个软件或模块试试",
+                        title = T("还没有下载文件"),
+                        message = T("去「模块&软件下载」页挑一个软件或模块试试"),
                         icon = { MochiLucideIcon("download") },
                     )
                 }
@@ -703,7 +707,7 @@ fun ModuleDownloadsScreen(
                     ) {
                         Text(file.name, style = MochiTheme.textStyles.bodyMedium)
                         Text(
-                            "${formatBytes(file.size)}，${formatDateTime(file.modifiedAt)}",
+                            tf("%s，%s", formatBytes(file.size), formatDateTime(file.modifiedAt)),
                             style = MochiTheme.textStyles.footnote,
                             color = scheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 2.dp),
@@ -712,7 +716,7 @@ fun ModuleDownloadsScreen(
                             if (file.sha256 != null) {
                                 "SHA-256 ${file.sha256.take(16)}…"
                             } else {
-                                "SHA-256 未知（该文件下载于旧版本）"
+                                T("SHA-256 未知（该文件下载于旧版本）")
                             },
                             style = MochiTheme.textStyles.footnote,
                             color = scheme.outline,
@@ -725,15 +729,15 @@ fun ModuleDownloadsScreen(
                             MochiButton(
                                 onClick = {
                                     if (!openCatalogFile(context, file.path)) {
-                                        showToast("没有可打开该文件的应用")
+                                        showToast(T("没有可打开该文件的应用"))
                                     }
                                 },
                                 style = MochiButtonStyle.Tonal,
-                            ) { Text("打开") }
+                            ) { Text(T("打开")) }
                             MochiButton(
                                 onClick = { pendingDelete = file },
                                 style = MochiButtonStyle.Tonal,
-                            ) { Text("删除") }
+                            ) { Text(T("删除")) }
                         }
                     }
                 }
@@ -744,7 +748,7 @@ fun ModuleDownloadsScreen(
             mochiListSection(key = "clear") {
                 row(key = "clear-action") {
                     MochiListRow(
-                        title = "清空全部下载",
+                        title = T("清空全部下载"),
                         destructive = true,
                         onClick = { confirmClear = true },
                     )
@@ -756,12 +760,12 @@ fun ModuleDownloadsScreen(
     MochiDialog(
         visible = pendingDelete != null,
         onDismissRequest = { pendingDelete = null },
-        title = "删除这个文件？",
-        message = pendingDelete?.let { "${it.name}\n${formatBytes(it.size)}\n\n删除后需要重新下载。" },
+        title = T("删除这个文件？"),
+        message = pendingDelete?.let { tf("%s\n%s\n\n删除后需要重新下载。", it.name, formatBytes(it.size)) },
         actions = persistentListOf(
-            MochiDialogAction("取消", MochiDialogActionRole.Cancel),
+            MochiDialogAction(T("取消"), MochiDialogActionRole.Cancel),
             MochiDialogAction(
-                label = "删除",
+                label = T("删除"),
                 role = MochiDialogActionRole.Destructive,
                 onClick = {
                     val file = pendingDelete
@@ -775,12 +779,12 @@ fun ModuleDownloadsScreen(
     MochiDialog(
         visible = confirmClear,
         onDismissRequest = { confirmClear = false },
-        title = "清空全部下载？",
-        message = "将删除 ${ui.files.size} 个文件，共 ${formatBytes(ui.files.sumOf { it.size })}。删除后需要重新下载。",
+        title = T("清空全部下载？"),
+        message = tf("将删除 %s 个文件，共 %s。删除后需要重新下载。", ui.files.size, formatBytes(ui.files.sumOf { it.size })),
         actions = persistentListOf(
-            MochiDialogAction("取消", MochiDialogActionRole.Cancel),
+            MochiDialogAction(T("取消"), MochiDialogActionRole.Cancel),
             MochiDialogAction(
-                label = "清空",
+                label = T("清空"),
                 role = MochiDialogActionRole.Destructive,
                 onClick = {
                     confirmClear = false

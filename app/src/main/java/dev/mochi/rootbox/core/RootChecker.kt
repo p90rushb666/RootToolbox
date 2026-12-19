@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.core
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.os.Build
 
 data class RootInfo(
@@ -29,7 +32,7 @@ object RootChecker {
             // tap "allow" in the root manager, so keep the longer timeout only for that case.
             Shell.su("id", timeoutMs = if (suPath == null) 6_000 else 25_000)
         } catch (t: Throwable) {
-            ShellResult(-2, "", t.message ?: "su 调用失败")
+            ShellResult(-2, "", t.message ?: T("su 调用失败"))
         }
 
         val granted = idResult.ok && idResult.out.contains("uid=0")
@@ -43,16 +46,16 @@ object RootChecker {
                     idResult.code == -2
                 )
             val reason = when {
-                idResult.timedOut -> "授权超时，请在 Root 管理器中允许后重新检测"
-                missingSu -> "未找到 su，设备可能未 Root 或尚未授权"
-                suPath == null -> "未找到 su 命令，设备可能未 Root。"
-                else -> "su 被拒绝（退出码 ${idResult.code}），请在 Root 管理器中允许"
+                idResult.timedOut -> T("授权超时，请在 Root 管理器中允许后重新检测")
+                missingSu -> T("未找到 su，设备可能未 Root 或尚未授权")
+                suPath == null -> T("未找到 su 命令，设备可能未 Root。")
+                else -> tf("su 被拒绝（退出码 %s），请在 Root 管理器中允许", idResult.code)
             }
             return RootInfo(
                 granted = false,
                 uid = uid,
                 suPath = suPath,
-                manager = "未知",
+                manager = T("未知"),
                 managerDetail = null,
                 selinux = null,
                 androidVersion = android,
@@ -82,7 +85,7 @@ object RootChecker {
             isMagisk -> "Magisk"
             isKernelSu -> "KernelSU"
             isApatch -> "APatch"
-            else -> "其他 / 未知"
+            else -> T("其他 / 未知")
         }
         val detail = dirs.joinToString("\n").ifBlank { null }
 

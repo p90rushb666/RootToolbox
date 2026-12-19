@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.core
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 /**
  * 一次模块运行检测的结果。
  *
@@ -49,8 +52,8 @@ object ModuleLoadChecker {
         val now = System.currentTimeMillis()
         if (root?.granted != true) {
             return ModuleLoadStatus(
-                headline = "状态未知",
-                detail = "未获得 Root 权限，无法检测模块运行状态。",
+                headline = T("状态未知"),
+                detail = T("未获得 Root 权限，无法检测模块运行状态。"),
                 checkedAt = now,
             )
         }
@@ -59,11 +62,11 @@ object ModuleLoadChecker {
         if (!result.ok || result.truncated) {
             DiagLog.warn("module", "读取模块运行状态失败：${result.brief()} truncated=${result.truncated}")
             return ModuleLoadStatus(
-                headline = "状态未知",
+                headline = T("状态未知"),
                 detail = if (result.truncated) {
-                    "读取模块状态的输出被截断，无法判断。"
+                    T("读取模块状态的输出被截断，无法判断。")
                 } else {
-                    "读取模块状态失败：${result.brief()}"
+                    tf("读取模块状态失败：%s", result.brief())
                 },
                 checkedAt = now,
             )
@@ -96,34 +99,34 @@ object ModuleLoadChecker {
         val detail: String
         when {
             conflict -> {
-                headline = "运行冲突"
-                detail = "Tricky Store 与 Oh My Keymint 同时在运行，请只保留一个并重启。"
+                headline = T("运行冲突")
+                detail = T("Tricky Store 与 Oh My Keymint 同时在运行，请只保留一个并重启。")
             }
             tsRunning -> {
-                headline = "运行中"
-                detail = "Tricky Store 正在接管密钥服务。"
+                headline = T("运行中")
+                detail = T("Tricky Store 正在接管密钥服务。")
             }
             omkRunning -> {
-                headline = "运行中"
-                detail = "Oh My Keymint 正在接管密钥服务。"
+                headline = T("运行中")
+                detail = T("Oh My Keymint 正在接管密钥服务。")
             }
             !tsInstalled && !omkInstalled -> {
-                headline = "未安装"
-                detail = "未发现 Tricky Store 或 Oh My Keymint 模块。"
+                headline = T("未安装")
+                detail = T("未发现 Tricky Store 或 Oh My Keymint 模块。")
             }
             !tsEnabled && (!omkInstalled || !omkEnabled) -> {
-                headline = "已禁用"
-                detail = "已安装的模块被标记为禁用或待卸载，不会生效。"
+                headline = T("已禁用")
+                detail = T("已安装的模块被标记为禁用或待卸载，不会生效。")
             }
             else -> {
-                headline = "未运行"
-                detail = "已安装模块，但未检测到运行中的密钥服务；可尝试重启设备。"
+                headline = T("未运行")
+                detail = T("已安装模块，但未检测到运行中的密钥服务；可尝试重启设备。")
             }
         }
 
         DiagLog.info(
             "module",
-            "TS(安装=$tsInstalled 启用=$tsEnabled 运行=$tsRunning) OMK(安装=$omkInstalled 启用=$omkEnabled 运行=$omkRunning) 冲突=$conflict 待重启=$pendingReboot",
+            tf("TS(安装=%s 启用=%s 运行=%s) OMK(安装=%s 启用=%s 运行=%s) 冲突=%s 待重启=%s", tsInstalled, tsEnabled, tsRunning, omkInstalled, omkEnabled, omkRunning, conflict, pendingReboot),
         )
 
         return ModuleLoadStatus(

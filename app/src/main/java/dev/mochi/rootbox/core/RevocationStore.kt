@@ -1,5 +1,7 @@
 package dev.mochi.rootbox.core
 
+import dev.mochi.rootbox.i18n.T
+
 import android.content.Context
 import dev.mochi.rootbox.data.Http
 import kotlinx.coroutines.Dispatchers
@@ -78,7 +80,7 @@ object RevocationStore {
         val text = Http.getText(STATUS_URL, maxBytes = 16L * 1024 * 1024, totalTimeoutMs = 30_000L)
 
         val root = JSONObject(text)
-        val entries = root.optJSONObject("entries") ?: throw IllegalStateException("返回内容缺少 entries")
+        val entries = root.optJSONObject("entries") ?: throw IllegalStateException(T("返回内容缺少 entries"))
         val map = buildMap {
             entries.keys().forEach { serial ->
                 val item = entries.optJSONObject(serial)
@@ -88,7 +90,7 @@ object RevocationStore {
                 }
             }
         }
-        if (map.isEmpty()) throw IllegalStateException("吊销列表为空")
+        if (map.isEmpty()) throw IllegalStateException(T("吊销列表为空"))
 
         val snapshot = Snapshot(System.currentTimeMillis(), map)
         save(context, snapshot)

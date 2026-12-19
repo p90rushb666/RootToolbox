@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -71,7 +74,7 @@ fun InstallCard(
                 MochiButton(
                     onClick = onDismiss,
                     style = MochiButtonStyle.Tonal,
-                ) { Text("关闭") }
+                ) { Text(T("关闭")) }
             }
         }
     }
@@ -96,12 +99,12 @@ private fun PostInstallAttestationBlock(
             MochiActivityIndicator(size = 18.dp)
             Column(Modifier.weight(1f)) {
                 Text(
-                    "正在认证验证",
+                    T("正在认证验证"),
                     style = MochiTheme.textStyles.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "正在生成一次性认证密钥并校验证书链…",
+                    T("正在生成一次性认证密钥并校验证书链…"),
                     style = MochiTheme.textStyles.footnote,
                     color = scheme.onSurfaceVariant,
                 )
@@ -139,7 +142,7 @@ private fun PostInstallAttestationBlock(
                     MochiLucideIcon(icon, tint = tone.second, size = 22.dp)
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "认证验证：${AttestationAdvice.verdictLabel(after)}",
+                            tf("认证验证：%s", AttestationAdvice.verdictLabel(after)),
                             style = MochiTheme.textStyles.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = tone.second,
                         )
@@ -166,7 +169,7 @@ private fun PostInstallAttestationBlock(
                 if (att.advice.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        "建议",
+                        T("建议"),
                         style = MochiTheme.textStyles.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = scheme.onSurface,
                     )
@@ -190,7 +193,7 @@ private fun PostInstallAttestationBlock(
                 if (diff.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        "与替换前对比（仅本次会话）",
+                        T("与替换前对比（仅本次会话）"),
                         style = MochiTheme.textStyles.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = scheme.onSurface,
                     )
@@ -209,7 +212,7 @@ private fun PostInstallAttestationBlock(
                     MochiButton(
                         onClick = onOpenAttestation,
                         style = MochiButtonStyle.Tonal,
-                    ) { Text("查看检测详情") }
+                    ) { Text(T("查看检测详情")) }
                 }
             }
         }
@@ -222,7 +225,7 @@ private fun PostInstallAttestationBlock(
                 .padding(horizontal = 14.dp, vertical = 14.dp),
         ) {
             Text(
-                "认证验证未完成",
+                T("认证验证未完成"),
                 style = MochiTheme.textStyles.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = scheme.error,
             )
@@ -235,7 +238,7 @@ private fun PostInstallAttestationBlock(
                 MochiButton(
                     onClick = onOpenAttestation,
                     style = MochiButtonStyle.Tonal,
-                ) { Text("打开密钥检测") }
+                ) { Text(T("打开密钥检测")) }
             }
         }
     }

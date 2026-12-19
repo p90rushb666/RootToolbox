@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.core
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import java.security.cert.X509Certificate
 import java.util.Locale
 
@@ -92,8 +95,8 @@ data class RkpProvisioningInfo(
     val attestedEntityLabel: String?
         get() = when (attestedEntity?.trim()?.uppercase(Locale.US)) {
             null, "" -> null
-            "TEE" -> "TEE 可信执行环境"
-            "STRONG_BOX", "STRONGBOX" -> "StrongBox 独立安全芯片"
+            "TEE" -> T("TEE 可信执行环境")
+            "STRONG_BOX", "STRONGBOX" -> T("StrongBox 独立安全芯片")
             else -> attestedEntity
         }
 
@@ -101,10 +104,10 @@ data class RkpProvisioningInfo(
     val vbStateLabel: String?
         get() = when (vbState?.trim()?.lowercase(Locale.US)) {
             null, "" -> null
-            "green" -> "green · 已锁定并通过校验"
-            "yellow" -> "yellow · 已锁定，使用自签密钥"
-            "orange" -> "orange · Bootloader 已解锁"
-            "red" -> "red · 校验失败"
+            "green" -> T("green · 已锁定并通过校验")
+            "yellow" -> T("yellow · 已锁定，使用自签密钥")
+            "orange" -> T("orange · Bootloader 已解锁")
+            "red" -> T("red · 校验失败")
             else -> vbState
         }
 }
@@ -292,8 +295,8 @@ object RkpExtension {
         }
 
         private fun readValue(depth: Int): Any? {
-            if (depth > MAX_DEPTH) throw CborFormatException("嵌套过深")
-            val head = readHead() ?: throw CborFormatException("数据不完整")
+            if (depth > MAX_DEPTH) throw CborFormatException(T("嵌套过深"))
+            val head = readHead() ?: throw CborFormatException(T("数据不完整"))
             return when (head.major) {
                 0 -> head.argument
                 1 -> -1L - head.argument
@@ -309,19 +312,19 @@ object RkpExtension {
                     // 浮点 / 其它 simple 值不属于已知字段，跳过并返回 null。
                     else -> null
                 }
-                else -> throw CborFormatException("未知 major type ${head.major}")
+                else -> throw CborFormatException(tf("未知 major type %s", head.major))
             }
         }
 
         private fun readArray(head: Head, depth: Int): List<Any?> {
-            if (head.argument < 0 || head.argument > MAX_ITEMS) throw CborFormatException("数组过大")
+            if (head.argument < 0 || head.argument > MAX_ITEMS) throw CborFormatException(T("数组过大"))
             val list = ArrayList<Any?>(head.argument.toInt())
             repeat(head.argument.toInt()) { list += readValue(depth + 1) }
             return list
         }
 
         private fun readMap(head: Head, depth: Int): Map<Any, Any?> {
-            if (head.argument < 0 || head.argument > MAX_ITEMS) throw CborFormatException("map 过大")
+            if (head.argument < 0 || head.argument > MAX_ITEMS) throw CborFormatException(T("map 过大"))
             val map = LinkedHashMap<Any, Any?>(head.argument.toInt())
             repeat(head.argument.toInt()) {
                 val key = readValue(depth + 1)
@@ -329,7 +332,7 @@ object RkpExtension {
                 // 已知字段都用整数键；其它类型键转字符串键保存，留着被忽略。
                 val normalized: Any = when (key) {
                     is Long, is String, is Boolean -> key
-                    null -> throw CborFormatException("null 键")
+                    null -> throw CborFormatException(T("null 键"))
                     else -> key.toString()
                 }
                 map[normalized] = value
@@ -340,7 +343,7 @@ object RkpExtension {
         private fun readBytes(head: Head): ByteArray {
             val length = head.argument
             if (length < 0 || length > MAX_BYTES || pos + length > data.size) {
-                throw CborFormatException("字节串越界")
+                throw CborFormatException(T("字节串越界"))
             }
             val start = pos
             pos += length.toInt()
@@ -350,7 +353,7 @@ object RkpExtension {
         private fun readText(head: Head): String {
             val length = head.argument
             if (head.major != 3 || length < 0 || length > MAX_TEXT || pos + length > data.size) {
-                throw CborFormatException("文本越界")
+                throw CborFormatException(T("文本越界"))
             }
             val start = pos
             pos += length.toInt()

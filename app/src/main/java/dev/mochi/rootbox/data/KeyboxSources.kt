@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.data
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.content.Context
 import android.content.SharedPreferences
 import dev.mochi.rootbox.core.DiagLog
@@ -199,12 +202,12 @@ object KeyboxRepository {
                 else -> KeyboxStatus.UNKNOWN
             }
             val statusLabel = when {
-                revoked && statusCode != "strong" -> "已吊销"
+                revoked && statusCode != "strong" -> T("已吊销")
                 statusCode == "strong" -> "Strong"
-                statusCode == "valid" -> "有效"
-                statusCode == "revoked" -> "已吊销"
-                statusCode == "expired" -> "已过期"
-                else -> "未知"
+                statusCode == "valid" -> T("有效")
+                statusCode == "revoked" -> T("已吊销")
+                statusCode == "expired" -> T("已过期")
+                else -> T("未知")
             }
             val greenRating = when {
                 green >= 3 -> GreenRating.THREE_GREEN
@@ -242,19 +245,22 @@ object KeyboxRepository {
                 status = status,
                 statusLabel = statusLabel,
                 green = greenRating,
-                greenDetail = if (green > 0 || red > 0) "来源评级为 绿 $green 项、红 $red 项" else "来源未给出评级",
+                greenDetail = if (green > 0 || red > 0) tf("来源评级为 绿 %s 项、红 %s 项", green, red) else T("来源未给出评级"),
                 detail = buildString {
                     if (rootKind.isNotBlank()) append(if (rootKind.equals("rkp", true)) "RKP" else rootKind)
-                    if (rootName.isNotBlank()) append("，").append(rootName)
-                    if (bytes > 0) append("，").append(bytes).append("B")
-                    if (serials > 0) append("，链 ").append(serials).append(" 项")
-                }.removePrefix("，"),
+                    if (rootName.isNotBlank()) append(T("，")).append(rootName)
+                    if (bytes > 0) append(T("，")).append(bytes).append("B")
+                    if (serials > 0) append(T("，链 ")).append(serials).append(T(" 项"))
+                }.removePrefix(T("，")),
                 downloadUrl = fileUrl,
                 certCount = null,
                 sizeBytes = bytes.takeIf { it > 0 },
                 sha256 = sha256,
                 sourcePageUrl = "https://evoker.qzz.io/keys",
                 rkpBrand = brand,
+                greenDetailKind = if (green > 0 || red > 0) GreenDetailKind.EVOKER_COUNTS else GreenDetailKind.EVOKER_NONE,
+                greenGoodCount = green,
+                greenBadCount = red,
                 rkpLookup = pending,
             )
         }
@@ -276,10 +282,10 @@ object KeyboxRepository {
                 else -> KeyboxStatus.UNKNOWN
             }
             val statusLabel = when (status) {
-                KeyboxStatus.USABLE -> "有效"
-                KeyboxStatus.EXPIRED -> "已过期"
-                KeyboxStatus.REVOKED -> "已吊销"
-                KeyboxStatus.UNKNOWN -> "状态未知"
+                KeyboxStatus.USABLE -> T("有效")
+                KeyboxStatus.EXPIRED -> T("已过期")
+                KeyboxStatus.REVOKED -> T("已吊销")
+                KeyboxStatus.UNKNOWN -> T("状态未知")
             }
             val isRkp = entry.optBoolean("is_rkp", false)
             val certCount = entry.optInt("cert_count", 0)
@@ -303,11 +309,11 @@ object KeyboxRepository {
                 status = status,
                 statusLabel = statusLabel,
                 green = GreenRating.UNVERIFIED,
-                greenDetail = "该来源只提供 valid/expired/revoked，没有三绿评级",
+                greenDetail = T("该来源只提供 valid/expired/revoked，没有三绿评级"),
                 detail = buildString {
                     append(if (isRkp) "RKP" else "Hardware")
-                    if (certCount > 0) append("，").append(certCount).append(" 证书")
-                    if (formats != null) append("，").append(formats.uppercase())
+                    if (certCount > 0) append(T("，")).append(certCount).append(T(" 证书"))
+                    if (formats != null) append(T("，")).append(formats.uppercase())
                 },
                 downloadUrl = null,
                 certCount = certCount.takeIf { it > 0 },
@@ -315,6 +321,7 @@ object KeyboxRepository {
                 sha256 = null,
                 sourcePageUrl = "https://keybox.kowx712.cc/",
                 rkpBrand = brand,
+                greenDetailKind = GreenDetailKind.KOWX_VERDICT_ONLY,
                 rkpLookup = pending,
             )
         }
@@ -322,10 +329,10 @@ object KeyboxRepository {
     }
 
     private fun friendlyNetworkError(t: Throwable): String = when (t) {
-        is java.net.UnknownHostException -> "无法解析域名，请检查网络或 DNS 设置"
-        is java.net.ConnectException -> "无法建立连接，请检查网络或该站点是否可访问"
-        is java.net.SocketTimeoutException -> "连接超时，请稍后重试"
-        is Http.HttpException -> "接口返回异常：${t.message}"
+        is java.net.UnknownHostException -> T("无法解析域名，请检查网络或 DNS 设置")
+        is java.net.ConnectException -> T("无法建立连接，请检查网络或该站点是否可访问")
+        is java.net.SocketTimeoutException -> T("连接超时，请稍后重试")
+        is Http.HttpException -> tf("接口返回异常：%s", t.message)
         else -> "${t.javaClass.simpleName}: ${t.message}"
     }
 

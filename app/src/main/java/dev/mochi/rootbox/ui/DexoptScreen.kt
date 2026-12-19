@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -136,7 +139,7 @@ fun DexoptScreen(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         permissionTick++
-        if (!granted) showToast("没有通知权限，编译进度只能在应用内查看")
+        if (!granted) showToast(T("没有通知权限，编译进度只能在应用内查看"))
     }
 
     var confirmDiscard by remember { mutableStateOf(false) }
@@ -144,11 +147,11 @@ fun DexoptScreen(
     val scopeCount = if (ui.scope.includeSystem) ui.apps.size else ui.apps.count { !it.isSystem }
 
     MochiLazyCompactTitleScaffold(
-        title = "dex2oat 编译",
+        title = T("dex2oat 编译"),
         subtitle = when {
-            runtime.running -> "编译中 ${runtime.done + runtime.failed}/${runtime.total}"
-            ui.savedJob?.remaining()?.isNotEmpty() == true -> "有未完成任务，可继续"
-            else -> "选择参数后点顶部「开始编译」"
+            runtime.running -> tf("编译中 %s/%s", runtime.done + runtime.failed, runtime.total)
+            ui.savedJob?.remaining()?.isNotEmpty() == true -> T("有未完成任务，可继续")
+            else -> T("选择参数后点顶部「开始编译」")
         },
         navigationIcon = navigationIcon,
     ) {
@@ -171,23 +174,23 @@ fun DexoptScreen(
                         ) {
                             Text(
                                 when {
-                                    state.root?.granted != true -> "需要 Root 权限"
-                                    runtime.running -> "正在编译…"
-                                    scopeCount == 0 -> "没有可编译的应用"
-                                    else -> "开始编译 $scopeCount 个应用"
+                                    state.root?.granted != true -> T("需要 Root 权限")
+                                    runtime.running -> T("正在编译…")
+                                    scopeCount == 0 -> T("没有可编译的应用")
+                                    else -> tf("开始编译 %s 个应用", scopeCount)
                                 },
                             )
                         }
                     }
                     Text(
-                        "范围：${ui.scope.label}（$scopeCount 个），模式：${ui.mode.label}，线程：${ui.threads.label}",
+                        tf("范围：%s（%s 个），模式：%s，线程：%s", ui.scope.label, scopeCount, ui.mode.label, ui.threads.label),
                         style = MochiTheme.textStyles.footnote,
                         color = scheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     if (ui.loadingApps) {
                         Text(
-                            "正在读取应用列表…",
+                            T("正在读取应用列表…"),
                             style = MochiTheme.textStyles.footnote,
                             color = scheme.outline,
                             modifier = Modifier.padding(top = 2.dp),
@@ -207,8 +210,8 @@ fun DexoptScreen(
 
         mochiListSection(
             key = "scope",
-            header = "编译范围",
-            footer = "「用户应用」只编译第三方应用；「全部应用」额外包含系统应用，数量更多、耗时更长。",
+            header = T("编译范围"),
+            footer = T("「用户应用」只编译第三方应用；「全部应用」额外包含系统应用，数量更多、耗时更长。"),
         ) {
             row(key = "scope-chips") {
                 MochiChipGroup(
@@ -219,7 +222,7 @@ fun DexoptScreen(
                     DexoptScope.entries.forEach { scope ->
                         val count = if (scope.includeSystem) ui.apps.size else ui.apps.count { !it.isSystem }
                         MochiChip(
-                            label = "${scope.label}（$count）",
+                            label = tf("%s（%s）", scope.label, count),
                             selected = ui.scope == scope,
                             onClick = { viewModel.setDexoptScope(scope) },
                         )
@@ -228,7 +231,7 @@ fun DexoptScreen(
             }
         }
 
-        mochiListSection(key = "mode", header = "编译模式") {
+        mochiListSection(key = "mode", header = T("编译模式")) {
             row(key = "mode-slider") {
                 Column(
                     Modifier
@@ -261,8 +264,8 @@ fun DexoptScreen(
 
         mochiListSection(
             key = "threads",
-            header = "编译线程",
-            footer = "线程数通过临时 setprop dalvik.vm.dex2oat-threads 生效，编译结束后自动还原；部分 ROM 会忽略该属性。",
+            header = T("编译线程"),
+            footer = T("线程数通过临时 setprop dalvik.vm.dex2oat-threads 生效，编译结束后自动还原；部分 ROM 会忽略该属性。"),
         ) {
             row(key = "thread-slider") {
                 Column(
@@ -290,14 +293,14 @@ fun DexoptScreen(
 
         mochiListSection(
             key = "permissions",
-            header = "权限与保活",
-            footer = "编译中断后可以从头继续；这些权限只是降低被系统杀掉的概率，不授予也能编译。",
+            header = T("权限与保活"),
+            footer = T("编译中断后可以从头继续；这些权限只是降低被系统杀掉的概率，不授予也能编译。"),
         ) {
             row(key = "notif") {
                 MochiListRow(
-                    title = "通知权限",
-                    subtitle = "前台服务需要在通知栏显示进度",
-                    value = if (notificationGranted) "已授予" else "未授予",
+                    title = T("通知权限"),
+                    subtitle = T("前台服务需要在通知栏显示进度"),
+                    value = if (notificationGranted) T("已授予") else T("未授予"),
                     destructive = !notificationGranted,
                     trailing = if (!notificationGranted) {
                         {
@@ -306,20 +309,20 @@ fun DexoptScreen(
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                         notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                     } else {
-                                        showToast("当前系统不需要单独授予通知权限")
+                                        showToast(T("当前系统不需要单独授予通知权限"))
                                     }
                                 },
                                 style = MochiButtonStyle.Tonal,
-                            ) { Text("授予") }
+                            ) { Text(T("授予")) }
                         }
                     } else null,
                 )
             }
             row(key = "battery") {
                 MochiListRow(
-                    title = "后台无限制",
-                    subtitle = "加入电池优化白名单，避免编译被中断",
-                    value = if (batteryIgnored) "已加入" else "未加入",
+                    title = T("后台无限制"),
+                    subtitle = T("加入电池优化白名单，避免编译被中断"),
+                    value = if (batteryIgnored) T("已加入") else T("未加入"),
                     destructive = !batteryIgnored,
                     trailing = if (!batteryIgnored) {
                         {
@@ -330,29 +333,29 @@ fun DexoptScreen(
                                         Uri.parse("package:${context.packageName}"),
                                     )
                                     runCatching { context.startActivity(intent) }
-                                        .onFailure { showToast("系统没有提供电池优化设置页") }
+                                        .onFailure { showToast(T("系统没有提供电池优化设置页")) }
                                 },
                                 style = MochiButtonStyle.Tonal,
-                            ) { Text("去设置") }
+                            ) { Text(T("去设置")) }
                         }
                     } else null,
                 )
             }
             row(key = "accessibility") {
                 MochiListRow(
-                    title = "无障碍保活",
-                    subtitle = "只用于提升进程优先级，不读取屏幕内容",
-                    value = if (accessibilityOn) "已开启" else "未开启",
+                    title = T("无障碍保活"),
+                    subtitle = T("只用于提升进程优先级，不读取屏幕内容"),
+                    value = if (accessibilityOn) T("已开启") else T("未开启"),
                     destructive = !accessibilityOn,
                     trailing = {
                         MochiButton(
                             onClick = {
                                 runCatching {
                                     context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                                }.onFailure { showToast("无法打开无障碍设置") }
+                                }.onFailure { showToast(T("无法打开无障碍设置")) }
                             },
                             style = MochiButtonStyle.Tonal,
-                        ) { Text("去开启") }
+                        ) { Text(T("去开启")) }
                     },
                 )
             }
@@ -361,8 +364,8 @@ fun DexoptScreen(
         if (ui.reports.isNotEmpty()) {
             mochiListSection(
                 key = "reports",
-                header = "编译报告",
-                footer = "记录每次编译的范围、模式、线程与成功 / 失败数量（保留最近 50 次）。",
+                header = T("编译报告"),
+                footer = T("记录每次编译的范围、模式、线程与成功 / 失败数量（保留最近 50 次）。"),
             ) {
                 // 历史数据里可能已经存在同 id 的报告（旧版本 append 不去重），
                 // 这里再用下标兜底：组合 key 必须唯一，否则下滑触发组合时直接闪退。
@@ -370,8 +373,8 @@ fun DexoptScreen(
                     row(key = "report-${report.id}-$index") {
                         MochiListRow(
                             title = formatDateTime(report.finishedAt),
-                            subtitle = "成功 ${report.done}，失败 ${report.failed}，${threadLabel(report.threads)}",
-                            value = if (report.failed == 0) "全部成功" else "有失败",
+                            subtitle = tf("成功 %s，失败 %s，%s", report.done, report.failed, threadLabel(report.threads)),
+                            value = if (report.failed == 0) T("全部成功") else T("有失败"),
                             destructive = report.failed > 0,
                         )
                     }
@@ -384,12 +387,12 @@ fun DexoptScreen(
     MochiDialog(
         visible = confirmDiscard,
         onDismissRequest = { confirmDiscard = false },
-        title = "放弃未完成的任务？",
-        message = "已编译的应用记录会被清除，下次需要重新开始。",
+        title = T("放弃未完成的任务？"),
+        message = T("已编译的应用记录会被清除，下次需要重新开始。"),
         actions = persistentListOf(
-            MochiDialogAction("取消", MochiDialogActionRole.Cancel),
+            MochiDialogAction(T("取消"), MochiDialogActionRole.Cancel),
             MochiDialogAction(
-                label = "放弃",
+                label = T("放弃"),
                 role = MochiDialogActionRole.Destructive,
                 onClick = {
                     confirmDiscard = false
@@ -415,8 +418,8 @@ private fun LazyListScope.DexoptStatusCard(
 
         saved == null -> item {
             MochiListRow(
-                title = "尚未开始",
-                subtitle = "选择范围、模式、线程后，点顶部「开始编译」。",
+                title = T("尚未开始"),
+                subtitle = T("选择范围、模式、线程后，点顶部「开始编译」。"),
                 leading = { MochiLucideIcon("box") },
             )
         }
@@ -446,14 +449,14 @@ private fun LazyListScope.runningItem(runtime: dev.mochi.rootbox.core.DexoptRunt
                 MochiProgressRing(progress = animated, size = 34.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(runtime.currentLabel ?: "准备中…", style = MochiTheme.textStyles.bodyLarge)
+                    Text(runtime.currentLabel ?: T("准备中…"), style = MochiTheme.textStyles.bodyLarge)
                     Text(
-                        "${runtime.done + runtime.failed} / ${runtime.total}，失败 ${runtime.failed}",
+                        tf("%s / %s，失败 %s", runtime.done + runtime.failed, runtime.total, runtime.failed),
                         style = MochiTheme.textStyles.footnote,
                         color = scheme.onSurfaceVariant,
                     )
                 }
-                MochiButton(onClick = onPause, style = MochiButtonStyle.Tonal) { Text("暂停") }
+                MochiButton(onClick = onPause, style = MochiButtonStyle.Tonal) { Text(T("暂停")) }
             }
             Spacer(Modifier.height(10.dp))
             // 分段进度：已编译用主题色、失败用错误色、剩余留轨道色，比单色条信息量大
@@ -496,17 +499,17 @@ private fun LazyListScope.pausedItem(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            Text("上次任务未完成", style = MochiTheme.textStyles.bodyLarge)
+            Text(T("上次任务未完成"), style = MochiTheme.textStyles.bodyLarge)
             Text(
-                "已完成 ${saved.done.size} / ${saved.packages.size}，剩余 ${saved.remaining().size} 个应用",
+                tf("已完成 %s / %s，剩余 %s 个应用", saved.done.size, saved.packages.size, saved.remaining().size),
                 style = MochiTheme.textStyles.footnote,
                 color = scheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp),
             )
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                MochiButton(onClick = onResume, style = MochiButtonStyle.Filled) { Text("继续") }
-                MochiButton(onClick = onDiscard, style = MochiButtonStyle.Tonal) { Text("放弃") }
+                MochiButton(onClick = onResume, style = MochiButtonStyle.Filled) { Text(T("继续")) }
+                MochiButton(onClick = onDiscard, style = MochiButtonStyle.Tonal) { Text(T("放弃")) }
             }
         }
     }
@@ -523,16 +526,16 @@ private fun LazyListScope.finishedItem(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            Text("编译完成", style = MochiTheme.textStyles.bodyLarge)
+            Text(T("编译完成"), style = MochiTheme.textStyles.bodyLarge)
             Text(
-                "成功 ${saved.done.size}，失败 ${saved.failed.size}",
+                tf("成功 %s，失败 %s", saved.done.size, saved.failed.size),
                 style = MochiTheme.textStyles.footnote,
                 color = if (saved.failed.isEmpty()) scheme.onSurfaceVariant else scheme.error,
                 modifier = Modifier.padding(top = 2.dp),
             )
             if (saved.failed.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                MochiButton(onClick = onDiscard, style = MochiButtonStyle.Tonal) { Text("清除记录") }
+                MochiButton(onClick = onDiscard, style = MochiButtonStyle.Tonal) { Text(T("清除记录")) }
             }
         }
     }
@@ -565,7 +568,7 @@ private val DexoptThreads.iconName: String
     }
 
 private fun threadLabel(threads: Int): String =
-    DexoptThreads.entries.firstOrNull { it.value == threads }?.label ?: "系统档位"
+    DexoptThreads.entries.firstOrNull { it.value == threads }?.label ?: T("系统档位")
 
 /**
  * 三段进度条：已编译（主题色）/ 失败（错误色）/ 剩余（轨道色）。

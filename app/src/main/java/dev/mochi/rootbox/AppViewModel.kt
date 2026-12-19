@@ -1,5 +1,9 @@
 package dev.mochi.rootbox
 
+import dev.mochi.rootbox.i18n.I18n
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.app.Application
 import android.content.ContentValues
 import android.net.Uri
@@ -58,6 +62,7 @@ import dev.mochi.rootbox.core.RootInfo
 import dev.mochi.rootbox.core.Shell
 import dev.mochi.rootbox.core.TrickyStoreScan
 import dev.mochi.rootbox.core.TrickyStoreScanner
+import dev.mochi.rootbox.data.AppLanguage
 import dev.mochi.rootbox.data.AppSettings
 import dev.mochi.rootbox.data.AppearanceStyle
 import dev.mochi.rootbox.data.DarkMode
@@ -149,7 +154,7 @@ data class DexoptUi(
 /** 模块下载页的状态。 */
 data class CatalogUi(
     val index: CatalogIndex = CatalogIndex(1, null, emptyList(), emptyList()),
-    val indexSource: String = "内置",
+    val indexSource: String = T("内置"),
     val indexAt: Long = 0L,
     val loadingIndex: Boolean = false,
     /** 索引文件是否已就绪（本地缓存 / 内置副本 / 联网更新任一完成）；就绪前分类不可进入。 */
@@ -333,6 +338,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private var started = false
 
+    /** 记录上次界面语言，语言切换导致 Activity 重建后刷新已缓存的本地化状态。 */
+    private var localeSyncedLang: I18n.Lang? = null
+
+    fun syncLocaleStateIfNeeded() {
+        val lang = I18n.language
+        val previous = localeSyncedLang
+        localeSyncedLang = lang
+        if (previous == null || previous == lang) return
+        _state.update { it.copy(message = null) }
+        if (started || _state.value.root != null) {
+            refreshRoot()
+            if (_state.value.attestation != null && !_state.value.attestationRunning) runAttestation()
+        }
+    }
+
     fun start() {
         // 配置变化/重组会再次调用 start；用一次性标记保证只有真正的冷启动才自动检测。
         if (started) return
@@ -384,7 +404,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 module = dev.mochi.rootbox.core.ModuleInfo(false, null, null, null, null, null),
                 candidates = emptyList(),
                 defaultTarget = TrickyStoreScanner.PRIMARY_TARGET,
-                warnings = listOf("未获得 Root 权限，无法读取 /data/adb"),
+                warnings = listOf(T("未获得 Root 权限，无法读取 /data/adb")),
             )
             val saved = _settings.value.savedTarget
             _state.update {
@@ -427,12 +447,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             // 解析结果与摘要都会失真。sensitive：输出是完整 keybox（含私钥），不进诊断日志。
             val result = Shell.su("base64 ${quotePath(path)} 2>/dev/null | tr -d '\\n'", sensitive = true)
             if (!result.ok || result.truncated) {
-                val reason = if (result.truncated) "读取输出超过上限" else result.brief()
-                _state.update { it.copy(currentMeta = null, currentDetail = null, currentError = "读取失败：$reason") }
+                val reason = if (result.truncated) T("读取输出超过上限") else result.brief()
+                _state.update { it.copy(currentMeta = null, currentDetail = null, currentError = tf("读取失败：%s", reason)) }
                 return
             }
             if (result.out.isBlank()) {
-                _state.update { it.copy(currentMeta = null, currentDetail = null, currentError = "文件为空或不存在") }
+                _state.update { it.copy(currentMeta = null, currentDetail = null, currentError = T("文件为空或不存在")) }
                 return
             }
             // 解码 + 解析（含私钥↔证书签名验签）都放到 IO，别压主线程。
@@ -449,7 +469,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             if (parsed == null) {
-                _state.update { it.copy(currentMeta = null, currentDetail = null, currentError = "读取失败：内容不是有效的 base64") }
+                _state.update { it.copy(currentMeta = null, currentDetail = null, currentError = T("读取失败：内容不是有效的 base64")) }
                 return
             }
             val (meta, detail) = parsed
@@ -467,7 +487,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         // 会用同一份规则再校验一次（targetPathError），UI 不再是唯一防线。
         val error = KeyboxInstaller.targetPathError(path)
         if (error != null) {
-            _state.update { it.copy(message = "路径不合法：$error") }
+            _state.update { it.copy(message = tf("路径不合法：%s", error)) }
             return false
         }
         updateSettings { it.copy(savedTarget = path) }
@@ -634,7 +654,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val current = _state.value.keyboxFavorites
         val next = if (key in current) current - key else current + key
         val app = getApplication<Application>()
-        _state.update { it.copy(keyboxFavorites = next, message = if (key in next) "已收藏 ${item.name}" else "已取消收藏 ${item.name}") }
+        _state.update { it.copy(keyboxFavorites = next, message = if (key in next) tf("已收藏 %s", item.name) else tf("已取消收藏 %s", item.name)) }
         viewModelScope.launch(Dispatchers.IO) { KeyboxFavoritesStore.save(app, next) }
     }
 
@@ -647,7 +667,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     keyboxCacheCount = 0,
                     keyboxCacheBytes = 0L,
-                    message = if (count > 0) "已清理离线缓存：$count 个文件，释放 ${formatByteSize(bytes)}" else "离线缓存已经是空的",
+                    message = if (count > 0) tf("已清理离线缓存：%s 个文件，释放 %s", count, formatByteSize(bytes)) else T("离线缓存已经是空的"),
                 )
             }
             DiagLog.info("keybox", "清理离线缓存：$count 个文件 ${bytes}B")
@@ -670,11 +690,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun friendlyDetailError(t: Throwable): String = when (t) {
-        is java.net.UnknownHostException -> "无法解析域名，请检查网络或 DNS 设置"
-        is java.net.ConnectException -> "无法建立连接，请检查网络或该站点是否可访问"
-        is java.net.SocketTimeoutException -> "连接超时，请稍后重试"
-        is Http.HttpException -> "下载失败：${t.message}"
-        else -> "下载失败：${t.javaClass.simpleName}: ${t.message}"
+        is java.net.UnknownHostException -> T("无法解析域名，请检查网络或 DNS 设置")
+        is java.net.ConnectException -> T("无法建立连接，请检查网络或该站点是否可访问")
+        is java.net.SocketTimeoutException -> T("连接超时，请稍后重试")
+        is Http.HttpException -> tf("下载失败：%s", t.message)
+        else -> tf("下载失败：%s: %s", t.javaClass.simpleName, t.message)
     }
 
     // ---------------------------------------------------------------- 安装预览（阶段 A）
@@ -683,16 +703,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun prepareInstall(item: KeyboxItem) {
         val url = item.downloadUrl
         if (url == null) {
-            _state.update { it.copy(message = "${item.sourceTitle} 需要人机验证，请用浏览器打开") }
+            _state.update { it.copy(message = tf("%s 需要人机验证，请用浏览器打开", item.sourceTitle)) }
             return
         }
         if (_state.value.previewLoading || _state.value.install?.running == true) {
-            _state.update { it.copy(message = "正在处理上一个安装任务，请稍候") }
+            _state.update { it.copy(message = T("正在处理上一个安装任务，请稍候")) }
             return
         }
         val target = _state.value.targetPath
         if (target.isNullOrBlank()) {
-            _state.update { it.copy(message = "尚未确定替换目标，请先在首页选择路径") }
+            _state.update { it.copy(message = T("尚未确定替换目标，请先在首页选择路径")) }
             return
         }
 
@@ -700,16 +720,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _state.update {
                 it.copy(
                     previewLoading = true,
-                    install = InstallUi(item.uid, item.name, "下载中", 0.02f, running = true),
+                    install = InstallUi(item.uid, item.name, T("下载中"), 0.02f, running = true),
                 )
             }
             try {
                 val bytes = Http.getBytes(url) { read, total ->
                     val fraction = if (total > 0) (read.toFloat() / total.toFloat()) * 0.9f else 0.02f
                     val label = if (total > 0) {
-                        "下载中 ${read / 1024}KB / ${total / 1024}KB"
+                        tf("下载中 %sKB / %sKB", read / 1024, total / 1024)
                     } else {
-                        "下载中 ${read / 1024}KB"
+                        tf("下载中 %sKB", read / 1024)
                     }
                     _state.update { state ->
                         state.install?.let {
@@ -734,7 +754,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         previewLoading = false,
                         install = null,
-                        message = "下载失败：${t.javaClass.simpleName}: ${t.message}",
+                        message = tf("下载失败：%s: %s", t.javaClass.simpleName, t.message),
                     )
                 }
             }
@@ -746,7 +766,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (_state.value.previewLoading || _state.value.install?.running == true) return
         val target = _state.value.targetPath
         if (target.isNullOrBlank()) {
-            _state.update { it.copy(message = "尚未确定替换目标，请先在首页选择路径") }
+            _state.update { it.copy(message = T("尚未确定替换目标，请先在首页选择路径")) }
             return
         }
         viewModelScope.launch {
@@ -761,16 +781,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             val read = stream.read(chunk)
                             if (read < 0) break
                             total += read
-                            if (total > MAX_IMPORT_BYTES) error("文件超过 ${MAX_IMPORT_BYTES / 1024 / 1024}MB")
+                            if (total > MAX_IMPORT_BYTES) error(tf("文件超过 %sMB", MAX_IMPORT_BYTES / 1024 / 1024))
                             buffer.write(chunk, 0, read)
                         }
                         buffer.toByteArray()
-                    } ?: error("无法读取所选文件")
+                    } ?: error(T("无法读取所选文件"))
                 }
                 val name = uri.lastPathSegment?.substringAfterLast('/') ?: "keybox.xml"
                 val preview = buildPreview(
                     bytes = bytes,
-                    origin = "本地文件",
+                    origin = T("本地文件"),
                     fileName = name,
                     expectedSha256 = null,
                     item = null,
@@ -783,7 +803,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _state.update {
                     it.copy(
                         previewLoading = false,
-                        message = "导入失败：${t.javaClass.simpleName}: ${t.message}",
+                        message = tf("导入失败：%s: %s", t.javaClass.simpleName, t.message),
                     )
                 }
             }
@@ -808,23 +828,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val issues = mutableListOf<String>()
         val warnings = mutableListOf<String>()
 
-        if (bytes.size > MAX_IMPORT_BYTES) issues += "文件过大（${bytes.size / 1024}KB），超出可接受范围。"
-        if (!meta.valid) issues += "结构无效：${meta.error ?: "未知错误"}"
+        if (bytes.size > MAX_IMPORT_BYTES) issues += tf("文件过大（%sKB），超出可接受范围。", bytes.size / 1024)
+        if (!meta.valid) issues += tf("结构无效：%s", meta.error ?: T("未知错误"))
         if (expectedSha256.isNullOrBlank()) {
-            warnings += "来源未提供校验值，本次只做了结构与证书校验，无法确认下载内容与索引一致。"
+            warnings += T("来源未提供校验值，本次只做了结构与证书校验，无法确认下载内容与索引一致。")
         } else if (!expectedSha256.equals(meta.sha256, ignoreCase = true)) {
-            issues += "SHA-256 与来源索引不一致（索引 ${expectedSha256.take(16)}… / 实际 ${meta.sha256.take(16)}…）。"
+            issues += tf("SHA-256 与来源索引不一致（索引 %s… / 实际 %s…）。", expectedSha256.take(16), meta.sha256.take(16))
         }
         if (current != null && current.deviceId != null && meta.deviceId != null &&
             current.deviceId != meta.deviceId
         ) {
-            warnings += "DeviceID 将发生变化：${current.deviceId} → ${meta.deviceId}。"
+            warnings += tf("DeviceID 将发生变化：%s → %s。", current.deviceId, meta.deviceId)
         }
         if (current != null && current.sha256.equals(meta.sha256, ignoreCase = true)) {
-            warnings += "内容与设备上现有文件完全一致，替换不会改变任何东西。"
+            warnings += T("内容与设备上现有文件完全一致，替换不会改变任何东西。")
         }
         if (currentSha == null) {
-            warnings += "读取不到设备上的当前文件，替换时将新建。"
+            warnings += T("读取不到设备上的当前文件，替换时将新建。")
         }
 
         return InstallPreview(
@@ -874,7 +894,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun savePreviewToDownloads() {
         val bytes = pendingBytes
         if (bytes == null) {
-            _state.update { it.copy(message = "预览内容已失效，请重新选择") }
+            _state.update { it.copy(message = T("预览内容已失效，请重新选择")) }
             return
         }
         viewModelScope.launch {
@@ -895,10 +915,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         put(MediaStore.MediaColumns.IS_PENDING, 1)
                     }
                     val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                        ?: error("无法在 Download 目录创建文件")
+                        ?: error(T("无法在 Download 目录创建文件"))
                     try {
                         resolver.openOutputStream(uri)?.use { it.write(bytes) }
-                            ?: error("无法写入文件")
+                            ?: error(T("无法写入文件"))
                         resolver.update(
                             uri,
                             ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
@@ -915,10 +935,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             outcome.onSuccess { name ->
                 DiagLog.info("preview", "keybox 已另存到 Download/$name（${bytes.size}B）")
-                _state.update { it.copy(message = "已保存到 Download/$name") }
+                _state.update { it.copy(message = tf("已保存到 Download/%s", name)) }
             }.onFailure { t ->
                 DiagLog.warn("preview", "另存到 Download 失败：${t.message}")
-                _state.update { it.copy(message = "保存失败：${t.message ?: "未知错误"}") }
+                _state.update { it.copy(message = tf("保存失败：%s", t.message ?: T("未知错误"))) }
             }
         }
     }
@@ -986,7 +1006,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun saveKeyboxToDownloads(item: KeyboxItem) {
         val ready = _state.value.keyboxDetails[item.uid] as? KeyboxDetailState.Ready
         if (ready == null) {
-            _state.update { it.copy(message = "文件尚未下载完成") }
+            _state.update { it.copy(message = T("文件尚未下载完成")) }
             return
         }
         val bytes = ready.bytes
@@ -1004,10 +1024,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         put(MediaStore.MediaColumns.IS_PENDING, 1)
                     }
                     val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                        ?: error("无法在 Download 目录创建文件")
+                        ?: error(T("无法在 Download 目录创建文件"))
                     try {
                         resolver.openOutputStream(uri)?.use { it.write(bytes) }
-                            ?: error("无法写入文件")
+                            ?: error(T("无法写入文件"))
                         resolver.update(
                             uri,
                             ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
@@ -1023,10 +1043,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             outcome.onSuccess { name ->
                 DiagLog.info("keybox", "已保存到 Download/$name（${bytes.size}B）")
-                _state.update { it.copy(message = "已保存到 Download/$name") }
+                _state.update { it.copy(message = tf("已保存到 Download/%s", name)) }
             }.onFailure { t ->
                 DiagLog.warn("keybox", "保存到 Download 失败：${t.message}")
-                _state.update { it.copy(message = "保存失败：${t.message ?: "未知错误"}") }
+                _state.update { it.copy(message = tf("保存失败：%s", t.message ?: T("未知错误"))) }
             }
         }
     }
@@ -1038,16 +1058,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun prepareInstallFromCache(item: KeyboxItem) {
         val ready = _state.value.keyboxDetails[item.uid] as? KeyboxDetailState.Ready
         if (ready == null) {
-            _state.update { it.copy(message = "文件尚未下载完成") }
+            _state.update { it.copy(message = T("文件尚未下载完成")) }
             return
         }
         if (_state.value.previewLoading || _state.value.install?.running == true) {
-            _state.update { it.copy(message = "正在处理上一个安装任务，请稍候") }
+            _state.update { it.copy(message = T("正在处理上一个安装任务，请稍候")) }
             return
         }
         val target = _state.value.targetPath
         if (target.isNullOrBlank()) {
-            _state.update { it.copy(message = "尚未确定替换目标，请先在首页选择路径") }
+            _state.update { it.copy(message = T("尚未确定替换目标，请先在首页选择路径")) }
             return
         }
         viewModelScope.launch {
@@ -1071,7 +1091,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _state.update {
                     it.copy(
                         previewLoading = false,
-                        message = "生成预览失败：${t.javaClass.simpleName}: ${t.message}",
+                        message = tf("生成预览失败：%s: %s", t.javaClass.simpleName, t.message),
                     )
                 }
             }
@@ -1083,11 +1103,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val preview = _state.value.preview ?: return
         val bytes = pendingBytes
         if (bytes == null) {
-            _state.update { it.copy(message = "预览内容已失效，请重新选择") }
+            _state.update { it.copy(message = T("预览内容已失效，请重新选择")) }
             return
         }
         if (!preview.canConfirm) {
-            _state.update { it.copy(message = "预览未通过校验，无法写入") }
+            _state.update { it.copy(message = T("预览未通过校验，无法写入")) }
             return
         }
         if (_state.value.install?.running == true) return
@@ -1102,7 +1122,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         install = InstallUi(
                         uid = preview.sourceItemUid ?: "local",
                         name = preview.fileName,
-                        phase = "准备写入",
+                        phase = T("准备写入"),
                         fraction = 0.02f,
                         running = true,
                     ),
@@ -1118,10 +1138,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         install = it.install?.copy(
                             running = false,
                             fraction = 1f,
-                            phase = if (result.success) "完成" else result.title,
+                            phase = if (result.success) T("完成") else result.title,
                             result = result,
                         ),
-                        message = if (result.success) "替换完成" else result.title,
+                        message = if (result.success) T("替换完成") else result.title,
                     )
                 }
                 DiagLog.info("install", "结果 ${result.title}")
@@ -1136,8 +1156,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     DiagLog.error("install", "写入异常", t)
                     _state.update {
                         it.copy(
-                            install = it.install?.copy(running = false, phase = "失败：${t.message}", result = null),
-                            message = "失败：${t.javaClass.simpleName}: ${t.message}",
+                            install = it.install?.copy(running = false, phase = tf("失败：%s", t.message), result = null),
+                            message = tf("失败：%s: %s", t.javaClass.simpleName, t.message),
                         )
                     }
                 }
@@ -1190,7 +1210,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         InstallAttestationUi(
                             running = false,
                             before = before,
-                            error = "认证检测异常，请到「密钥检测」页手动重试。",
+                            error = T("认证检测异常，请到「密钥检测」页手动重试。"),
                         )
                     },
                 )
@@ -1207,7 +1227,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         DiagLog.info(
             "attest",
-            "替换后自动验证「$label」结论=${result?.verdict} 等级=${result?.grade} 错误=${result?.error}",
+            tf("替换后自动验证「%s」结论=%s 等级=%s 错误=%s", label, result?.verdict, result?.grade, result?.error),
         )
         refreshRevocationInfo()
     }
@@ -1252,7 +1272,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         install = InstallUi(
                             uid = entry.path,
                             name = entry.fileName,
-                            phase = "从备份恢复",
+                            phase = T("从备份恢复"),
                             fraction = 0.02f,
                             running = true,
                         ),
@@ -1266,10 +1286,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         install = it.install?.copy(
                             running = false,
                             fraction = 1f,
-                            phase = if (result.success) "恢复完成" else result.title,
+                            phase = if (result.success) T("恢复完成") else result.title,
                             result = result,
                         ),
-                        message = if (result.success) "已从备份恢复" else result.title,
+                        message = if (result.success) T("已从备份恢复") else result.title,
                     )
                 }
                 loadCurrentKeybox(target)
@@ -1288,9 +1308,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _state.update {
                 it.copy(
                     message = if (failures.isEmpty()) {
-                        "已删除 $removed 个备份"
+                        tf("已删除 %s 个备份", removed)
                     } else {
-                        "删除 $removed 个，${failures.size} 个失败：${failures.first()}"
+                        tf("删除 %s 个，%s 个失败：%s", removed, failures.size, failures.first())
                     },
                 )
             }
@@ -1300,7 +1320,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun pruneBackups() {
         val entries = _state.value.backups?.entries.orEmpty()
         if (entries.isEmpty()) {
-            _state.update { it.copy(message = "没有可清理的备份") }
+            _state.update { it.copy(message = T("没有可清理的备份")) }
             return
         }
         val keep = _settings.value.keepBackups
@@ -1310,11 +1330,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _state.update {
                 it.copy(
                     message = if (removed == 0) {
-                        "各目录备份数量均未超过 $keep 个，无需清理"
+                        tf("各目录备份数量均未超过 %s 个，无需清理", keep)
                     } else if (failures.isEmpty()) {
-                        "已清理 $removed 个，各目录保留最新 $keep 个（共 $kept 个）"
+                        tf("已清理 %s 个，各目录保留最新 %s 个（共 %s 个）", removed, keep, kept)
                     } else {
-                        "清理 $removed 个，${failures.size} 个失败"
+                        tf("清理 %s 个，%s 个失败", removed, failures.size)
                     },
                 )
             }
@@ -1397,7 +1417,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         revocationAt = snapshot.fetchedAt,
                         revocationCount = snapshot.count,
-                        message = "吊销列表已更新：${snapshot.count} 条",
+                        message = tf("吊销列表已更新：%s 条", snapshot.count),
                     )
                 }
                 // 列表变了就重新算一次结论；之前被「列表过期」拦下没出结果的，也在这里恢复检测。
@@ -1407,7 +1427,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 throw t
             } catch (t: Throwable) {
                 _state.update {
-                    it.copy(message = "获取失败：${t.message ?: "网络不可用"}（已保留原缓存）")
+                    it.copy(message = tf("获取失败：%s（已保留原缓存）", t.message ?: T("网络不可用")))
                 }
             } finally {
                 _state.update { it.copy(revocationUpdating = false) }
@@ -1445,7 +1465,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     dexopt = state.dexopt.copy(
                         apps = list,
                         loadingApps = false,
-                        error = apps.exceptionOrNull()?.let { "读取应用列表失败：${it.message}" },
+                        error = apps.exceptionOrNull()?.let { tf("读取应用列表失败：%s", it.message) },
                     ),
                 )
             }
@@ -1476,12 +1496,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val ui = _state.value.dexopt
         if (ui.runtime.running) return
         if (_state.value.root?.granted != true) {
-            _state.update { it.copy(message = "dex2oat 需要 Root 权限") }
+            _state.update { it.copy(message = T("dex2oat 需要 Root 权限")) }
             return
         }
         val packages = ui.scopedApps.map { it.packageName }
         if (packages.isEmpty()) {
-            _state.update { it.copy(message = "没有可编译的应用") }
+            _state.update { it.copy(message = T("没有可编译的应用")) }
             return
         }
         val labels = ui.scopedApps.associate { it.packageName to it.label }
@@ -1494,12 +1514,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             scope = ui.scope.name,
         )
         if (DexoptRunner.isRunning()) {
-            _state.update { it.copy(message = "上一轮任务正在收尾，请稍候再试") }
+            _state.update { it.copy(message = T("上一轮任务正在收尾，请稍候再试")) }
             return
         }
         startDexoptService()
         if (!DexoptRunner.start(getApplication(), job)) {
-            _state.update { it.copy(message = "上一轮任务正在收尾，请稍候再试") }
+            _state.update { it.copy(message = T("上一轮任务正在收尾，请稍候再试")) }
             return
         }
         _state.update { it.copy(dexopt = it.dexopt.copy(savedJob = job, error = null)) }
@@ -1510,7 +1530,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         DexoptService.start(getApplication()).onFailure { t ->
             DiagLog.warn("dexopt", "无法启动前台服务：${t.javaClass.simpleName}: ${t.message}")
             _state.update {
-                it.copy(message = "无法启动前台通知（${t.message ?: t.javaClass.simpleName}）；编译仍会继续，但切到后台可能被系统回收")
+                it.copy(message = tf("无法启动前台通知（%s）；编译仍会继续，但切到后台可能被系统回收", t.message ?: t.javaClass.simpleName))
             }
         }
     }
@@ -1593,20 +1613,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             // job.json 读取放 IO，不在主线程做磁盘 IO。
             val job = withContext(Dispatchers.IO) { DexoptStore.load(getApplication()) } ?: return@launch
             if (job.remaining().isEmpty()) {
-                _state.update { it.copy(message = "上次的任务已经完成") }
+                _state.update { it.copy(message = T("上次的任务已经完成")) }
                 return@launch
             }
             if (_state.value.root?.granted != true) {
-                _state.update { it.copy(message = "dex2oat 需要 Root 权限") }
+                _state.update { it.copy(message = T("dex2oat 需要 Root 权限")) }
                 return@launch
             }
             if (DexoptRunner.isRunning()) {
-                _state.update { it.copy(message = "上一轮任务正在收尾，请稍候再试") }
+                _state.update { it.copy(message = T("上一轮任务正在收尾，请稍候再试")) }
                 return@launch
             }
             startDexoptService()
             if (!DexoptRunner.start(getApplication(), job.copy(status = "running"))) {
-                _state.update { it.copy(message = "上一轮任务正在收尾，请稍候再试") }
+                _state.update { it.copy(message = T("上一轮任务正在收尾，请稍候再试")) }
                 return@launch
             }
             _state.update { it.copy(dexopt = it.dexopt.copy(savedJob = job)) }
@@ -1765,7 +1785,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             downloading = state.catalog.downloading - id,
                             files = CatalogDownloadStore.list(getApplication()),
                         ),
-                        message = "已下载 $fileName",
+                        message = tf("已下载 %s", fileName),
                     )
                 }
             } catch (t: DownloadCancelledException) {
@@ -1781,7 +1801,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _state.update { state ->
                     state.copy(
                         catalog = state.catalog.copy(downloading = state.catalog.downloading - id),
-                        message = "下载失败：${t.javaClass.simpleName}: ${t.message}",
+                        message = tf("下载失败：%s: %s", t.javaClass.simpleName, t.message),
                     )
                 }
             } finally {
@@ -1806,11 +1826,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { state ->
                 state.copy(
                     catalog = state.catalog.copy(files = CatalogDownloadStore.list(getApplication())),
-                    message = "已删除 ${file.name}",
+                    message = tf("已删除 %s", file.name),
                 )
             }
         } else {
-            _state.update { it.copy(message = "删除失败：${file.name}") }
+            _state.update { it.copy(message = tf("删除失败：%s", file.name)) }
         }
     }
 
@@ -1819,7 +1839,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { state ->
             state.copy(
                 catalog = state.catalog.copy(files = CatalogDownloadStore.list(getApplication())),
-                message = "已清空 $count 个文件",
+                message = tf("已清空 %s 个文件", count),
             )
         }
     }
@@ -1948,7 +1968,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                             downloading = state.moduleUpdates.downloading - id,
                             files = ModuleDownloadStore.list(getApplication()),
                         ),
-                        message = "已下载 $fileName",
+                        message = tf("已下载 %s", fileName),
                     )
                 }
             } catch (t: DownloadCancelledException) {
@@ -1974,7 +1994,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         moduleUpdates = state.moduleUpdates.copy(
                             downloading = state.moduleUpdates.downloading - id,
                         ),
-                        message = "下载失败：${t.javaClass.simpleName}: ${t.message}",
+                        message = tf("下载失败：%s: %s", t.javaClass.simpleName, t.message),
                     )
                 }
             } finally {
@@ -1998,7 +2018,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 moduleUpdates = state.moduleUpdates.copy(
                     downloading = state.moduleUpdates.downloading - id,
                 ),
-                message = "已取消下载",
+                message = T("已取消下载"),
             )
         }
     }
@@ -2011,7 +2031,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     moduleUpdates = state.moduleUpdates.copy(
                         files = ModuleDownloadStore.list(getApplication()),
                     ),
-                    message = if (ok) "已删除 ${file.name}" else "删除失败",
+                    message = if (ok) tf("已删除 %s", file.name) else T("删除失败"),
                 )
             }
         }
@@ -2025,7 +2045,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     moduleUpdates = state.moduleUpdates.copy(
                         files = ModuleDownloadStore.list(getApplication()),
                     ),
-                    message = "已清空 $count 个临时文件",
+                    message = tf("已清空 %s 个临时文件", count),
                 )
             }
         }
@@ -2126,6 +2146,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setReduceMotion(enabled: Boolean) = updateSettings { it.copy(reduceMotion = enabled) }
 
     fun setPowerSaver(enabled: Boolean) = updateSettings { it.copy(powerSaver = enabled) }
+
+    /** 应用内语言切换：持久化后由界面调用 recreate，资源与 T/tf 词条同时切换。 */
+    fun setAppLanguage(language: AppLanguage) = updateSettings { it.copy(appLanguage = language) }
 
     /** 关于页「检查更新」：查询 GitHub 最新 Release 并与当前版本比较。 */
     fun checkAppUpdate() {

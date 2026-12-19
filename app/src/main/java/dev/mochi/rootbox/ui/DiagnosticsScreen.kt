@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -101,9 +104,9 @@ fun DiagnosticsScreen(
     val filterLabel = buildString {
         append(
             when (levelFilter) {
-                1 -> "警告与错误"
-                2 -> "仅错误"
-                else -> "全部"
+                1 -> T("警告与错误")
+                2 -> T("仅错误")
+                else -> T("全部")
             },
         )
         scopeFilter?.let { append(" · ").append(it) }
@@ -124,7 +127,7 @@ fun DiagnosticsScreen(
                     val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
                     val fileName = "rootbox-diag-$stamp.zip"
                     val bytes = buildZipBytes(
-                        summary = buildReport(state, log, crashReport, "全部", envText),
+                        summary = buildReport(state, log, crashReport, T("全部"), envText),
                         envText = envText,
                         crashReport = crashReport,
                     )
@@ -136,29 +139,29 @@ fun DiagnosticsScreen(
                         val intent = Intent(Intent.ACTION_SEND).apply {
                             type = "application/zip"
                             putExtra(Intent.EXTRA_STREAM, uri)
-                            putExtra(Intent.EXTRA_SUBJECT, "Root 工具箱诊断包")
+                            putExtra(Intent.EXTRA_SUBJECT, T("Root 工具箱诊断包"))
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         withContext(Dispatchers.Main) {
                             context.startActivity(
-                                Intent.createChooser(intent, "分享诊断包").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                Intent.createChooser(intent, T("分享诊断包")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                             )
                         }
-                        "诊断包已生成，选择应用分享"
+                        T("诊断包已生成，选择应用分享")
                     } else {
                         saveZipToDownloads(context, fileName, bytes)
-                        "已保存到 Download/$fileName"
+                        tf("已保存到 Download/%s", fileName)
                     }
                 }
             }.getOrNull()
             exporting = false
-            showToast(ok ?: "导出失败")
+            showToast(ok ?: T("导出失败"))
         }
     }
 
     MochiLazyCompactTitleScaffold(
-        title = "诊断",
-        subtitle = "运行环境与日志",
+        title = T("诊断"),
+        subtitle = T("运行环境与日志"),
         navigationIcon = navigationIcon,
         actions = {
             MochiBarGroup(navId = "diag.actions") {
@@ -166,69 +169,69 @@ fun DiagnosticsScreen(
                     onClick = {
                         copyToClipboard(
                             buildReport(state, log, crashReport, filterLabel, envText),
-                            "已复制${if (filterLabel == "全部") "全部" else filterLabel}日志",
+                            tf("已复制%s日志", if (filterLabel == T("全部")) T("全部") else filterLabel),
                         )
                     },
                     navId = "diag.copy",
                     contentKey = "copy",
-                ) { MochiLucideIcon("copy", contentDescription = "复制日志") }
+                ) { MochiLucideIcon("copy", contentDescription = T("复制日志")) }
                 MochiBarGroupItem(
                     onClick = {
                         val errors = log.filter { it.level != LogLevel.INFO }
                         copyToClipboard(
-                            buildReport(state, errors.ifEmpty { log }, crashReport, "仅错误与警告", envText),
-                            "已复制错误日志",
+                            buildReport(state, errors.ifEmpty { log }, crashReport, T("仅错误与警告"), envText),
+                            T("已复制错误日志"),
                         )
                     },
                     navId = "diag.copyErrors",
                     contentKey = "copy-errors",
-                ) { MochiLucideIcon("circle-exclamation-point", contentDescription = "复制错误日志") }
+                ) { MochiLucideIcon("circle-exclamation-point", contentDescription = T("复制错误日志")) }
             }
         },
     ) {
-        mochiListSection(key = "env", header = "运行环境") {
+        mochiListSection(key = "env", header = T("运行环境")) {
             row(key = "version") {
-                MochiListRow("应用版本", value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                MochiListRow(T("应用版本"), value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             }
             row(key = "android") {
-                MochiListRow("系统", value = state.root?.androidVersion ?: "未知", subtitle = state.root?.deviceModel)
+                MochiListRow(T("系统"), value = state.root?.androidVersion ?: T("未知"), subtitle = state.root?.deviceModel)
             }
             row(key = "root") {
                 MochiListRow(
                     title = "Root",
-                    value = if (state.root?.granted == true) "已授权" else "未授权",
+                    value = if (state.root?.granted == true) T("已授权") else T("未授权"),
                     subtitle = state.root?.manager?.let { "$it\n${state.root?.message ?: state.root?.uid.orEmpty()}" }
                         ?: state.root?.message,
                 )
             }
             row(key = "target") {
-                MochiListRow("替换目标", subtitle = state.targetPath ?: "尚未确定")
+                MochiListRow(T("替换目标"), subtitle = state.targetPath ?: T("尚未确定"))
             }
             row(key = "log-count") {
-                MochiListRow("日志条数", value = "${log.size}")
+                MochiListRow(T("日志条数"), value = "${log.size}")
             }
         }
 
         mochiListSection(
             key = "export",
-            header = "导出与反馈",
-            footer = "诊断包为 zip，内含环境摘要、全部日志与上次崩溃报告；日志入库前已脱敏，不含 keybox 私钥与证书原文。",
+            header = T("导出与反馈"),
+            footer = T("诊断包为 zip，内含环境摘要、全部日志与上次崩溃报告；日志入库前已脱敏，不含 keybox 私钥与证书原文。"),
         ) {
             row(key = "feedback") {
                 MochiListRow(
-                    title = "复制问题反馈模板",
-                    subtitle = "问题描述占位 + 环境摘要 + 最近 80 条脱敏日志",
+                    title = T("复制问题反馈模板"),
+                    subtitle = T("问题描述占位 + 环境摘要 + 最近 80 条脱敏日志"),
                     leading = { MochiLucideIcon("clipboard-list") },
                     chevron = true,
                     onClick = {
-                        copyToClipboard(buildFeedbackTemplate(state, envText, crashReport), "已复制问题反馈模板")
+                        copyToClipboard(buildFeedbackTemplate(state, envText, crashReport), T("已复制问题反馈模板"))
                     },
                 )
             }
             row(key = "export-zip") {
                 MochiListRow(
-                    title = "导出诊断包到 Download",
-                    subtitle = "rootbox-diag-<时间>.zip",
+                    title = T("导出诊断包到 Download"),
+                    subtitle = T("rootbox-diag-<时间>.zip"),
                     leading = { MochiLucideIcon("file-archive") },
                     chevron = true,
                     onClick = { exportZip(share = false) },
@@ -236,8 +239,8 @@ fun DiagnosticsScreen(
             }
             row(key = "share-zip") {
                 MochiListRow(
-                    title = "分享诊断包",
-                    subtitle = "生成 zip 并通过系统分享发送",
+                    title = T("分享诊断包"),
+                    subtitle = T("生成 zip 并通过系统分享发送"),
                     leading = { MochiLucideIcon("share") },
                     chevron = true,
                     onClick = { exportZip(share = true) },
@@ -247,27 +250,27 @@ fun DiagnosticsScreen(
 
         mochiListSection(
             key = "actions",
-            header = "维护",
-            footer = "日志保存在内存里，最多 600 条；崩溃报告会额外写入应用私有目录。",
+            header = T("维护"),
+            footer = T("日志保存在内存里，最多 600 条；崩溃报告会额外写入应用私有目录。"),
         ) {
             row(key = "clear") {
                 MochiListRow(
-                    title = "清空日志",
+                    title = T("清空日志"),
                     destructive = true,
                     onClick = {
                         viewModel.clearLog()
-                        showToast("日志已清空")
+                        showToast(T("日志已清空"))
                     },
                 )
             }
             if (crashReport != null) {
                 row(key = "crash-clear") {
                     MochiListRow(
-                        title = "清除上次崩溃报告",
+                        title = T("清除上次崩溃报告"),
                         onClick = {
                             CrashStore.clear(context)
                             crashReport = null
-                            showToast("崩溃报告已清除")
+                            showToast(T("崩溃报告已清除"))
                         },
                     )
                 }
@@ -277,12 +280,12 @@ fun DiagnosticsScreen(
         if (crashReport != null) {
             mochiListSection(
                 key = "crash",
-                header = "上次崩溃",
-                footer = "导出诊断包或复制日志时会一并包含这段内容。",
+                header = T("上次崩溃"),
+                footer = T("导出诊断包或复制日志时会一并包含这段内容。"),
             ) {
                 row(key = "crash-body") {
                     MochiListRow(
-                        title = "崩溃报告",
+                        title = T("崩溃报告"),
                         subtitle = crashReport?.take(1200),
                         destructive = true,
                     )
@@ -292,10 +295,10 @@ fun DiagnosticsScreen(
 
         mochiListSection(
             key = "logs",
-            header = "日志",
+            header = T("日志"),
             footer = when {
-                filteredLog.size > 200 -> "筛选后共 ${filteredLog.size} 条，只显示最近 200 条；复制与导出仍包含全部日志。新的在最上面。"
-                else -> "新的在最上面；当前筛选：$filterLabel（${filteredLog.size} 条）。"
+                filteredLog.size > 200 -> tf("筛选后共 %s 条，只显示最近 200 条；复制与导出仍包含全部日志。新的在最上面。", filteredLog.size)
+                else -> tf("新的在最上面；当前筛选：%s（%s 条）。", filterLabel, filteredLog.size)
             },
         ) {
             row(key = "level-filter") {
@@ -305,7 +308,7 @@ fun DiagnosticsScreen(
                         .padding(vertical = 8.dp),
                 ) {
                     MochiChipGroup {
-                        listOf("全部", "警告与错误", "仅错误").forEachIndexed { index, label ->
+                        listOf(T("全部"), T("警告与错误"), T("仅错误")).forEachIndexed { index, label ->
                             MochiChip(
                                 label = label,
                                 selected = levelFilter == index,
@@ -316,7 +319,7 @@ fun DiagnosticsScreen(
                     if (scopes.size > 1) {
                         MochiChipGroup {
                             MochiChip(
-                                label = "全部来源",
+                                label = T("全部来源"),
                                 selected = scopeFilter == null,
                                 onClick = { scopeFilter = null },
                             )
@@ -334,8 +337,8 @@ fun DiagnosticsScreen(
             if (visibleLog.isEmpty()) {
                 row(key = "empty") {
                     MochiEmptyState(
-                        title = if (log.isEmpty()) "还没有日志" else "没有符合筛选的日志",
-                        message = if (log.isEmpty()) "操作之后会在这里留下记录" else "换个级别或来源筛选试试",
+                        title = if (log.isEmpty()) T("还没有日志") else T("没有符合筛选的日志"),
+                        message = if (log.isEmpty()) T("操作之后会在这里留下记录") else T("换个级别或来源筛选试试"),
                         icon = { MochiLucideIcon("file-text") },
                     )
                 }
@@ -362,9 +365,9 @@ private fun saveZipToDownloads(context: Context, fileName: String, bytes: ByteAr
         put(MediaStore.MediaColumns.IS_PENDING, 1)
     }
     val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-        ?: error("无法在 Download 目录创建文件")
+        ?: error(T("无法在 Download 目录创建文件"))
     try {
-        resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("无法写入文件")
+        resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error(T("无法写入文件"))
         resolver.update(
             uri,
             ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
@@ -386,7 +389,7 @@ private fun buildZipBytes(summary: String, envText: String, crashReport: String?
             zip.closeEntry()
         }
         put("summary.txt", summary)
-        put("environment.txt", envText.ifBlank { "（环境信息尚未读取）" })
+        put("environment.txt", envText.ifBlank { T("（环境信息尚未读取）") })
         put("logs.txt", DiagLog.dump("Root 工具箱全部日志"))
         if (crashReport != null) put("crash.txt", crashReport)
     }
@@ -396,27 +399,27 @@ private fun buildZipBytes(summary: String, envText: String, crashReport: String?
 private fun buildFeedbackTemplate(state: AppState, envText: String, crashReport: String?): String {
     val recent = DiagLog.entries.value.takeLast(80).asReversed()
     return buildString {
-        appendLine("【问题描述】")
-        appendLine("（请描述遇到的问题、复现步骤与期望结果）")
+        appendLine(T("【问题描述】"))
+        appendLine(T("（请描述遇到的问题、复现步骤与期望结果）"))
         appendLine()
-        appendLine("【环境】")
+        appendLine(T("【环境】"))
         if (envText.isNotBlank()) {
             appendLine(envText)
         } else {
-            appendLine("应用版本：${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-            appendLine("系统：${state.root?.androidVersion ?: "未知"} / ${state.root?.deviceModel ?: "未知"}")
-            appendLine("Root：${if (state.root?.granted == true) "已授权" else "未授权"} / ${state.root?.manager ?: "未知"}")
+            appendLine(tf("应用版本：%s (%s)", BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE))
+            appendLine(tf("系统：%s / %s", state.root?.androidVersion ?: T("未知"), state.root?.deviceModel ?: T("未知")))
+            appendLine(tf("Root：%s / %s", if (state.root?.granted == true) T("已授权") else T("未授权"), state.root?.manager ?: T("未知")))
         }
         appendLine()
-        appendLine("【最近日志（已脱敏，最新在上）】")
+        appendLine(T("【最近日志（已脱敏，最新在上）】"))
         if (recent.isEmpty()) {
-            appendLine("（无日志）")
+            appendLine(T("（无日志）"))
         } else {
             recent.forEach { appendLine(formatLogEntry(it)) }
         }
         if (crashReport != null) {
             appendLine()
-            appendLine("【上次崩溃】")
+            appendLine(T("【上次崩溃】"))
             appendLine(crashReport.take(4000))
         }
     }
@@ -428,31 +431,31 @@ private fun buildReport(
     state: AppState,
     log: List<LogEntry>,
     crashReport: String?,
-    filterLabel: String = "全部",
+    filterLabel: String = T("全部"),
     envText: String = "",
 ): String {
     val header = buildString {
-        appendLine("Root 工具箱诊断报告")
-        appendLine("版本：${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-        appendLine("包名：${BuildConfig.APPLICATION_ID}")
-        appendLine("系统：${state.root?.androidVersion ?: "未知"} / ${state.root?.deviceModel ?: "未知"}")
-        appendLine("Root：${if (state.root?.granted == true) "已授权" else "未授权"} / ${state.root?.manager ?: "未知"}")
-        appendLine("替换目标：${state.targetPath ?: "未确定"}")
-        appendLine("模块：${if (state.scan?.module?.installed == true) "已安装 ${state.scan?.module?.version ?: ""}" else "未安装"}")
-        appendLine("筛选：$filterLabel（${log.size} 条）")
+        appendLine(T("Root 工具箱诊断报告"))
+        appendLine(tf("版本：%s (%s)", BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE))
+        appendLine(tf("包名：%s", BuildConfig.APPLICATION_ID))
+        appendLine(tf("系统：%s / %s", state.root?.androidVersion ?: T("未知"), state.root?.deviceModel ?: T("未知")))
+        appendLine(tf("Root：%s / %s", if (state.root?.granted == true) T("已授权") else T("未授权"), state.root?.manager ?: T("未知")))
+        appendLine(tf("替换目标：%s", state.targetPath ?: T("未确定")))
+        appendLine(tf("模块：%s", if (state.scan?.module?.installed == true) tf("已安装 %s", state.scan?.module?.version ?: "") else T("未安装")))
+        appendLine(tf("筛选：%s（%s 条）", filterLabel, log.size))
     }
     return buildString {
         appendLine(header)
         appendLine("=".repeat(48))
-        if (log.isEmpty()) appendLine("(无日志)") else log.forEach { appendLine(it.format()) }
+        if (log.isEmpty()) appendLine(T("(无日志)")) else log.forEach { appendLine(it.format()) }
         if (envText.isNotBlank()) {
             appendLine()
-            appendLine("===== 环境摘要 =====")
+            appendLine(T("===== 环境摘要 ====="))
             appendLine(envText)
         }
         if (crashReport != null) {
             appendLine()
-            appendLine("===== 上次崩溃 =====")
+            appendLine(T("===== 上次崩溃 ====="))
             appendLine(crashReport)
         }
     }

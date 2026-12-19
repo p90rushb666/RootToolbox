@@ -142,4 +142,12 @@
     <string name="settings_keybox_cache_clear_message">将删除本地缓存的 %1$d 个 keybox 文件（约 %2$s），收藏的密钥不受影响；之后查看详情需要重新联网下载。</string>
     <string name="settings_action_cancel">取消</string>
     <string name="settings_action_clear">清理</string>
+
+    <string name="settings_group_language">语言</string>
+    <string name="settings_language">界面语言</string>
+    <string name="settings_language_desc">跟随系统，或固定使用简体中文 / English</string>
+    <string name="settings_language_system">跟随系统</string>
+    <string name="settings_language_zh">简体中文</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_language_dialog_title">选择界面语言</string>
 </resources>

@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,20 +41,20 @@ fun TargetScreen(
     val candidates = state.scan?.candidates.orEmpty()
 
     MochiLazyCompactTitleScaffold(
-        title = "替换目标",
-        subtitle = "决定 keybox.xml 写入到哪里",
+        title = T("替换目标"),
+        subtitle = T("决定 keybox.xml 写入到哪里"),
         navigationIcon = navigationIcon,
     ) {
         mochiListSection(
             key = "candidates",
-            header = "已发现的 keybox.xml",
-            footer = "选中后所有下载都会写入该路径。替换前会先备份原文件，校验失败会自动回滚。",
+            header = T("已发现的 keybox.xml"),
+            footer = T("选中后所有下载都会写入该路径。替换前会先备份原文件，校验失败会自动回滚。"),
         ) {
             if (candidates.isEmpty()) {
                 row(key = "none") {
                     MochiEmptyState(
-                        title = "未发现 keybox.xml",
-                        message = "确认 Tricky Store 已安装并已重启，或在下方手动指定路径",
+                        title = T("未发现 keybox.xml"),
+                        message = T("确认 Tricky Store 已安装并已重启，或在下方手动指定路径"),
                         icon = { MochiLucideIcon("file-text") },
                     )
                 }
@@ -62,7 +65,7 @@ fun TargetScreen(
                         title = candidate.path.substringAfterLast('/'),
                         subtitle = buildString {
                             append(candidate.origin)
-                            if (isDefault) append("，默认路径")
+                            if (isDefault) append(T("，默认路径"))
                             append('\n')
                             append(candidate.path)
                         },
@@ -71,7 +74,7 @@ fun TargetScreen(
                         status = {
                             if (isDefault) {
                                 StatusPill(
-                                    "默认",
+                                    T("默认"),
                                     MochiTheme.colorScheme.primaryContainer,
                                     MochiTheme.colorScheme.onPrimaryContainer,
                                 )
@@ -79,7 +82,7 @@ fun TargetScreen(
                         },
                         onClick = {
                             viewModel.selectTarget(candidate.path)
-                            showToast("已切换到 ${candidate.path}")
+                            showToast(tf("已切换到 %s", candidate.path))
                         },
                     )
                 }
@@ -88,8 +91,8 @@ fun TargetScreen(
 
         mochiListSection(
             key = "manual",
-            header = "手动指定",
-            footer = "只在自动扫描找不到时使用。路径必须是 /data/adb/ 或 /data/misc/keystore/omk/ 下的 keybox.xml。",
+            header = T("手动指定"),
+            footer = T("只在自动扫描找不到时使用。路径必须是 /data/adb/ 或 /data/misc/keystore/omk/ 下的 keybox.xml。"),
         ) {
             row(key = "input") {
                 Column(
@@ -108,10 +111,10 @@ fun TargetScreen(
                             // 校验统一交给 viewModel.selectTarget（与写入边界同一份规则），
                             // 不合法时它会把原因写进 state.message 弹 toast。
                             if (viewModel.selectTarget(manual.trim())) {
-                                showToast("已使用手动路径")
+                                showToast(T("已使用手动路径"))
                             }
                         },
-                    ) { Text("使用此路径") }
+                    ) { Text(T("使用此路径")) }
                 }
             }
         }

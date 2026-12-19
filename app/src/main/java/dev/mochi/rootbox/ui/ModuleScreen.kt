@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -45,7 +48,7 @@ fun ModuleScreen(
 
     fun copyValue(value: String, label: String) {
         if (value.isBlank()) {
-            showToast("没有可复制的内容")
+            showToast(T("没有可复制的内容"))
             return
         }
         val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -73,41 +76,41 @@ fun ModuleScreen(
             tsInstalled && omkInstalled -> "TS + OMK"
             tsInstalled -> "Tricky Store"
             omkInstalled -> "Oh My Keymint"
-            else -> "密钥模块"
+            else -> T("密钥模块")
         },
-        subtitle = "模块与当前 keybox",
+        subtitle = T("模块与当前 keybox"),
         navigationIcon = navigationIcon,
     ) {
         mochiListSection(
             key = "module",
-            header = "模块",
-            footer = "Tricky Store 与 Oh My Keymint 只能同时运行一个；改动模块或 keybox 后通常需要重启设备。",
+            header = T("模块"),
+            footer = T("Tricky Store 与 Oh My Keymint 只能同时运行一个；改动模块或 keybox 后通常需要重启设备。"),
         ) {
             row(key = "status") {
                 val scheme = MochiTheme.colorScheme
                 val checking = state.moduleLoadChecking && load == null
                 val chip = when {
-                    checking -> "检测中"
-                    load == null -> "未检测"
+                    checking -> T("检测中")
+                    load == null -> T("未检测")
                     else -> load.headline
                 }
                 MochiListRow(
-                    title = "运行状态",
+                    title = T("运行状态"),
                     subtitle = when {
-                        checking -> "正在检测运行中的密钥服务…"
-                        load == null -> "点击下方「重新检测」"
+                        checking -> T("正在检测运行中的密钥服务…")
+                        load == null -> T("点击下方「重新检测」")
                         else -> load.detail
                     },
                     value = when {
-                        checking -> "检测中"
+                        checking -> T("检测中")
                         load == null -> "—"
                         load.tsRunning && load.omkRunning -> "TS + OMK"
                         load.tsRunning -> "Tricky Store"
                         load.omkRunning -> "Oh My Keymint"
-                        load.headline == "未安装" -> "未安装"
-                        load.headline == "已禁用" -> "已禁用"
-                        load.headline == "状态未知" -> "—"
-                        else -> "未运行"
+                        load.headline == T("未安装") -> T("未安装")
+                        load.headline == T("已禁用") -> T("已禁用")
+                        load.headline == T("状态未知") -> "—"
+                        else -> T("未运行")
                     },
                     destructive = load?.conflict == true,
                     status = {
@@ -117,14 +120,14 @@ fun ModuleScreen(
                                 checking || load == null -> scheme.surfaceVariant
                                 load.conflict -> scheme.errorContainer
                                 load.tsRunning || load.omkRunning -> scheme.primaryContainer
-                                load.headline == "未运行" || load.headline == "已禁用" -> scheme.tertiaryContainer
+                                load.headline == T("未运行") || load.headline == T("已禁用") -> scheme.tertiaryContainer
                                 else -> scheme.surfaceVariant
                             },
                             contentColor = when {
                                 checking || load == null -> scheme.onSurfaceVariant
                                 load.conflict -> scheme.onErrorContainer
                                 load.tsRunning || load.omkRunning -> scheme.onPrimaryContainer
-                                load.headline == "未运行" || load.headline == "已禁用" -> scheme.onTertiaryContainer
+                                load.headline == T("未运行") || load.headline == T("已禁用") -> scheme.onTertiaryContainer
                                 else -> scheme.onSurfaceVariant
                             },
                         )
@@ -134,8 +137,8 @@ fun ModuleScreen(
             if (load?.conflict == true) {
                 row(key = "conflict") {
                     MochiListRow(
-                        title = "检测到运行冲突",
-                        subtitle = "Tricky Store 与 Oh My Keymint 同时在运行。两者都会改写 KeyMint，请停用或卸载其中一个模块后重启设备。",
+                        title = T("检测到运行冲突"),
+                        subtitle = T("Tricky Store 与 Oh My Keymint 同时在运行。两者都会改写 KeyMint，请停用或卸载其中一个模块后重启设备。"),
                         destructive = true,
                         leading = { MochiLucideIcon("circle-exclamation-point") },
                     )
@@ -144,9 +147,9 @@ fun ModuleScreen(
             if (load?.pendingReboot == true) {
                 row(key = "pending-reboot") {
                     MochiListRow(
-                        title = "有未生效的模块更新",
-                        subtitle = "${load.pendingModules.joinToString("、")} 存在待重启生效的文件，重启后才会加载。",
-                        value = "待重启",
+                        title = T("有未生效的模块更新"),
+                        subtitle = tf("%s 存在待重启生效的文件，重启后才会加载。", load.pendingModules.joinToString(T("、"))),
+                        value = T("待重启"),
                         leading = { MochiLucideIcon("rotate-cw") },
                     )
                 }
@@ -160,18 +163,18 @@ fun ModuleScreen(
                     title = "Tricky Store",
                     subtitle = when {
                         !installed -> if (load?.tsResidualConfig == true) {
-                            "模块未安装，仅残留配置目录"
+                            T("模块未安装，仅残留配置目录")
                         } else {
-                            "未检测到模块目录"
+                            T("未检测到模块目录")
                         }
-                        !enabled -> "存在 disable / remove 标记"
-                        else -> version?.let { "v$it" } ?: module?.moduleName ?: "已安装"
+                        !enabled -> T("存在 disable / remove 标记")
+                        else -> version?.let { "v$it" } ?: module?.moduleName ?: T("已安装")
                     },
                     value = when {
-                        running -> "运行中"
-                        !installed -> "未安装"
-                        !enabled -> "已禁用"
-                        else -> "未运行"
+                        running -> T("运行中")
+                        !installed -> T("未安装")
+                        !enabled -> T("已禁用")
+                        else -> T("未运行")
                     },
                     destructive = running && load?.conflict == true,
                 )
@@ -193,7 +196,7 @@ fun ModuleScreen(
                             MochiActivityIndicator(size = 18.dp)
                             Spacer(Modifier.width(8.dp))
                         }
-                        Text(if (busy) "检测中…" else "重新检测")
+                        Text(if (busy) T("检测中…") else T("重新检测"))
                     }
                 }
             }
@@ -201,20 +204,20 @@ fun ModuleScreen(
 
         mochiListSection(
             key = "backups",
-            header = "备份",
-            footer = "替换 keybox 时留下的 .bak 文件，可预览、恢复或清理。",
+            header = T("备份"),
+            footer = T("替换 keybox 时留下的 .bak 文件，可预览、恢复或清理。"),
         ) {
             row(key = "entry") {
                 MochiListRow(
-                    title = "备份中心",
+                    title = T("备份中心"),
                     subtitle = when {
-                        state.root?.granted != true -> "需要 Root 权限才能读取 /data/adb"
-                        state.backupsLoading -> "正在扫描…"
-                        backupCount == null -> "点击查看"
-                        backupCount == 0 -> "没有备份文件"
-                        else -> "共 $backupCount 个备份"
+                        state.root?.granted != true -> T("需要 Root 权限才能读取 /data/adb")
+                        state.backupsLoading -> T("正在扫描…")
+                        backupCount == null -> T("点击查看")
+                        backupCount == 0 -> T("没有备份文件")
+                        else -> tf("共 %s 个备份", backupCount)
                     },
-                    value = "点击进入",
+                    value = T("点击进入"),
                     chevron = true,
                     leading = { MochiLucideIcon("archive") },
                     onClick = onOpenBackups,
@@ -224,37 +227,37 @@ fun ModuleScreen(
 
         mochiListSection(
             key = "target",
-            header = "替换目标",
-            footer = "所有下载都会写入这个路径，替换前自动备份。",
+            header = T("替换目标"),
+            footer = T("所有下载都会写入这个路径，替换前自动备份。"),
         ) {
             row(key = "path") {
                 MochiListRow(
                     title = "keybox.xml",
-                    subtitle = state.targetPath ?: "尚未确定",
-                    value = "更改",
+                    subtitle = state.targetPath ?: T("尚未确定"),
+                    value = T("更改"),
                     chevron = true,
                     onClick = onOpenTargets,
                 )
             }
             row(key = "candidates") {
                 MochiListRow(
-                    title = "候选路径",
-                    subtitle = if (candidates.isEmpty()) "未发现现有文件" else candidates.first().path,
-                    value = "${candidates.size} 个",
+                    title = T("候选路径"),
+                    subtitle = if (candidates.isEmpty()) T("未发现现有文件") else candidates.first().path,
+                    value = tf("%s 个", candidates.size),
                 )
             }
         }
 
         mochiListSection(
             key = "current",
-            header = "当前密钥",
-            footer = if (meta?.valid == false) "当前文件结构不完整，建议换一个有效密钥。" else null,
+            header = T("当前密钥"),
+            footer = if (meta?.valid == false) T("当前文件结构不完整，建议换一个有效密钥。") else null,
         ) {
             if (meta == null) {
                 row(key = "none") {
                     MochiListRow(
-                        title = "尚未读取",
-                        subtitle = state.currentError ?: "获得 Root 权限后会自动读取",
+                        title = T("尚未读取"),
+                        subtitle = state.currentError ?: T("获得 Root 权限后会自动读取"),
                         destructive = state.currentError != null,
                     )
                 }
@@ -262,13 +265,13 @@ fun ModuleScreen(
                 row(key = "device") {
                     MochiListRow(
                         title = "DeviceID",
-                        subtitle = meta.deviceId ?: "未声明",
+                        subtitle = meta.deviceId ?: T("未声明"),
                         trailing = {
                             MochiIconButton(
-                                onClick = { copyValue(meta.deviceId.orEmpty(), "已复制 DeviceID") },
+                                onClick = { copyValue(meta.deviceId.orEmpty(), T("已复制 DeviceID")) },
                                 style = MochiButtonStyle.Tonal,
                                 size = MochiButtonDefaults.IconSizeSmall,
-                            ) { MochiLucideIcon("copy", contentDescription = "复制 DeviceID") }
+                            ) { MochiLucideIcon("copy", contentDescription = T("复制 DeviceID")) }
                         },
                     )
                 }
@@ -277,7 +280,7 @@ fun ModuleScreen(
                     if (brand != null) {
                         val accent = Color(brand.color)
                         MochiListRow(
-                            title = "设备来源",
+                            title = T("设备来源"),
                             subtitle = meta.rkpManufacturer,
                             status = {
                                 StatusPill(
@@ -290,24 +293,24 @@ fun ModuleScreen(
                         )
                     } else {
                         MochiListRow(
-                            title = "设备来源",
-                            subtitle = meta.rkpManufacturer ?: "非 RKP 或证书扩展无厂商字段",
-                            value = "未知",
+                            title = T("设备来源"),
+                            subtitle = meta.rkpManufacturer ?: T("非 RKP 或证书扩展无厂商字段"),
+                            value = T("未知"),
                         )
                     }
                 }
                 row(key = "certs") {
                     MochiListRow(
-                        title = "证书",
+                        title = T("证书"),
                         subtitle = meta.algorithm?.uppercase(),
-                        value = "${meta.certificateCount} 张",
+                        value = tf("%s 张", meta.certificateCount),
                     )
                 }
                 row(key = "expiry") {
-                    MochiListRow("最早到期", value = meta.expiryText())
+                    MochiListRow(T("最早到期"), value = meta.expiryText())
                 }
                 row(key = "size") {
-                    MochiListRow("文件大小", value = formatBytes(meta.size.toLong()))
+                    MochiListRow(T("文件大小"), value = formatBytes(meta.size.toLong()))
                 }
                 row(key = "sha") {
                     // MochiListRow 的副标题是单行省略，64 位哈希会被截断，这里单独用可换行的等宽文本。
@@ -320,10 +323,10 @@ fun ModuleScreen(
                             Text("SHA-256", style = MochiTheme.textStyles.bodyLarge)
                             Spacer(Modifier.weight(1f))
                             MochiIconButton(
-                                onClick = { copyValue(meta.sha256, "已复制 SHA-256") },
+                                onClick = { copyValue(meta.sha256, T("已复制 SHA-256")) },
                                 style = MochiButtonStyle.Tonal,
                                 size = MochiButtonDefaults.IconSizeSmall,
-                            ) { MochiLucideIcon("copy", contentDescription = "复制 SHA-256") }
+                            ) { MochiLucideIcon("copy", contentDescription = T("复制 SHA-256")) }
                         }
                         Text(
                             meta.sha256,

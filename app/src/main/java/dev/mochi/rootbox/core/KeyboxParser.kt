@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.core
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayInputStream
@@ -29,7 +32,7 @@ data class KeyboxMeta(
     /** 厂商名对应的英文品牌与固定 Logo 色（未知厂商也返回清理后的英文原值与兜底色）。 */
     val rkpBrand: RkpBrand? get() = RkpBrandCatalog.resolve(rkpManufacturer)
 
-    fun expiryText(): String = earliestExpiry?.let { formatDate(it) } ?: "未知"
+    fun expiryText(): String = earliestExpiry?.let { formatDate(it) } ?: T("未知")
 
     companion object {
         private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -155,16 +158,16 @@ object KeyboxParser {
                 rkpManufacturer = null,
                 sha256 = sha,
                 size = bytes.size,
-                error = "XML 解析失败：${t.javaClass.simpleName}: ${t.message}",
+                error = tf("XML 解析失败：%s: %s", t.javaClass.simpleName, t.message),
             )
         }
 
         val error = when {
-            !sawRootTag -> "缺少 <AndroidAttestation> 根标签"
-            keyboxCount == 0 -> "没有 <Keybox> 节点"
-            privateKeys == 0 -> "没有可用的 <PrivateKey>"
-            certificates == 0 -> "没有可用的 <Certificate>"
-            pairMismatch -> "私钥与证书不匹配：写入后 Tricky Store 无法使用这份 keybox"
+            !sawRootTag -> T("缺少 <AndroidAttestation> 根标签")
+            keyboxCount == 0 -> T("没有 <Keybox> 节点")
+            privateKeys == 0 -> T("没有可用的 <PrivateKey>")
+            certificates == 0 -> T("没有可用的 <Certificate>")
+            pairMismatch -> T("私钥与证书不匹配：写入后 Tricky Store 无法使用这份 keybox")
             else -> null
         }
 

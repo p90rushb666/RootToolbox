@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.data
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import dev.mochi.rootbox.core.DiagLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -13,7 +16,7 @@ import java.net.URL
 import java.security.MessageDigest
 
 /** 用户主动取消下载：不算网络失败，不写错误日志。 */
-class DownloadCancelledException : Exception("下载已取消")
+class DownloadCancelledException : Exception(T("下载已取消"))
 
 object Http {
 
@@ -38,7 +41,7 @@ object Http {
     private fun checkedUrl(raw: String): URL {
         val url = URL(raw)
         require(url.protocol.equals("https", true)) {
-            "只允许 https 地址，已拒绝 ${url.protocol}://${url.host}"
+            tf("只允许 https 地址，已拒绝 %s://%s", url.protocol, url.host)
         }
         return url
     }
@@ -66,10 +69,10 @@ object Http {
                 val location = connection.getHeaderField("Location")
                 connection.disconnect()
                 if (location.isNullOrBlank()) {
-                    throw HttpException("HTTP $code 但缺少 Location 头，已中止")
+                    throw HttpException(tf("HTTP %s 但缺少 Location 头，已中止", code))
                 }
                 if (++redirects > MAX_REDIRECTS) {
-                    throw HttpException("重定向次数超过 $MAX_REDIRECTS，已中止（可能存在重定向循环）")
+                    throw HttpException(tf("重定向次数超过 %s，已中止（可能存在重定向循环）", MAX_REDIRECTS))
                 }
                 // URL(base, location)：location 为绝对地址时直接取，为相对地址时按 base 解析
                 current = checkedUrl(URL(current, location).toString())
@@ -151,7 +154,7 @@ object Http {
             val total = connection.contentLengthLong.takeIf { it > 0 } ?: -1L
             // 响应头先拦一道；同时避免 total 超过 Int.MAX 时 (toInt) 溢出成负数。
             if (total > maxBytes) {
-                throw HttpException("响应过大（$total 字节，上限 $maxBytes），已中止")
+                throw HttpException(tf("响应过大（%s 字节，上限 %s），已中止", total, maxBytes))
             }
             val startedAt = System.currentTimeMillis()
             val initialSize = if (total in 1..Int.MAX_VALUE.toLong()) total.toInt() else 16 * 1024
@@ -165,7 +168,7 @@ object Http {
                     // 用户取消时协程不再 active；抛专用异常，不记网络失败日志。
                     if (isCancelled()) throw DownloadCancelledException()
                     if (System.currentTimeMillis() - startedAt > totalTimeoutMs) {
-                        throw HttpException("请求超过总时限 ${totalTimeoutMs / 1000} 秒，已中止")
+                        throw HttpException(tf("请求超过总时限 %s 秒，已中止", totalTimeoutMs / 1000))
                     }
                     val read = try {
                         input.read(buffer)
@@ -184,7 +187,7 @@ object Http {
                     readTotal += read
                     // 没有 Content-Length 的响应也要在读取过程中拦住，防止无限流把内存吃爆。
                     if (readTotal > maxBytes) {
-                        throw HttpException("响应超过 $maxBytes 字节上限，已中止")
+                        throw HttpException(tf("响应超过 %s 字节上限，已中止", maxBytes))
                     }
                     output.write(buffer, 0, read)
                     // 每 16KB 回调一次太密（50MB ≈ 3000 次，每次都驱动界面重组），限制到 5 次/秒。
@@ -246,7 +249,7 @@ object Http {
             }
             val total = connection.contentLengthLong.takeIf { it > 0 } ?: -1L
             if (total > maxBytes) {
-                throw HttpException("响应过大（$total 字节，上限 $maxBytes），已中止")
+                throw HttpException(tf("响应过大（%s 字节，上限 %s），已中止", total, maxBytes))
             }
             val startedAt = System.currentTimeMillis()
             val digest = MessageDigest.getInstance("SHA-256")
@@ -259,7 +262,7 @@ object Http {
                     while (true) {
                         if (isCancelled()) throw DownloadCancelledException()
                         if (System.currentTimeMillis() - startedAt > totalTimeoutMs) {
-                            throw HttpException("下载超过总时限 ${totalTimeoutMs / 1000} 秒，已中止")
+                            throw HttpException(tf("下载超过总时限 %s 秒，已中止", totalTimeoutMs / 1000))
                         }
                         val read = try {
                             input.read(buffer)
@@ -275,7 +278,7 @@ object Http {
                         }
                         readTotal += read
                         if (readTotal > maxBytes) {
-                            throw HttpException("响应超过 $maxBytes 字节上限，已中止")
+                            throw HttpException(tf("响应超过 %s 字节上限，已中止", maxBytes))
                         }
                         out.write(buffer, 0, read)
                         digest.update(buffer, 0, read)

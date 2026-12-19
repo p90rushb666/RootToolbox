@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -74,11 +77,11 @@ fun AttestationScreen(
     var showRevocationDialog by remember { mutableStateOf(false) }
 
     MochiLazyCompactTitleScaffold(
-        title = "密钥检测",
+        title = T("密钥检测"),
         subtitle = when {
-            running -> "检测中…"
-            result == null -> "尚未检测"
-            else -> "检测于 ${AttestationChecker.formatTime(result.checkedAt)}"
+            running -> T("检测中…")
+            result == null -> T("尚未检测")
+            else -> tf("检测于 %s", AttestationChecker.formatTime(result.checkedAt))
         },
         navigationIcon = navigationIcon,
         listState = listState,
@@ -92,7 +95,7 @@ fun AttestationScreen(
                 enabled = !running,
                 navId = "attestation.refresh",
                 contentKey = "refresh",
-            ) { BarRefreshGlyph(running, "重新检测") }
+            ) { BarRefreshGlyph(running, T("重新检测")) }
         },
     ) {
         if (running) {
@@ -100,8 +103,8 @@ fun AttestationScreen(
             item(key = "running") {
                 MochiStatusCard(
                     icon = "refresh-cw",
-                    title = "检测中",
-                    summary = "正在生成一次性密钥并校验证书链，请稍候…",
+                    title = T("检测中"),
+                    summary = T("正在生成一次性密钥并校验证书链，请稍候…"),
                     container = scheme.surfaceContainer,
                     content = scheme.onSurfaceVariant,
                     trailing = { MochiActivityIndicator(size = 22.dp) },
@@ -111,8 +114,8 @@ fun AttestationScreen(
             item(key = "idle") {
                 MochiStatusCard(
                     icon = "shield-check",
-                    title = "未检测",
-                    summary = "点右上角刷新按钮，或回到首页点「检测」开始。",
+                    title = T("未检测"),
+                    summary = T("点右上角刷新按钮，或回到首页点「检测」开始。"),
                     container = scheme.surfaceContainer,
                     content = scheme.onSurfaceVariant,
                 )
@@ -126,14 +129,14 @@ fun AttestationScreen(
                 item(key = "revocation-outdated") {
                     MochiStatusCard(
                         icon = "circle-exclamation-point",
-                        title = "需要更新吊销列表",
+                        title = T("需要更新吊销列表"),
                         summary = buildString {
                             if (result.revocationAt == null) {
-                                append("还没有获取过 Google 吊销列表，无法确认证书是否已被吊销。")
+                                append(T("还没有获取过 Google 吊销列表，无法确认证书是否已被吊销。"))
                             } else {
-                                append("吊销列表已超过 24 小时未更新（上次 ${AttestationChecker.formatTime(result.revocationAt)}），吊销状态可能不是最新。")
+                                append(tf("吊销列表已超过 24 小时未更新（上次 %s），吊销状态可能不是最新。", AttestationChecker.formatTime(result.revocationAt)))
                             }
-                            append("建议点右侧按钮更新；不更新也可以继续查看下面的结论。")
+                            append(T("建议点右侧按钮更新；不更新也可以继续查看下面的结论。"))
                         },
                         container = scheme.errorContainer,
                         content = scheme.onErrorContainer,
@@ -151,7 +154,7 @@ fun AttestationScreen(
                             ) {
                                 MochiLucideIcon(
                                     if (state.revocationUpdating) "x" else "rotate-cw",
-                                    contentDescription = if (state.revocationUpdating) "取消获取" else "获取最新吊销列表",
+                                    contentDescription = if (state.revocationUpdating) T("取消获取") else T("获取最新吊销列表"),
                                 )
                             }
                         },
@@ -196,10 +199,10 @@ fun AttestationScreen(
             }
 
             if (result.error != null) {
-                mochiListSection(key = "error", header = "结论") {
+                mochiListSection(key = "error", header = T("结论")) {
                     row(key = "error-value") {
                         MochiListRow(
-                            title = "无法确认为有效密钥",
+                            title = T("无法确认为有效密钥"),
                             subtitle = result.error,
                             destructive = true,
                             leading = { MochiLucideIcon("circle-exclamation-point") },
@@ -211,8 +214,8 @@ fun AttestationScreen(
             if (showDetails && result.certs.isNotEmpty()) {
                 mochiListSection(
                     key = "chain",
-                    header = "证书链",
-                    footer = "从该密钥的证书开始，每个证书均由链中下一个证书签名，到根证书为止。",
+                    header = T("证书链"),
+                    footer = T("从该密钥的证书开始，每个证书均由链中下一个证书签名，到根证书为止。"),
                 ) {
                     result.certs.forEach { cert ->
                         row(key = "cert-${cert.index}") {
@@ -221,13 +224,13 @@ fun AttestationScreen(
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 14.dp),
                             ) {
-                                CertLine("使用者", cert.subject)
-                                CertLine("不早于", AttestationChecker.formatTime(cert.notBefore))
-                                CertLine("不晚于", AttestationChecker.formatTime(cert.notAfter))
-                                CertLine("序列号", cert.serial, monospace = true)
+                                CertLine(T("使用者"), cert.subject)
+                                CertLine(T("不早于"), AttestationChecker.formatTime(cert.notBefore))
+                                CertLine(T("不晚于"), AttestationChecker.formatTime(cert.notAfter))
+                                CertLine(T("序列号"), cert.serial, monospace = true)
                                 CertLine(
-                                    "有效性",
-                                    if (cert.valid) "有效" else "无效 - ${cert.problems.joinToString("; ")}",
+                                    T("有效性"),
+                                    if (cert.valid) T("有效") else tf("无效 - %s", cert.problems.joinToString("; ")),
                                     color = if (cert.valid) scheme.onSurfaceVariant else scheme.error,
                                 )
                             }
@@ -235,20 +238,20 @@ fun AttestationScreen(
                     }
                 }
 
-                mochiListSection(key = "tee", header = "可信执行环境与指纹") {
+                mochiListSection(key = "tee", header = T("可信执行环境与指纹")) {
                     row(key = "tee-value") {
                         MochiListRow(
-                            title = "可信执行环境",
-                            value = result.teeStatus ?: "未知",
-                            destructive = result.teeStatus?.startsWith("异常") == true,
+                            title = T("可信执行环境"),
+                            value = result.teeStatus ?: T("未知"),
+                            destructive = result.teeStatus?.startsWith(T("异常"), ignoreCase = true) == true,
                         )
                     }
                     row(key = "fingerprint-value") {
-                        WrappedValueRow("构建指纹", result.fingerprint)
+                        WrappedValueRow(T("构建指纹"), result.fingerprint)
                     }
                 }
 
-                mochiListSection(key = "trust-root", header = "信任根与质询") {
+                mochiListSection(key = "trust-root", header = T("信任根与质询")) {
                     row(key = "boot-key") {
                         WrappedValueRow(
                             "VerifiedBootKey",
@@ -266,36 +269,36 @@ fun AttestationScreen(
                     row(key = "boot-state") {
                         MochiListRow(
                             title = "VerifiedBootState",
-                            value = result.verifiedBootState ?: "未知",
+                            value = result.verifiedBootState ?: T("未知"),
                         )
                     }
                     row(key = "device-locked") {
                         MochiListRow(
                             title = "deviceLocked",
-                            value = result.deviceLocked?.toString() ?: "未知",
+                            value = result.deviceLocked?.toString() ?: T("未知"),
                         )
                     }
                     row(key = "challenge-value") {
-                        WrappedValueRow("认证质询", result.challenge ?: "—")
+                        WrappedValueRow(T("认证质询"), result.challenge ?: "—")
                     }
                 }
 
                 mochiListSection(
                     key = "revocation",
-                    header = "吊销状态",
-                    footer = "吊销列表来自 Google 官方接口（android.googleapis.com/attestation/status），缓存在本机；超过 24 小时会提示更新。国内网络访问 Google 可能需要 VPN。",
+                    header = T("吊销状态"),
+                    footer = T("吊销列表来自 Google 官方接口（android.googleapis.com/attestation/status），缓存在本机；超过 24 小时会提示更新。国内网络访问 Google 可能需要 VPN。"),
                 ) {
                     row(key = "revocation-value") {
-                        val revoked = result.revocation?.contains("已吊销") == true
+                        val revoked = result.revocation?.contains(T("已吊销"), ignoreCase = true) == true
                         val unknown = result.revocationAt == null
                         MochiListRow(
-                            title = "证书吊销校验",
-                            subtitle = result.revocation ?: "未校验",
+                            title = T("证书吊销校验"),
+                            subtitle = result.revocation ?: T("未校验"),
                             value = when {
-                                revoked -> "已吊销"
-                                unknown -> "未校验"
-                                result.revocationStale -> "已过期"
-                                else -> "通过"
+                                revoked -> T("已吊销")
+                                unknown -> T("未校验")
+                                result.revocationStale -> T("已过期")
+                                else -> T("通过")
                             },
                             destructive = revoked,
                             trailing = {
@@ -312,7 +315,7 @@ fun AttestationScreen(
                                 ) {
                                     MochiLucideIcon(
                                         if (state.revocationUpdating) "x" else "rotate-cw",
-                                        contentDescription = if (state.revocationUpdating) "取消获取" else "获取最新吊销列表",
+                                        contentDescription = if (state.revocationUpdating) T("取消获取") else T("获取最新吊销列表"),
                                     )
                                 }
                             },
@@ -321,8 +324,8 @@ fun AttestationScreen(
                     if (state.revocationUpdating) {
                         row(key = "revocation-updating") {
                             MochiListRow(
-                                title = "正在获取最新吊销列表…",
-                                subtitle = "点右侧 × 可中断",
+                                title = T("正在获取最新吊销列表…"),
+                                subtitle = T("点右侧 × 可中断"),
                                 loading = true,
                             )
                         }
@@ -332,11 +335,11 @@ fun AttestationScreen(
 
         }
 
-        mochiListSection(key = "credit", header = "来源") {
+        mochiListSection(key = "credit", header = T("来源")) {
             row(key = "note") {
                 MochiListRow(
-                    title = "检测在本机完成",
-                    subtitle = "不读取 keybox.xml、不需要 Root；证书不上传，仅联网核对吊销列表。",
+                    title = T("检测在本机完成"),
+                    subtitle = T("不读取 keybox.xml、不需要 Root；证书不上传，仅联网核对吊销列表。"),
                 )
             }
             // 开源署名放在页面最底部，符合参考项目的要求。
@@ -344,7 +347,7 @@ fun AttestationScreen(
                 MochiListRow(
                     title = "KeyAttestation",
                     subtitle = KEY_ATTESTATION_PROJECT,
-                    value = "打开",
+                    value = T("打开"),
                     chevron = true,
                     leading = { MochiLucideIcon("shield-check") },
                     onClick = {
@@ -353,7 +356,7 @@ fun AttestationScreen(
                                 Intent(Intent.ACTION_VIEW, Uri.parse(KEY_ATTESTATION_PROJECT))
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                             )
-                        }.onFailure { showToast("没有可打开链接的应用") }
+                        }.onFailure { showToast(T("没有可打开链接的应用")) }
                     },
                 )
             }
@@ -364,13 +367,13 @@ fun AttestationScreen(
     MochiDialog(
         visible = showRevocationDialog,
         onDismissRequest = { showRevocationDialog = false },
-        title = "获取最新吊销列表",
-        message = "需要访问 Google 服务器（android.googleapis.com/attestation/status）。\n\n" +
-            "国内网络可能需要 VPN 才能成功；获取失败时会保留现有缓存，不会影响已有结论。",
+        title = T("获取最新吊销列表"),
+        message = T("需要访问 Google 服务器（android.googleapis.com/attestation/status）。\n\n") +
+            T("国内网络可能需要 VPN 才能成功；获取失败时会保留现有缓存，不会影响已有结论。"),
         actions = persistentListOf(
-            MochiDialogAction("取消", MochiDialogActionRole.Cancel),
+            MochiDialogAction(T("取消"), MochiDialogActionRole.Cancel),
             MochiDialogAction(
-                label = "获取",
+                label = T("获取"),
                 role = MochiDialogActionRole.Primary,
                 onClick = {
                     showRevocationDialog = false
@@ -385,7 +388,7 @@ private fun gradeTone(
     result: AttestationResult,
     scheme: MochiColorScheme,
 ): Pair<Color, Color> = when {
-    result.error != null && result.grade == "无法认证" -> scheme.errorContainer to scheme.onErrorContainer
+    result.error != null && result.grade == T("无法认证") -> scheme.errorContainer to scheme.onErrorContainer
     result.rootKind == RootKind.GOOGLE || result.rootKind == RootKind.GOOGLE_RKP ->
         scheme.primaryContainer to scheme.onPrimaryContainer
     result.rootKind == RootKind.UNKNOWN || result.rootKind == RootKind.FAILED ->

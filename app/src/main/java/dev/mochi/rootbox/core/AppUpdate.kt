@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.core
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import dev.mochi.rootbox.data.Http
 import org.json.JSONObject
 
@@ -65,11 +68,11 @@ object AppUpdateChecker {
         val msg = t.message.orEmpty()
         return when {
             msg.contains("403") || msg.contains("rate limit", ignoreCase = true) ->
-                "GitHub API 访问受限（可能是限流），请稍后再试，或直接前往 Releases 页面查看。"
-            msg.contains("404") -> "没有找到 Release 记录，请前往项目仓库查看。"
+                T("GitHub API 访问受限（可能是限流），请稍后再试，或直接前往 Releases 页面查看。")
+            msg.contains("404") -> T("没有找到 Release 记录，请前往项目仓库查看。")
             msg.contains("timeout", ignoreCase = true) || msg.contains("timed out", ignoreCase = true) ->
-                "检查更新超时，请检查网络后重试。"
-            else -> "检查更新失败：${t.message ?: t.javaClass.simpleName}"
+                T("检查更新超时，请检查网络后重试。")
+            else -> tf("检查更新失败：%s", t.message ?: t.javaClass.simpleName)
         }
     }
 }

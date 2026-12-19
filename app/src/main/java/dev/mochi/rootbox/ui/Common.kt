@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -71,24 +74,24 @@ private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 private val dateTimeFormat = SimpleDateFormat("MM-dd HH:mm", Locale.US)
 
 fun formatDate(epochMillis: Long?): String {
-    if (epochMillis == null || epochMillis <= 0) return "未知"
+    if (epochMillis == null || epochMillis <= 0) return T("未知")
     return synchronized(dateFormat) { dateFormat.format(Date(epochMillis)) }
 }
 
 fun formatDateTime(epochMillis: Long?): String {
-    if (epochMillis == null || epochMillis <= 0) return "未知"
+    if (epochMillis == null || epochMillis <= 0) return T("未知")
     return synchronized(dateTimeFormat) { dateTimeFormat.format(Date(epochMillis)) }
 }
 
 fun relativeTime(epochMillis: Long?): String {
-    if (epochMillis == null || epochMillis <= 0) return "未知"
+    if (epochMillis == null || epochMillis <= 0) return T("未知")
     val diff = System.currentTimeMillis() - epochMillis
     val minutes = diff / 60_000
     return when {
-        minutes < 1 -> "刚刚"
-        minutes < 60 -> "$minutes 分钟前"
-        minutes < 60 * 24 -> "${minutes / 60} 小时前"
-        minutes < 60 * 24 * 30 -> "${minutes / (60 * 24)} 天前"
+        minutes < 1 -> T("刚刚")
+        minutes < 60 -> tf("%s 分钟前", minutes)
+        minutes < 60 * 24 -> tf("%s 小时前", minutes / 60)
+        minutes < 60 * 24 * 30 -> tf("%s 天前", minutes / (60 * 24))
         else -> formatDate(epochMillis)
     }
 }
@@ -277,9 +280,9 @@ fun RkpBrandPill(
 fun GreenChip(rating: GreenRating) {
     val scheme = MochiTheme.colorScheme
     when (rating) {
-        GreenRating.THREE_GREEN -> StatusPill("三绿", scheme.primaryContainer, scheme.onPrimaryContainer)
-        GreenRating.NOT_THREE -> StatusPill("非三绿", scheme.secondaryContainer, scheme.onSecondaryContainer)
-        GreenRating.UNVERIFIED -> StatusPill("三绿未验证", scheme.surfaceVariant, scheme.onSurfaceVariant)
+        GreenRating.THREE_GREEN -> StatusPill(T("三绿"), scheme.primaryContainer, scheme.onPrimaryContainer)
+        GreenRating.NOT_THREE -> StatusPill(T("非三绿"), scheme.secondaryContainer, scheme.onSecondaryContainer)
+        GreenRating.UNVERIFIED -> StatusPill(T("三绿未验证"), scheme.surfaceVariant, scheme.onSurfaceVariant)
     }
 }
 
@@ -287,10 +290,10 @@ fun GreenChip(rating: GreenRating) {
 fun StatusChip(item: KeyboxItem) {
     val scheme = MochiTheme.colorScheme
     when (item.status) {
-        KeyboxStatus.USABLE -> StatusPill(item.statusLabel, scheme.primaryContainer, scheme.onPrimaryContainer)
-        KeyboxStatus.EXPIRED -> StatusPill(item.statusLabel, scheme.errorContainer, scheme.onErrorContainer)
-        KeyboxStatus.REVOKED -> StatusPill(item.statusLabel, scheme.error, scheme.onError)
-        KeyboxStatus.UNKNOWN -> StatusPill(item.statusLabel, scheme.surfaceVariant, scheme.onSurfaceVariant)
+        KeyboxStatus.USABLE -> StatusPill(item.displayStatusLabel(), scheme.primaryContainer, scheme.onPrimaryContainer)
+        KeyboxStatus.EXPIRED -> StatusPill(item.displayStatusLabel(), scheme.errorContainer, scheme.onErrorContainer)
+        KeyboxStatus.REVOKED -> StatusPill(item.displayStatusLabel(), scheme.error, scheme.onError)
+        KeyboxStatus.UNKNOWN -> StatusPill(item.displayStatusLabel(), scheme.surfaceVariant, scheme.onSurfaceVariant)
     }
 }
 
@@ -352,7 +355,7 @@ fun ExpiryGauge(expiresAt: Long, nowMs: Long, modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.width(10.dp))
         Text(
-            text = if (expired) "已过期" else "剩余 ${days}d %02d:%02d:%02d".format(hours, minutes, seconds),
+            text = if (expired) T("已过期") else tf("剩余 %sd %%02d:%%02d:%%02d", days).format(hours, minutes, seconds),
             style = MochiTheme.textStyles.footnote,
             color = color,
         )
@@ -389,7 +392,7 @@ fun KeyboxStarButton(
             "star",
             style = if (selected) MochiIconStyle.Filled else MochiIconStyle.Outline,
             tint = tint,
-            contentDescription = contentDescription ?: if (selected) "取消收藏" else "收藏",
+            contentDescription = contentDescription ?: if (selected) T("取消收藏") else T("收藏"),
         )
     }
 }

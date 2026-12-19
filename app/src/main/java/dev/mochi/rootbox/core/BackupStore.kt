@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.core
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -80,7 +83,7 @@ object BackupStore {
     suspend fun scan(targetPath: String?, savedTarget: String?, rootAvailable: Boolean): BackupScan {
         val dirs = directories(targetPath, savedTarget)
         if (!rootAvailable) {
-            return BackupScan(directories = dirs, warnings = listOf("未获得 Root 权限，无法读取备份目录"), rootAvailable = false)
+            return BackupScan(directories = dirs, warnings = listOf(T("未获得 Root 权限，无法读取备份目录")), rootAvailable = false)
         }
         // 解析每个备份都要跑一次私钥↔证书验签，几十个备份累计起来不能压在主线程上。
         return withContext(Dispatchers.IO) { scanBlocking(dirs) }
@@ -110,12 +113,12 @@ object BackupStore {
             return BackupScan(
                 entries = emptyList(),
                 directories = dirs,
-                warnings = listOf("备份列表输出超过 8MB 上限，结果已放弃。请先清理部分旧备份后重试。"),
+                warnings = listOf(T("备份列表输出超过 8MB 上限，结果已放弃。请先清理部分旧备份后重试。")),
                 rootAvailable = true,
             )
         }
         if (!result.ok) {
-            warnings += "读取备份目录失败：${result.brief()}"
+            warnings += tf("读取备份目录失败：%s", result.brief())
             DiagLog.warn("backup", "扫描失败 ${result.brief()}")
         }
 
@@ -134,7 +137,7 @@ object BackupStore {
             val body = if (lines.hasNext()) lines.next() else ""
             val bytes = runCatching { Base64.decode(body, Base64.DEFAULT) }.getOrNull()
             if (bytes == null || bytes.isEmpty()) {
-                warnings += "无法读取 $path"
+                warnings += tf("无法读取 %s", path)
                 continue
             }
             val fileName = path.substringAfterLast('/')
@@ -170,7 +173,7 @@ object BackupStore {
      * older backup must not be the one operation that skips those guarantees.
      */
     suspend fun restore(target: String, entry: BackupEntry, onProgress: suspend (InstallProgress) -> Unit): InstallResult {
-        onProgress(InstallProgress("读取备份文件", 0.02f))
+        onProgress(InstallProgress(T("读取备份文件"), 0.02f))
         // sensitive：备份内容是完整 keybox（含私钥），不能进日志。
         // 必须走 base64 二进制通道：之前用 `cat` 走 String(UTF-8)，非法 UTF-8 字节会被替换成
         // U+FFFD，再 toByteArray 时摘要就变了 —— 合法的非 UTF-8 备份会被误判「内容已变化」。
@@ -184,11 +187,11 @@ object BackupStore {
         if (decoded == null || decoded.isEmpty()) {
             return InstallResult(
                 success = false,
-                title = "无法读取备份",
+                title = T("无法读取备份"),
                 detail = if (read.truncated) {
-                    "备份文件过大，读取输出超过上限。"
+                    T("备份文件过大，读取输出超过上限。")
                 } else {
-                    "读取 ${entry.path} 失败：${read.brief()}"
+                    tf("读取 %s 失败：%s", entry.path, read.brief())
                 },
                 target = target,
                 backupPath = null,
@@ -200,8 +203,8 @@ object BackupStore {
         if (!actual.equals(entry.sha256, ignoreCase = true)) {
             return InstallResult(
                 success = false,
-                title = "备份内容已变化",
-                detail = "扫描时记录的 SHA-256 与当前文件不一致（期望 ${entry.sha256.take(16)}… / 实际 ${actual.take(16)}…），已中止。",
+                title = T("备份内容已变化"),
+                detail = tf("扫描时记录的 SHA-256 与当前文件不一致（期望 %s… / 实际 %s…），已中止。", entry.sha256.take(16), actual.take(16)),
                 target = target,
                 backupPath = null,
                 sha256 = actual,
@@ -229,7 +232,7 @@ object BackupStore {
             entries.joinToString("\n") { "[ -f ${shQuote(it.path)} ] && printf 'LEFT|%s\\n' ${shQuote(it.path)}" },
         )
         check.out.lineSequence().filter { it.startsWith("LEFT|") }.forEach {
-            failures += "仍存在：${it.removePrefix("LEFT|")}"
+            failures += tf("仍存在：%s", it.removePrefix("LEFT|"))
         }
         val removed = entries.size - failures.size
         DiagLog.info("backup", "删除 $removed/${entries.size} 个备份")

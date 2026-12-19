@@ -1,5 +1,7 @@
 package dev.mochi.rootbox.core
 
+import dev.mochi.rootbox.i18n.T
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -50,7 +52,7 @@ class DexoptService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        startForeground(NOTIFICATION_ID, buildNotification(DexoptRuntime(message = "准备编译…")))
+        startForeground(NOTIFICATION_ID, buildNotification(DexoptRuntime(message = T("准备编译…"))))
         collector = scope.launch {
             DexoptRunner.state.collect { runtime ->
                 if (runtime.running) sawRunning = true
@@ -69,7 +71,7 @@ class DexoptService : Service() {
         // 但通知已经在 stopForeground 里被移除——这里重新持有前台通知并重置状态，
         // 否则第二次 / 继续编译时会「无法创建通知」。
         sawRunning = false
-        startForeground(NOTIFICATION_ID, buildNotification(DexoptRuntime(message = "准备编译…")))
+        startForeground(NOTIFICATION_ID, buildNotification(DexoptRuntime(message = T("准备编译…"))))
         return START_NOT_STICKY
     }
 
@@ -85,10 +87,10 @@ class DexoptService : Service() {
         if (manager.getNotificationChannel(CHANNEL_ID) == null) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "dex2oat 编译",
+                T("dex2oat 编译"),
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
-                description = "显示 dex2oat 编译进度"
+                description = T("显示 dex2oat 编译进度")
                 setShowBadge(false)
                 enableVibration(false)
                 setSound(null, null)
@@ -106,12 +108,12 @@ class DexoptService : Service() {
             Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val title = if (runtime.running) "dex2oat 编译中" else "dex2oat 已结束"
+        val title = if (runtime.running) T("dex2oat 编译中") else T("dex2oat 已结束")
         val text = when {
             runtime.running && runtime.currentLabel != null ->
                 "${runtime.currentLabel} · ${runtime.done + runtime.failed}/${runtime.total}"
             runtime.message != null -> runtime.message
-            else -> "准备中"
+            else -> T("准备中")
         }
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_dexopt)

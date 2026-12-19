@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.core
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.content.Context
 import dev.mochi.rootbox.data.Http
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +77,7 @@ object ModuleUpdateChecker {
 
     /** 一次 su 扫描所有 module.prop，避免每个模块起一个进程。 */
     suspend fun scan(rootAvailable: Boolean): Pair<List<InstalledModule>, String?> {
-        if (!rootAvailable) return emptyList<InstalledModule>() to "未获得 Root 权限，无法读取 /data/adb/modules"
+        if (!rootAvailable) return emptyList<InstalledModule>() to T("未获得 Root 权限，无法读取 /data/adb/modules")
 
         val result = Shell.su(
             """
@@ -87,7 +90,7 @@ object ModuleUpdateChecker {
             echo SCAN_END
             """.trimIndent(),
         )
-        if (!result.ok) return emptyList<InstalledModule>() to "读取模块目录失败：${result.brief()}"
+        if (!result.ok) return emptyList<InstalledModule>() to tf("读取模块目录失败：%s", result.brief())
 
         val modules = mutableListOf<InstalledModule>()
         var currentPath: String? = null
@@ -174,7 +177,7 @@ object ModuleUpdateChecker {
 
     private suspend fun resolve(module: InstalledModule, githubLimited: AtomicBoolean): ModuleUpdateItem {
         if (module.updateJson.isNullOrBlank()) {
-            return ModuleUpdateItem(module, error = "模块未提供 updateJson，无法自动检查更新")
+            return ModuleUpdateItem(module, error = T("模块未提供 updateJson，无法自动检查更新"))
         }
 
         var jsonVersion: String? = null
@@ -191,7 +194,7 @@ object ModuleUpdateChecker {
             // 取消不能当成「读取失败」：会被写进 30 秒负缓存，还会让调用方以为检查已完成。
             throw t
         } catch (t: Throwable) {
-            jsonError = "updateJson 读取失败：${t.javaClass.simpleName}: ${t.message}"
+            jsonError = tf("updateJson 读取失败：%s: %s", t.javaClass.simpleName, t.message)
             DiagLog.warn("update", "${module.id} updateJson 失败：${t.message}")
         }
 
@@ -261,7 +264,7 @@ object ModuleUpdateChecker {
             if (jsonVersion != null || jsonCode != null || jsonZip != null) add("updateJson")
         }
         if (latestVersion == null && latestCode == null && zip == null) {
-            return ModuleUpdateItem(module, error = jsonError ?: "更新源未返回版本信息")
+            return ModuleUpdateItem(module, error = jsonError ?: T("更新源未返回版本信息"))
         }
 
         // 只要有任一来源可用就允许下载；updateJson 的失败降级为提示，不阻断用户。

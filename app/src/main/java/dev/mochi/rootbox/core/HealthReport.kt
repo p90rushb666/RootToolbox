@@ -1,22 +1,29 @@
 package dev.mochi.rootbox.core
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 /** 体检项的灯色。排序也按此顺序：先处理异常，再看提醒，最后是正常项。 */
-enum class CheckTone(val label: String) {
+enum class CheckTone(private val labelZh: String) {
     BAD("异常"),
     WARN("注意"),
     UNKNOWN("未确认"),
-    OK("正常"),
+    OK("正常");
+
+    val label: String get() = T(labelZh)
 }
 
 /** 体检项上可执行的跳转动作，由界面路由到对应页面 / 标签。 */
-enum class HealthAction(val label: String) {
-    ENVIRONMENT("运行环境"),
+enum class HealthAction(private val labelZh: String) {
+    ENVIRONMENT(T("运行环境")),
     MODULE("密钥模块"),
     BACKUP("备份中心"),
     KEYS("密钥库"),
     ATTESTATION("密钥检测"),
     SETTINGS("设置"),
-    DIAGNOSTICS("诊断"),
+    DIAGNOSTICS("诊断");
+
+    val label: String get() = T(labelZh)
 }
 
 data class HealthCheckItem(
@@ -49,18 +56,18 @@ data class HealthReport(
 
     val headline: String
         get() = when (overall) {
-            CheckTone.OK -> "一切正常"
-            CheckTone.WARN -> "有 $warnCount 项需要注意"
-            CheckTone.BAD -> "有 $badCount 项需要处理"
-            CheckTone.UNKNOWN -> "部分项目尚未确认"
+            CheckTone.OK -> T("一切正常")
+            CheckTone.WARN -> tf("有 %s 项需要注意", warnCount)
+            CheckTone.BAD -> tf("有 %s 项需要处理", badCount)
+            CheckTone.UNKNOWN -> T("部分项目尚未确认")
         }
 
     val summaryLine: String
         get() = buildString {
-            append("异常 $badCount")
-            append(" · 注意 $warnCount")
-            append(" · 正常 $okCount")
-            if (unknownCount > 0) append(" · 未确认 $unknownCount")
+            append(tf("异常 %s", badCount))
+            append(tf(" · 注意 %s", warnCount))
+            append(tf(" · 正常 %s", okCount))
+            if (unknownCount > 0) append(tf(" · 未确认 %s", unknownCount))
         }
 }
 
@@ -109,33 +116,33 @@ object HealthChecker {
             input.rootChecking || root == null && input.scan == null && input.currentError == null ->
                 HealthCheckItem(
                     id = "root",
-                    title = "Root 授权",
+                    title = T("Root 授权"),
                     tone = CheckTone.UNKNOWN,
-                    summary = if (input.rootChecking) "正在检测…" else "尚未检测",
+                    summary = if (input.rootChecking) T("正在检测…") else T("尚未检测"),
                     action = HealthAction.ENVIRONMENT,
                 )
             root == null -> HealthCheckItem(
                 id = "root",
-                title = "Root 授权",
+                title = T("Root 授权"),
                 tone = CheckTone.UNKNOWN,
-                summary = input.currentError ?: "尚未检测",
+                summary = input.currentError ?: T("尚未检测"),
                 action = HealthAction.ENVIRONMENT,
             )
             root.granted -> HealthCheckItem(
                 id = "root",
-                title = "Root 授权",
+                title = T("Root 授权"),
                 tone = CheckTone.OK,
-                summary = "已授权 · ${root.manager}",
+                summary = tf("已授权 · %s", root.manager),
                 detail = listOfNotNull(root.uid, root.suPath).joinToString(" · ").ifBlank { null },
             )
             else -> HealthCheckItem(
                 id = "root",
-                title = "Root 授权",
+                title = T("Root 授权"),
                 tone = CheckTone.BAD,
-                summary = "未授权",
-                detail = root.message ?: "请在 Root 管理器中允许 Root 工具箱",
+                summary = T("未授权"),
+                detail = root.message ?: T("请在 Root 管理器中允许 Root 工具箱"),
                 action = HealthAction.ENVIRONMENT,
-                actionLabel = "去授权",
+                actionLabel = T("去授权"),
             )
         }
     }
@@ -147,28 +154,28 @@ object HealthChecker {
                 id = "selinux",
                 title = "SELinux",
                 tone = CheckTone.UNKNOWN,
-                summary = "需要 Root 才能读取",
+                summary = T("需要 Root 才能读取"),
                 action = HealthAction.ENVIRONMENT,
             )
             selinux == null -> HealthCheckItem(
                 id = "selinux",
                 title = "SELinux",
                 tone = CheckTone.UNKNOWN,
-                summary = "未读取到状态",
+                summary = T("未读取到状态"),
                 action = HealthAction.ENVIRONMENT,
             )
             selinux.equals("Enforcing", ignoreCase = true) -> HealthCheckItem(
                 id = "selinux",
                 title = "SELinux",
                 tone = CheckTone.OK,
-                summary = "Enforcing（强制模式）",
+                summary = T("Enforcing（强制模式）"),
             )
             selinux.equals("Permissive", ignoreCase = true) -> HealthCheckItem(
                 id = "selinux",
                 title = "SELinux",
                 tone = CheckTone.WARN,
-                summary = "Permissive（已放宽强制模式）",
-                detail = "部分检测与 Root 隐藏可能在 Permissive 下表现异常，非排障需要建议保持 Enforcing。",
+                summary = T("Permissive（已放宽强制模式）"),
+                detail = T("部分检测与 Root 隐藏可能在 Permissive 下表现异常，非排障需要建议保持 Enforcing。"),
             )
             else -> HealthCheckItem(
                 id = "selinux",
@@ -185,30 +192,30 @@ object HealthChecker {
         val omk = scan?.omk
         val tsInstalled = ts?.installed == true
         val omkInstalled = omk != null
-        val title = "密钥模块"
+        val title = T("密钥模块")
         return when {
             scan == null -> HealthCheckItem(
                 id = "module",
                 title = title,
                 tone = CheckTone.UNKNOWN,
-                summary = "尚未扫描模块",
+                summary = T("尚未扫描模块"),
                 action = HealthAction.MODULE,
             )
             tsInstalled && omkInstalled -> HealthCheckItem(
                 id = "module",
                 title = title,
                 tone = CheckTone.WARN,
-                summary = if (scan.omkRunning) "Tricky Store 与 OMK 同时存在，当前由 OMK 接管" else "同时检测到 Tricky Store 与 Oh My Keymint",
-                detail = "同时安装两个密钥模块容易互相冲突，建议只保留一个并重启。",
+                summary = if (scan.omkRunning) T("Tricky Store 与 OMK 同时存在，当前由 OMK 接管") else T("同时检测到 Tricky Store 与 Oh My Keymint"),
+                detail = T("同时安装两个密钥模块容易互相冲突，建议只保留一个并重启。"),
                 action = HealthAction.MODULE,
-                actionLabel = "查看模块",
+                actionLabel = T("查看模块"),
             )
             tsInstalled -> HealthCheckItem(
                 id = "module",
                 title = title,
                 tone = CheckTone.OK,
-                summary = "Tricky Store" + (ts?.version?.let { " $it" } ?: "") + " 已安装",
-                detail = if (scan.omkRunning) "OMK daemon 正在运行" else null,
+                summary = "Tricky Store" + (ts?.version?.let { " $it" } ?: "") + T(" 已安装"),
+                detail = if (scan.omkRunning) T("OMK daemon 正在运行") else null,
                 action = HealthAction.MODULE,
             )
             omkInstalled -> HealthCheckItem(
@@ -216,35 +223,35 @@ object HealthChecker {
                 title = title,
                 tone = if (scan.omkRunning) CheckTone.OK else CheckTone.WARN,
                 summary = "Oh My Keymint" + (omk?.version?.let { " $it" } ?: "") +
-                    if (scan.omkRunning) " · 接管中" else " · daemon 未运行",
-                detail = if (scan.omkRunning) null else "OMK 已安装但 keymint daemon 没有运行，keybox 替换可能不会生效。",
+                    if (scan.omkRunning) T(" · 接管中") else T(" · daemon 未运行"),
+                detail = if (scan.omkRunning) null else T("OMK 已安装但 keymint daemon 没有运行，keybox 替换可能不会生效。"),
                 action = HealthAction.MODULE,
-                actionLabel = if (scan.omkRunning) null else "查看模块",
+                actionLabel = if (scan.omkRunning) null else T("查看模块"),
             )
             else -> HealthCheckItem(
                 id = "module",
                 title = title,
                 tone = CheckTone.BAD,
-                summary = "未检测到 Tricky Store 或 Oh My Keymint",
-                detail = "没有密钥模块时替换 keybox 不会改变系统认证结果。",
+                summary = T("未检测到 Tricky Store 或 Oh My Keymint"),
+                detail = T("没有密钥模块时替换 keybox 不会改变系统认证结果。"),
                 action = HealthAction.MODULE,
-                actionLabel = "去安装",
+                actionLabel = T("去安装"),
             )
         }
     }
 
     private fun keyboxItem(input: HealthInput): HealthCheckItem {
         val meta = input.currentMeta
-        val title = "当前 keybox"
+        val title = T("当前 keybox")
         if (input.keyboxLoading) {
-            return HealthCheckItem(id = "keybox", title = title, tone = CheckTone.UNKNOWN, summary = "正在读取…")
+            return HealthCheckItem(id = "keybox", title = title, tone = CheckTone.UNKNOWN, summary = T("正在读取…"))
         }
         if (input.root?.granted != true) {
             return HealthCheckItem(
                 id = "keybox",
                 title = title,
                 tone = CheckTone.WARN,
-                summary = "需要 Root 才能读取当前 keybox",
+                summary = T("需要 Root 才能读取当前 keybox"),
                 detail = input.currentError,
                 action = HealthAction.ENVIRONMENT,
             )
@@ -254,10 +261,10 @@ object HealthChecker {
                 id = "keybox",
                 title = title,
                 tone = CheckTone.BAD,
-                summary = "未读取到当前 keybox",
-                detail = input.currentError ?: "请确认替换目标路径下存在 keybox.xml。",
+                summary = T("未读取到当前 keybox"),
+                detail = input.currentError ?: T("请确认替换目标路径下存在 keybox.xml。"),
                 action = HealthAction.MODULE,
-                actionLabel = "检查目标",
+                actionLabel = T("检查目标"),
             )
         }
         val expiry = meta.earliestExpiry
@@ -267,45 +274,45 @@ object HealthChecker {
                 id = "keybox",
                 title = title,
                 tone = CheckTone.WARN,
-                summary = "已读取，但未找到到期时间",
-                detail = brand?.let { "设备来源：$it" },
+                summary = T("已读取，但未找到到期时间"),
+                detail = brand?.let { tf("设备来源：%s", it) },
             )
         }
         val days = KeyboxExpiryPlanner.daysLeft(expiry, input.now)
         val date = KeyboxExpiryPlanner.formatDate(expiry)
-        val sourceDetail = brand?.let { "设备来源：$it" }
+        val sourceDetail = brand?.let { tf("设备来源：%s", it) }
         return when {
             expiry <= input.now -> HealthCheckItem(
                 id = "keybox",
                 title = title,
                 tone = CheckTone.BAD,
-                summary = "已于 $date 过期",
+                summary = tf("已于 %s 过期", date),
                 detail = sourceDetail,
                 action = HealthAction.KEYS,
-                actionLabel = "去更换",
+                actionLabel = T("去更换"),
             )
             days <= 7 -> HealthCheckItem(
                 id = "keybox",
                 title = title,
                 tone = CheckTone.WARN,
-                summary = "还剩 $days 天（$date 到期）",
-                detail = listOfNotNull("即将到期，建议尽快更换新的 keybox", sourceDetail).joinToString(" · "),
+                summary = tf("还剩 %s 天（%s 到期）", days, date),
+                detail = listOfNotNull(T("即将到期，建议尽快更换新的 keybox"), sourceDetail).joinToString(" · "),
                 action = HealthAction.KEYS,
-                actionLabel = "去更换",
+                actionLabel = T("去更换"),
             )
             days <= 14 -> HealthCheckItem(
                 id = "keybox",
                 title = title,
                 tone = CheckTone.WARN,
-                summary = "还剩 $days 天（$date 到期）",
-                detail = listOfNotNull("进入两周内，可以开始留意可用 keybox", sourceDetail).joinToString(" · "),
+                summary = tf("还剩 %s 天（%s 到期）", days, date),
+                detail = listOfNotNull(T("进入两周内，可以开始留意可用 keybox"), sourceDetail).joinToString(" · "),
                 action = HealthAction.KEYS,
             )
             else -> HealthCheckItem(
                 id = "keybox",
                 title = title,
                 tone = CheckTone.OK,
-                summary = "有效 · 还剩 $days 天（$date 到期）",
+                summary = tf("有效 · 还剩 %s 天（%s 到期）", days, date),
                 detail = sourceDetail,
                 action = HealthAction.KEYS,
             )
@@ -313,19 +320,19 @@ object HealthChecker {
     }
 
     private fun attestationItem(input: HealthInput): HealthCheckItem {
-        val title = "密钥认证"
+        val title = T("密钥认证")
         val result = input.attestation
         if (input.attestationRunning) {
-            return HealthCheckItem(id = "attestation", title = title, tone = CheckTone.UNKNOWN, summary = "正在检测…")
+            return HealthCheckItem(id = "attestation", title = title, tone = CheckTone.UNKNOWN, summary = T("正在检测…"))
         }
         if (result == null) {
             return HealthCheckItem(
                 id = "attestation",
                 title = title,
                 tone = CheckTone.UNKNOWN,
-                summary = "尚未检测",
+                summary = T("尚未检测"),
                 action = HealthAction.ATTESTATION,
-                actionLabel = "去检测",
+                actionLabel = T("去检测"),
             )
         }
         return when (result.verdict) {
@@ -333,7 +340,7 @@ object HealthChecker {
                 id = "attestation",
                 title = title,
                 tone = if (result.bootTone == BootTone.WARN) CheckTone.WARN else CheckTone.OK,
-                summary = if (result.bootTone == BootTone.WARN) "通过，但引导加载程序未锁定" else "通过 · ${result.grade}",
+                summary = if (result.bootTone == BootTone.WARN) T("通过，但引导加载程序未锁定") else tf("通过 · %s", result.grade),
                 detail = if (result.bootTone == BootTone.WARN) result.bootTitle else null,
                 action = HealthAction.ATTESTATION,
             )
@@ -341,7 +348,7 @@ object HealthChecker {
                 id = "attestation",
                 title = title,
                 tone = CheckTone.WARN,
-                summary = "待确认：吊销状态未校验",
+                summary = T("待确认：吊销状态未校验"),
                 detail = result.error,
                 action = HealthAction.ATTESTATION,
             )
@@ -349,7 +356,7 @@ object HealthChecker {
                 id = "attestation",
                 title = title,
                 tone = CheckTone.WARN,
-                summary = "当前环境不支持密钥认证",
+                summary = T("当前环境不支持密钥认证"),
                 detail = result.error,
                 action = HealthAction.ATTESTATION,
             )
@@ -357,23 +364,23 @@ object HealthChecker {
                 id = "attestation",
                 title = title,
                 tone = CheckTone.BAD,
-                summary = "未通过",
-                detail = result.error ?: "到密钥检测页查看完整原因",
+                summary = T("未通过"),
+                detail = result.error ?: T("到密钥检测页查看完整原因"),
                 action = HealthAction.ATTESTATION,
-                actionLabel = "看原因",
+                actionLabel = T("看原因"),
             )
         }
     }
 
     private fun backupItem(input: HealthInput): HealthCheckItem {
-        val title = "keybox 备份"
+        val title = T("keybox 备份")
         val backups = input.backups
         if (input.backupsLoading) {
             return HealthCheckItem(
                 id = "backup",
                 title = title,
                 tone = CheckTone.UNKNOWN,
-                summary = "正在扫描备份…",
+                summary = T("正在扫描备份…"),
             )
         }
         if (input.root?.granted != true) {
@@ -381,7 +388,7 @@ object HealthChecker {
                 id = "backup",
                 title = title,
                 tone = CheckTone.UNKNOWN,
-                summary = "需要 Root 才能扫描备份",
+                summary = T("需要 Root 才能扫描备份"),
                 action = HealthAction.BACKUP,
             )
         }
@@ -390,9 +397,9 @@ object HealthChecker {
                 id = "backup",
                 title = title,
                 tone = CheckTone.UNKNOWN,
-                summary = "尚未扫描备份",
+                summary = T("尚未扫描备份"),
                 action = HealthAction.BACKUP,
-                actionLabel = "去查看",
+                actionLabel = T("去查看"),
             )
         }
         val valid = backups.entries.count { it.valid }
@@ -401,16 +408,16 @@ object HealthChecker {
                 id = "backup",
                 title = title,
                 tone = CheckTone.WARN,
-                summary = "还没有 keybox 备份",
-                detail = "第一次替换时会自动备份原文件；现在也可以先到备份中心确认。",
+                summary = T("还没有 keybox 备份"),
+                detail = T("第一次替换时会自动备份原文件；现在也可以先到备份中心确认。"),
                 action = HealthAction.BACKUP,
-                actionLabel = "去备份",
+                actionLabel = T("去备份"),
             )
             valid == 0 -> HealthCheckItem(
                 id = "backup",
                 title = title,
                 tone = CheckTone.WARN,
-                summary = "有 ${backups.entries.size} 个备份，但都无法解析",
+                summary = tf("有 %s 个备份，但都无法解析", backups.entries.size),
                 detail = backups.warnings.firstOrNull(),
                 action = HealthAction.BACKUP,
             )
@@ -418,23 +425,23 @@ object HealthChecker {
                 id = "backup",
                 title = title,
                 tone = CheckTone.OK,
-                summary = "已有 ${backups.entries.size} 个备份（$valid 个可恢复）",
+                summary = tf("已有 %s 个备份（%s 个可恢复）", backups.entries.size, valid),
                 action = HealthAction.BACKUP,
             )
         }
     }
 
     private fun revocationItem(input: HealthInput): HealthCheckItem {
-        val title = "吊销列表"
+        val title = T("吊销列表")
         if (input.revocationAt <= 0L) {
             return HealthCheckItem(
                 id = "revocation",
                 title = title,
                 tone = CheckTone.WARN,
-                summary = "尚未获取 Google 吊销列表",
-                detail = "没获取过时，密钥认证只能给出「待确认」或者无法校验吊销状态。",
+                summary = T("尚未获取 Google 吊销列表"),
+                detail = T("没获取过时，密钥认证只能给出「待确认」或者无法校验吊销状态。"),
                 action = HealthAction.ATTESTATION,
-                actionLabel = "去获取",
+                actionLabel = T("去获取"),
             )
         }
         val age = input.now - input.revocationAt
@@ -445,33 +452,33 @@ object HealthChecker {
                 id = "revocation",
                 title = title,
                 tone = CheckTone.WARN,
-                summary = "$days 天未更新（上次 $at）",
-                detail = "超过 24 小时未更新，吊销状态可能不是最新；到密钥检测页重新获取。",
+                summary = tf("%s 天未更新（上次 %s）", days, at),
+                detail = T("超过 24 小时未更新，吊销状态可能不是最新；到密钥检测页重新获取。"),
                 action = HealthAction.ATTESTATION,
-                actionLabel = "去更新",
+                actionLabel = T("去更新"),
             )
         } else {
             HealthCheckItem(
                 id = "revocation",
                 title = title,
                 tone = CheckTone.OK,
-                summary = "共 ${input.revocationCount} 条 · 更新于 $at",
+                summary = tf("共 %s 条 · 更新于 %s", input.revocationCount, at),
                 action = HealthAction.ATTESTATION,
             )
         }
     }
 
     private fun reminderItem(input: HealthInput): HealthCheckItem {
-        val title = "到期提醒"
+        val title = T("到期提醒")
         if (!input.reminderEnabled) {
             return HealthCheckItem(
                 id = "reminder",
                 title = title,
                 tone = CheckTone.UNKNOWN,
-                summary = "未开启",
-                detail = "开启后会在 keybox 到期前通过本地通知提醒。",
+                summary = T("未开启"),
+                detail = T("开启后会在 keybox 到期前通过本地通知提醒。"),
                 action = HealthAction.SETTINGS,
-                actionLabel = "去开启",
+                actionLabel = T("去开启"),
             )
         }
         if (!input.notificationsGranted) {
@@ -479,10 +486,10 @@ object HealthChecker {
                 id = "reminder",
                 title = title,
                 tone = CheckTone.WARN,
-                summary = "已开启，但通知权限未授予",
-                detail = "没有通知权限时提醒无法送达，到设置里开启通知权限。",
+                summary = T("已开启，但通知权限未授予"),
+                detail = T("没有通知权限时提醒无法送达，到设置里开启通知权限。"),
                 action = HealthAction.SETTINGS,
-                actionLabel = "去授权",
+                actionLabel = T("去授权"),
             )
         }
         val next = input.reminderNextAt
@@ -491,8 +498,8 @@ object HealthChecker {
                 id = "reminder",
                 title = title,
                 tone = CheckTone.WARN,
-                summary = "已开启，但暂时无法安排提醒",
-                detail = "读不到当前 keybox 或 keybox 已过期；更换 keybox 后会自动重新安排。",
+                summary = T("已开启，但暂时无法安排提醒"),
+                detail = T("读不到当前 keybox 或 keybox 已过期；更换 keybox 后会自动重新安排。"),
                 action = HealthAction.SETTINGS,
             )
         }
@@ -500,34 +507,34 @@ object HealthChecker {
             id = "reminder",
             title = title,
             tone = CheckTone.OK,
-            summary = "下次提醒 ${KeyboxExpiryPlanner.formatDateTime(next)}",
+            summary = tf("下次提醒 %s", KeyboxExpiryPlanner.formatDateTime(next)),
             action = HealthAction.SETTINGS,
         )
     }
 
     /** 生成脱敏的文本体检报告（不含任何 keybox 私钥、证书原文或完整 SHA-256）。 */
     fun toText(report: HealthReport, environment: String? = null): String = buildString {
-        appendLine("Root 工具箱 · 一键体检报告")
-        appendLine("检测时间：${KeyboxExpiryPlanner.formatDateTime(report.checkedAt)}")
-        appendLine("总体状态：${report.headline}（${report.summaryLine}）")
+        appendLine(T("Root 工具箱 · 一键体检报告"))
+        appendLine(tf("检测时间：%s", KeyboxExpiryPlanner.formatDateTime(report.checkedAt)))
+        appendLine(tf("总体状态：%s（%s）", report.headline, report.summaryLine))
         appendLine()
         val actionable = report.items.filter { it.tone == CheckTone.BAD || it.tone == CheckTone.WARN }
         if (actionable.isNotEmpty()) {
-            appendLine("【需要处理】")
+            appendLine(T("【需要处理】"))
             actionable.forEach { item ->
-                appendLine("[${item.tone.label}] ${item.title}：${item.summary}")
+                appendLine(tf("[%s] %s：%s", item.tone.label, item.title, item.summary))
                 item.detail?.takeIf { it.isNotBlank() }?.lines()?.forEach { appendLine("    $it") }
-                item.action?.let { appendLine("    处理入口：${item.action.label}") }
+                item.action?.let { appendLine(tf("    处理入口：%s", item.action.label)) }
             }
             appendLine()
         }
-        appendLine("【全部项目】")
+        appendLine(T("【全部项目】"))
         report.items.forEach { item ->
-            appendLine("- [${item.tone.label}] ${item.title}：${item.summary}")
+            appendLine(tf("- [%s] %s：%s", item.tone.label, item.title, item.summary))
         }
         if (!environment.isNullOrBlank()) {
             appendLine()
-            appendLine("【设备环境】")
+            appendLine(T("【设备环境】"))
             appendLine(environment.trim())
         }
     }

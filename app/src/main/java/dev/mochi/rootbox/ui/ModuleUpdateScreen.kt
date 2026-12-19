@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
@@ -72,7 +75,7 @@ fun ModuleUpdateScreen(
     fun openFile(file: DownloadedModule) {
         val uri = moduleFileUri(context, file)
         if (uri == null) {
-            showToast("文件不存在或已被删除")
+            showToast(T("文件不存在或已被删除"))
             return
         }
         fun intentFor(mime: String) = Intent(Intent.ACTION_VIEW).apply {
@@ -84,27 +87,27 @@ fun ModuleUpdateScreen(
             .onFailure { first ->
                 if (first is ActivityNotFoundException) {
                     runCatching { context.startActivity(intentFor("*/*")) }
-                        .onFailure { showToast("没有可打开该安装包的应用") }
+                        .onFailure { showToast(T("没有可打开该安装包的应用")) }
                 } else {
-                    showToast("打开失败：${first.message}")
+                    showToast(tf("打开失败：%s", first.message))
                 }
             }
     }
 
     MochiLazyCompactTitleScaffold(
-        title = "模块更新",
+        title = T("模块更新"),
         subtitle = when {
-            ui.loading && ui.total > 0 -> "正在检查 ${ui.checked}/${ui.total}"
-            ui.loading -> "正在扫描模块…"
-            ui.checkedAt == null -> "点下方按钮手动检查"
-            else -> "${ui.items.size} 个模块，检查于 ${formatDateTime(ui.checkedAt)}"
+            ui.loading && ui.total > 0 -> tf("正在检查 %s/%s", ui.checked, ui.total)
+            ui.loading -> T("正在扫描模块…")
+            ui.checkedAt == null -> T("点下方按钮手动检查")
+            else -> tf("%s 个模块，检查于 %s", ui.items.size, formatDateTime(ui.checkedAt))
         },
         navigationIcon = navigationIcon,
     ) {
         mochiListSection(
             key = "check",
-            header = "更新检查",
-            footer = "不会自动联网；点「检查更新」才扫描模块并对照 GitHub Release。",
+            header = T("更新检查"),
+            footer = T("不会自动联网；点「检查更新」才扫描模块并对照 GitHub Release。"),
         ) {
             row(key = "refresh") {
                 Column(
@@ -116,7 +119,7 @@ fun ModuleUpdateScreen(
                         onClick = { viewModel.loadModuleUpdates() },
                         style = MochiButtonStyle.Filled,
                         enabled = !ui.loading,
-                    ) { Text(if (ui.loading) "检查中…" else "检查更新") }
+                    ) { Text(if (ui.loading) T("检查中…") else T("检查更新")) }
                 }
             }
             if (ui.loading) {
@@ -127,7 +130,7 @@ fun ModuleUpdateScreen(
             if (ui.error != null) {
                 row(key = "error") {
                     MochiListRow(
-                        title = "检查失败",
+                        title = T("检查失败"),
                         subtitle = ui.error,
                         destructive = true,
                         leading = { MochiLucideIcon("circle-exclamation-point") },
@@ -138,17 +141,17 @@ fun ModuleUpdateScreen(
 
         mochiListSection(
             key = "modules",
-            header = "已安装模块（${ui.items.size}）",
-            footer = "有更新的模块排在最前，未提供 updateJson 的模块排在最后。下载进度显示在各模块自己的行里。",
+            header = tf("已安装模块（%s）", ui.items.size),
+            footer = T("有更新的模块排在最前，未提供 updateJson 的模块排在最后。下载进度显示在各模块自己的行里。"),
         ) {
             if (ui.items.isEmpty() && !ui.loading) {
                 row(key = "empty") {
                     MochiEmptyState(
-                        title = if (ui.error != null) "无法列出模块" else "尚未检查",
+                        title = if (ui.error != null) T("无法列出模块") else T("尚未检查"),
                         message = if (ui.error != null) {
-                            "获得 Root 权限后点「检查更新」扫描模块目录。"
+                            T("获得 Root 权限后点「检查更新」扫描模块目录。")
                         } else {
-                            "本页不会自动联网，点「检查更新」开始。"
+                            T("本页不会自动联网，点「检查更新」开始。")
                         },
                         icon = { MochiLucideIcon("refresh-cw") },
                     )
@@ -181,19 +184,19 @@ fun ModuleUpdateScreen(
                                         onClick = { openFile(downloaded) },
                                         style = MochiButtonStyle.Tonal,
                                         modifier = Modifier.weight(1f),
-                                    ) { Text("打开") }
+                                    ) { Text(T("打开")) }
                                     MochiButton(
                                         onClick = { pendingDelete = downloaded },
                                         style = MochiButtonStyle.Tonal,
                                         modifier = Modifier.weight(1f),
-                                    ) { Text("删除") }
+                                    ) { Text(T("删除")) }
                                 }
                             } else if (item.canDownload) {
                                 MochiButton(
                                     onClick = { viewModel.downloadModuleUpdate(item) },
                                     style = MochiButtonStyle.Tonal,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                ) { Text(if (item.hasUpdate) "下载新版本" else "下载当前版本") }
+                                ) { Text(if (item.hasUpdate) T("下载新版本") else T("下载当前版本")) }
                             }
                         }
                     }
@@ -203,14 +206,14 @@ fun ModuleUpdateScreen(
 
         mochiListSection(
             key = "files",
-            header = "临时下载文件（${ui.files.size}）",
-            footer = "文件保存在本应用私有目录，不会写入 /data/adb。删除后不可恢复。",
+            header = tf("临时下载文件（%s）", ui.files.size),
+            footer = T("文件保存在本应用私有目录，不会写入 /data/adb。删除后不可恢复。"),
         ) {
             if (ui.files.isEmpty()) {
                 row(key = "no-files") {
                     MochiEmptyState(
-                        title = "没有临时文件",
-                        message = "下载完成的模块 zip 会出现在这里",
+                        title = T("没有临时文件"),
+                        message = T("下载完成的模块 zip 会出现在这里"),
                         icon = { MochiLucideIcon("archive") },
                     )
                 }
@@ -220,11 +223,11 @@ fun ModuleUpdateScreen(
                     MochiListRow(
                         title = file.name,
                         subtitle = buildString {
-                            append(formatBytes(file.size)).append("，").append(formatDateTime(file.modifiedAt))
-                            append("，SHA-256 ")
-                            append(file.sha256?.take(16)?.plus("…") ?: "未知")
+                            append(formatBytes(file.size)).append(T("，")).append(formatDateTime(file.modifiedAt))
+                            append(T("，SHA-256 "))
+                            append(file.sha256?.take(16)?.plus("…") ?: T("未知"))
                         },
-                        value = "管理",
+                        value = T("管理"),
                         chevron = true,
                         leading = { MochiLucideIcon("archive") },
                         onClick = { pendingFile = file },
@@ -241,7 +244,7 @@ fun ModuleUpdateScreen(
                         MochiButton(
                             onClick = { confirmClear = true },
                             style = MochiButtonStyle.Tonal,
-                        ) { Text("一键清空临时文件") }
+                        ) { Text(T("一键清空临时文件")) }
                     }
                 }
             }
@@ -252,22 +255,22 @@ fun ModuleUpdateScreen(
     MochiDialog(
         visible = pendingFile != null,
         onDismissRequest = { pendingFile = null },
-        title = "已下载的安装包",
+        title = T("已下载的安装包"),
         message = pendingFile?.let { file ->
             buildString {
                 appendLine(file.name)
-                appendLine("${formatBytes(file.size)}，${formatDateTime(file.modifiedAt)}")
+                appendLine(tf("%s，%s", formatBytes(file.size), formatDateTime(file.modifiedAt)))
                 appendLine()
-                appendLine("SHA-256：${file.sha256 ?: "未知（该文件下载于旧版本）"}")
-                appendLine("路径：${file.path}")
+                appendLine(tf("SHA-256：%s", file.sha256 ?: T("未知（该文件下载于旧版本）")))
+                appendLine(tf("路径：%s", file.path))
                 appendLine()
-                append("注意：模块 zip 没有签名可验证，来源是否可信请自行判断。")
+                append(T("注意：模块 zip 没有签名可验证，来源是否可信请自行判断。"))
             }
         },
         actions = persistentListOf(
-            MochiDialogAction("取消", MochiDialogActionRole.Cancel),
+            MochiDialogAction(T("取消"), MochiDialogActionRole.Cancel),
             MochiDialogAction(
-                label = "删除",
+                label = T("删除"),
                 role = MochiDialogActionRole.Destructive,
                 onClick = {
                     val file = pendingFile
@@ -276,7 +279,7 @@ fun ModuleUpdateScreen(
                 },
             ),
             MochiDialogAction(
-                label = "打开",
+                label = T("打开"),
                 role = MochiDialogActionRole.Primary,
                 onClick = {
                     val file = pendingFile
@@ -291,14 +294,14 @@ fun ModuleUpdateScreen(
     MochiDialog(
         visible = pendingDelete != null,
         onDismissRequest = { pendingDelete = null },
-        title = "删除临时文件？",
+        title = T("删除临时文件？"),
         message = pendingDelete?.let { file ->
-            "将永久删除本应用私有目录里的安装包：\n${file.path}\n\n删除不可撤销，但不会改动已安装的模块。"
+            tf("将永久删除本应用私有目录里的安装包：\n%s\n\n删除不可撤销，但不会改动已安装的模块。", file.path)
         },
         actions = persistentListOf(
-            MochiDialogAction("取消", MochiDialogActionRole.Cancel),
+            MochiDialogAction(T("取消"), MochiDialogActionRole.Cancel),
             MochiDialogAction(
-                label = "确认删除",
+                label = T("确认删除"),
                 role = MochiDialogActionRole.Destructive,
                 onClick = {
                     val file = pendingDelete
@@ -313,12 +316,12 @@ fun ModuleUpdateScreen(
     MochiDialog(
         visible = confirmClear,
         onDismissRequest = { confirmClear = false },
-        title = "清空全部临时文件？",
-        message = "将删除 ${ui.files.size} 个已下载的安装包，无法撤销。已安装的模块不受影响。",
+        title = T("清空全部临时文件？"),
+        message = tf("将删除 %s 个已下载的安装包，无法撤销。已安装的模块不受影响。", ui.files.size),
         actions = persistentListOf(
-            MochiDialogAction("取消", MochiDialogActionRole.Cancel),
+            MochiDialogAction(T("取消"), MochiDialogActionRole.Cancel),
             MochiDialogAction(
-                label = "全部删除",
+                label = T("全部删除"),
                 role = MochiDialogActionRole.Destructive,
                 onClick = {
                     confirmClear = false
@@ -358,9 +361,9 @@ private fun DownloadProgressRow(
                 Text(progress.name, style = MochiTheme.textStyles.bodyMedium)
                 Text(
                     if (progress.total > 0) {
-                        "${formatBytes(progress.read)} / ${formatBytes(progress.total)}，${(progress.fraction * 100).toInt()}%"
+                        tf("%s / %s，%s%%", formatBytes(progress.read), formatBytes(progress.total), (progress.fraction * 100).toInt())
                     } else {
-                        "${formatBytes(progress.read)} 已下载"
+                        tf("%s 已下载", formatBytes(progress.read))
                     },
                     style = MochiTheme.textStyles.footnote,
                     color = secondaryColor,
@@ -375,7 +378,7 @@ private fun DownloadProgressRow(
         MochiButton(
             onClick = onCancel,
             style = MochiButtonStyle.Tonal,
-        ) { Text("取消下载") }
+        ) { Text(T("取消下载")) }
     }
 }
 
@@ -383,24 +386,24 @@ private fun DownloadProgressRow(
 private fun ModuleUpdateRow(item: ModuleUpdateItem, checking: Boolean) {
     val scheme = MochiTheme.colorScheme
     val status = when {
-        checking -> "检查中" to false
-        item.module.updateJson.isNullOrBlank() -> "无更新源" to false
-        item.error != null && !item.canDownload -> "无法检查" to true
-        item.versionUndecidable -> "无法判断" to true
-        item.hasUpdate -> "有新版本" to false
-        else -> "已是最新" to false
+        checking -> T("检查中") to false
+        item.module.updateJson.isNullOrBlank() -> T("无更新源") to false
+        item.error != null && !item.canDownload -> T("无法检查") to true
+        item.versionUndecidable -> T("无法判断") to true
+        item.hasUpdate -> T("有新版本") to false
+        else -> T("已是最新") to false
     }
     // 副标题是本地扫描就能确定的当前版本，检查过程中不需要变、也不该被模糊。
-    val currentVersion = "当前 ${item.module.version ?: "未知"}"
+    val currentVersion = tf("当前 %s", item.module.version ?: T("未知"))
     // 只有这个 value 会在检查前后改变：MochiListRow 的 value 槽位走组件库的 ListBlurText，
     // 于是仅此处文字做模糊替换（和首页「已授权 → 检测中」一样），其余内容全程清晰。
     val valueText = when {
-        checking -> "检测中"
-        item.module.updateJson.isNullOrBlank() -> "无源"
-        item.error != null -> "失败"
+        checking -> T("检测中")
+        item.module.updateJson.isNullOrBlank() -> T("无源")
+        item.error != null -> T("失败")
         item.latestVersion != null -> item.latestVersion
-        item.versionUndecidable -> "无法判断"
-        else -> "最新"
+        item.versionUndecidable -> T("无法判断")
+        else -> T("最新")
     }
     MochiListRow(
         title = item.module.name,
@@ -449,9 +452,9 @@ private fun CheckProgress(checked: Int, total: Int) {
             )
             Spacer(Modifier.width(12.dp))
             Column {
-                Text("正在检查模块", style = MochiTheme.textStyles.bodyMedium)
+                Text(T("正在检查模块"), style = MochiTheme.textStyles.bodyMedium)
                 Text(
-                    if (total > 0) "已检查 $checked / $total" else "正在读取模块列表…",
+                    if (total > 0) tf("已检查 %s / %s", checked, total) else T("正在读取模块列表…"),
                     style = MochiTheme.textStyles.footnote,
                     color = MochiTheme.colorScheme.onSurfaceVariant,
                 )

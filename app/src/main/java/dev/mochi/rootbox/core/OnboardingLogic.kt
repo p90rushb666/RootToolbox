@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.core
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 /** 引导第 2 页检测到的密钥模块工作状态。 */
 enum class WorkingModule {
     NONE,
@@ -51,14 +54,14 @@ object OnboardingLogic {
     /** 当前 keybox 剩余时间的简短中文描述。 */
     fun remainingText(expiryAt: Long, now: Long): String {
         val rem = expiryAt - now
-        if (rem <= 0L) return "已过期"
+        if (rem <= 0L) return T("已过期")
         val days = rem / 86_400_000L
         val hours = (rem % 86_400_000L) / 3_600_000L
         val minutes = ((rem % 3_600_000L) / 60_000L).coerceAtLeast(1L)
         return when {
-            days > 0L -> "剩 $days 天 $hours 小时"
-            hours > 0L -> "剩 $hours 小时 $minutes 分钟"
-            else -> "剩 $minutes 分钟"
+            days > 0L -> tf("剩 %s 天 %s 小时", days, hours)
+            hours > 0L -> tf("剩 %s 小时 %s 分钟", hours, minutes)
+            else -> tf("剩 %s 分钟", minutes)
         }
     }
 }

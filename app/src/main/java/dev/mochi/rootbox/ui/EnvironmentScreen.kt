@@ -1,5 +1,7 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -62,12 +64,12 @@ fun EnvironmentScreen(
         val text = env?.toText() ?: return
         val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         manager.setPrimaryClip(ClipData.newPlainText("RootToolbox", text))
-        showToast("已复制环境摘要")
+        showToast(T("已复制环境摘要"))
     }
 
     MochiLazyCompactTitleScaffold(
-        title = "设备环境",
-        subtitle = "系统、安全与密钥模块信息",
+        title = T("设备环境"),
+        subtitle = T("系统、安全与密钥模块信息"),
         navigationIcon = navigationIcon,
         actions = {
             MochiBarGroup(navId = "env.actions") {
@@ -75,7 +77,7 @@ fun EnvironmentScreen(
                     onClick = { copySummary() },
                     navId = "env.copy",
                     contentKey = "copy",
-                ) { MochiLucideIcon("copy", contentDescription = "复制环境摘要") }
+                ) { MochiLucideIcon("copy", contentDescription = T("复制环境摘要")) }
             }
         },
     ) {
@@ -84,8 +86,8 @@ fun EnvironmentScreen(
             item(key = "loading") {
                 MochiListCard {
                     MochiEmptyState(
-                        title = "正在读取设备信息…",
-                        message = "只读取本机公开属性，不会修改任何内容。",
+                        title = T("正在读取设备信息…"),
+                        message = T("只读取本机公开属性，不会修改任何内容。"),
                         icon = { MochiLucideIcon("smartphone") },
                     )
                 }
@@ -105,7 +107,7 @@ fun EnvironmentScreen(
             item(key = "retry") {
                 MochiListCard {
                     MochiListButton(
-                        text = "重新请求 Root 授权",
+                        text = T("重新请求 Root 授权"),
                         onClick = { viewModel.refreshRoot() },
                     )
                 }

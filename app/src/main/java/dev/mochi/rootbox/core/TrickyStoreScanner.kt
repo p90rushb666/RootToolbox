@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.core
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 /** One keybox.xml file that already exists on the device. */
 data class KeyboxCandidate(
     val path: String,
@@ -99,7 +102,7 @@ object TrickyStoreScanner {
 
         val result = Shell.su(script)
         if (!result.ok) {
-            warnings += "读取模块目录失败：${result.brief()}"
+            warnings += tf("读取模块目录失败：%s", result.brief())
             DiagLog.warn("scan", "扫描失败 ${result.brief()}")
         }
         // 输出超过 8MB 被截断时，缺失的行会被误读成「模块 / 候选不存在」—— 结果不可信，整体放弃。
@@ -116,7 +119,7 @@ object TrickyStoreScanner {
                 ),
                 candidates = emptyList(),
                 defaultTarget = TS_TARGET,
-                warnings = warnings + "扫描输出超过 8MB 上限，结果已放弃。请检查是否有异常大的 module.prop 后重试。",
+                warnings = warnings + T("扫描输出超过 8MB 上限，结果已放弃。请检查是否有异常大的 module.prop 后重试。"),
                 omk = null,
                 omkRunning = false,
                 recommendedTarget = TS_TARGET,
@@ -184,13 +187,13 @@ object TrickyStoreScanner {
         }
 
         if (!installed && !omkInstalled) {
-            warnings += "未发现 Tricky Store / Oh My Keymint 模块或 keybox.xml"
+            warnings += T("未发现 Tricky Store / Oh My Keymint 模块或 keybox.xml")
         }
         if (installed && omkInstalled) {
             warnings += if (omkRunning) {
-                "同时检测到 Tricky Store 与 Oh My Keymint，Oh My Keymint 正在接管密钥服务，默认写入它"
+                T("同时检测到 Tricky Store 与 Oh My Keymint，Oh My Keymint 正在接管密钥服务，默认写入它")
             } else {
-                "同时检测到 Tricky Store 与 Oh My Keymint，Oh My Keymint 的 daemon 未运行，默认写入 Tricky Store"
+                T("同时检测到 Tricky Store 与 Oh My Keymint，Oh My Keymint 的 daemon 未运行，默认写入 Tricky Store")
             }
         }
 
@@ -206,7 +209,7 @@ object TrickyStoreScanner {
 
         DiagLog.info(
             "scan",
-            "TS=${installed} OMK=${omkInstalled} OMK运行=${omkRunning} 目录=${moduleDir ?: "-"} 候选=${files.size} 默认=$defaultTarget",
+            tf("TS=%s OMK=%s OMK运行=%s 目录=%s 候选=%s 默认=%s", installed, omkInstalled, omkRunning, moduleDir ?: "-", files.size, defaultTarget),
         )
 
         return TrickyStoreScan(
@@ -232,12 +235,12 @@ object TrickyStoreScanner {
             path.startsWith("/data/adb/modules/teesimulator/")
 
     private fun originOf(path: String): String = when {
-        path == TS_TARGET -> "Tricky Store 运行时目录"
-        path == OMK_TARGET -> "Oh My Keymint 运行时目录（keystore 所有）"
-        path.startsWith("/data/adb/modules/oh_my_keymint/") -> "Oh My Keymint 模块内置"
-        path.startsWith("/data/adb/modules_update/") -> "待重启的模块更新目录"
-        path.contains("teesimulator") -> "TEE Simulator 模块"
-        path.startsWith("/data/adb/modules/") -> "模块安装目录"
-        else -> "其他路径"
+        path == TS_TARGET -> T("Tricky Store 运行时目录")
+        path == OMK_TARGET -> T("Oh My Keymint 运行时目录（keystore 所有）")
+        path.startsWith("/data/adb/modules/oh_my_keymint/") -> T("Oh My Keymint 模块内置")
+        path.startsWith("/data/adb/modules_update/") -> T("待重启的模块更新目录")
+        path.contains("teesimulator") -> T("TEE Simulator 模块")
+        path.startsWith("/data/adb/modules/") -> T("模块安装目录")
+        else -> T("其他路径")
     }
 }

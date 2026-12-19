@@ -7,6 +7,9 @@ private val allowedReminderDays = setOf(30, 14, 7, 3, 1)
 
 enum class DarkMode { SYSTEM, LIGHT, DARK }
 
+/** 应用内界面语言：跟随系统（仅 en 用英文，其余回退中文）、简体中文、English。 */
+enum class AppLanguage { SYSTEM, ZH, EN }
+
 /** 3.0 外观风格：Mochi（Material 3 取色）或 iOS（iOS 系统语义色），布局与动效保持 Mochi 统一规范。 */
 enum class AppearanceStyle { MOCHI, IOS }
 
@@ -65,6 +68,8 @@ data class AppSettings(
     val autoRestoreAccessibility: Boolean = true,
     /** 首次启动引导是否已经看过 / 跳过。 */
     val onboardingDone: Boolean = false,
+    /** 应用内界面语言；默认跟随系统。 */
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     /** 减弱动效：跳过或缩短过渡、弹簧与玻璃开合动画。 */
     val reduceMotion: Boolean = false,
     /** 省电流畅模式：关闭液态玻璃、模糊与多余动效，优先流畅与省电。 */
@@ -122,6 +127,9 @@ class SettingsStore(context: Context) {
         secureScreen = safe(false) { prefs.getBoolean(KEY_SECURE_SCREEN, false) },
         autoRestoreAccessibility = safe(true) { prefs.getBoolean(KEY_AUTO_ACCESSIBILITY, true) },
         onboardingDone = safe(false) { prefs.getBoolean(KEY_ONBOARDING_DONE, false) },
+        appLanguage = safe(AppLanguage.SYSTEM) {
+            enumValue(prefs.getString(KEY_APP_LANGUAGE, null), AppLanguage.SYSTEM)
+        },
         reduceMotion = safe(false) { prefs.getBoolean(KEY_REDUCE_MOTION, false) },
         powerSaver = safe(false) { prefs.getBoolean(KEY_POWER_SAVER, false) },
         accessibilityEverEnabled = safe(false) { prefs.getBoolean(KEY_ACCESSIBILITY_EVER, false) },
@@ -170,6 +178,7 @@ class SettingsStore(context: Context) {
             .putBoolean(KEY_SECURE_SCREEN, settings.secureScreen)
             .putBoolean(KEY_AUTO_ACCESSIBILITY, settings.autoRestoreAccessibility)
             .putBoolean(KEY_ONBOARDING_DONE, settings.onboardingDone)
+            .putString(KEY_APP_LANGUAGE, settings.appLanguage.name)
             .putBoolean(KEY_REDUCE_MOTION, settings.reduceMotion)
             .putBoolean(KEY_POWER_SAVER, settings.powerSaver)
             .putBoolean(KEY_ACCESSIBILITY_EVER, settings.accessibilityEverEnabled)
@@ -194,6 +203,7 @@ class SettingsStore(context: Context) {
         const val KEY_SECURE_SCREEN = "secure_screen"
         const val KEY_AUTO_ACCESSIBILITY = "auto_restore_accessibility"
         const val KEY_ONBOARDING_DONE = "onboarding_done"
+        const val KEY_APP_LANGUAGE = "app_language"
         const val KEY_REDUCE_MOTION = "reduce_motion"
         const val KEY_POWER_SAVER = "power_saver"
         const val KEY_ACCESSIBILITY_EVER = "accessibility_ever_enabled"

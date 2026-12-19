@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.core
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -23,23 +26,35 @@ data class DexoptApp(
     val isSystem: Boolean,
 )
 
-enum class DexoptScope(val label: String, val description: String, val includeSystem: Boolean) {
+enum class DexoptScope(
+    private val labelZh: String,
+    private val descriptionZh: String,
+    val includeSystem: Boolean,
+) {
     CURRENT_USER("用户应用", "只编译第三方（非系统）应用", false),
-    ALL_USERS_SYSTEM("全部应用", "包含系统应用，耗时更长", true),
+    ALL_USERS_SYSTEM("全部应用", "包含系统应用，耗时更长", true);
+
+    val label: String get() = T(labelZh)
+    val description: String get() = T(descriptionZh)
 }
 
-enum class DexoptMode(val cmd: String, val label: String, val description: String) {
+enum class DexoptMode(val cmd: String, private val labelZh: String, private val descriptionZh: String) {
     QUICKEN("quicken", "快速", "只做必要的校验与快速编译，速度最快"),
     SPEED_PROFILE("speed-profile", "热点", "按配置文件编译热点代码，日常推荐"),
-    SPEED("speed", "全量", "全量 AOT 编译，占用空间最大、启动最快"),
+    SPEED("speed", "全量", "全量 AOT 编译，占用空间最大、启动最快");
+
+    val label: String get() = T(labelZh)
+    val description: String get() = T(descriptionZh)
 }
 
-enum class DexoptThreads(val value: Int, val label: String) {
+enum class DexoptThreads(val value: Int, private val labelZh: String) {
     SYSTEM(-1, "系统档位"),
     TWO(2, "2 线程"),
     FOUR(4, "4 线程"),
-    EIGHT(8, "8 线程"),
-    ALL(0, "全开"),
+    EIGHT(8, T("8 线程")),
+    ALL(0, "全开");
+
+    val label: String get() = T(labelZh)
 }
 
 /** 一次编译任务；持久化到 files/dexopt/job.json，中断后可继续。 */
@@ -193,7 +208,7 @@ object DexoptRunner {
     suspend fun cancel(context: Context) {
         cancelled = true
         runningJob?.cancel()
-        _state.value = _state.value.copy(running = false, message = "已暂停")
+        _state.value = _state.value.copy(running = false, message = T("已暂停"))
         // job.json 读写放到 IO：取消操作可能来自界面线程。
         withContext(Dispatchers.IO) {
             val job = DexoptStore.load(context)
@@ -221,7 +236,7 @@ object DexoptRunner {
             threadValue == null -> null
             originalThreads == null -> {
                 DiagLog.warn("dexopt", "读取 $THREADS_PROP 失败，已跳过线程设置")
-                "无法读取当前线程属性，已跳过线程档位（不影响编译）"
+                T("无法读取当前线程属性，已跳过线程档位（不影响编译）")
             }
             else -> {
                 // 先落盘「待还原」记录：进程被杀时会在下次启动补写回去，不会一直停在本次档位。
@@ -232,7 +247,7 @@ object DexoptRunner {
                 } else {
                     clearPendingThreadsRestore(context)
                     DiagLog.warn("dexopt", "线程设置未生效：${applied.brief()}")
-                    "线程设置未生效，该 ROM 可能忽略 dalvik.vm.dex2oat-threads"
+                    T("线程设置未生效，该 ROM 可能忽略 dalvik.vm.dex2oat-threads")
                 }
             }
         }
@@ -256,7 +271,7 @@ object DexoptRunner {
             total = total,
             done = 0,
             failed = 0,
-            message = "准备编译 ${packages.size} 个应用",
+            message = tf("准备编译 %s 个应用", packages.size),
             threadNote = threadNote,
         )
 
@@ -293,7 +308,7 @@ object DexoptRunner {
                 _state.value = _state.value.copy(
                     done = doneCount,
                     failed = failedCount,
-                    message = "已处理 ${index + 1}/${packages.size}",
+                    message = tf("已处理 %s/%s", index + 1, packages.size),
                 )
             }
         } finally {
@@ -330,7 +345,7 @@ object DexoptRunner {
                 currentLabel = null,
                 currentPackage = null,
                 finishedAt = System.currentTimeMillis(),
-                message = if (cancelled) "已暂停" else "编译完成",
+                message = if (cancelled) T("已暂停") else T("编译完成"),
             )
         }
     }

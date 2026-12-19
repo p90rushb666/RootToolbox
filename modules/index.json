@@ -2,13 +2,48 @@
   "version": 2,
   "updatedAt": "2026-12-19",
   "categories": [
-    { "id": "app", "title": "软件", "order": 1 },
-    { "id": "zygisk", "title": "Zygisk", "order": 2 },
-    { "id": "lsposed", "title": "LSPosed", "order": 3 },
-    { "id": "hide", "title": "隐藏", "order": 4 },
-    { "id": "meta", "title": "挂载", "order": 5 },
-    { "id": "tee", "title": "TEE 模拟", "order": 6 },
-    { "id": "ad", "title": "广告屏蔽", "order": 7 }
+    {
+      "id": "app",
+      "title": "软件",
+      "order": 1,
+      "titleEn": "Apps"
+    },
+    {
+      "id": "zygisk",
+      "title": "Zygisk",
+      "order": 2,
+      "titleEn": "Zygisk"
+    },
+    {
+      "id": "lsposed",
+      "title": "LSPosed",
+      "order": 3,
+      "titleEn": "LSPosed"
+    },
+    {
+      "id": "hide",
+      "title": "隐藏",
+      "order": 4,
+      "titleEn": "Hiding"
+    },
+    {
+      "id": "meta",
+      "title": "挂载",
+      "order": 5,
+      "titleEn": "Mounting"
+    },
+    {
+      "id": "tee",
+      "title": "TEE 模拟",
+      "order": 6,
+      "titleEn": "TEE Simulation"
+    },
+    {
+      "id": "ad",
+      "title": "广告屏蔽",
+      "order": 7,
+      "titleEn": "Ad Blocking"
+    }
   ],
   "modules": [
     {
@@ -16,189 +51,217 @@
       "name": "APatch",
       "category": "app",
       "repo": "bmax121/APatch",
-      "description": "基于内核补丁（KernelPatch）的 Root 方案，支持模块"
+      "description": "基于内核补丁（KernelPatch）的 Root 方案，支持模块",
+      "descriptionEn": "Kernel patch (KernelPatch)-based Root solution with module support"
     },
     {
       "id": "app-manager",
       "name": "App Manager",
       "category": "app",
       "repo": "MuntashirAkon/AppManager",
-      "description": "功能完整的应用管理与查看工具，支持 Shizuku / Root"
+      "description": "功能完整的应用管理与查看工具，支持 Shizuku / Root",
+      "descriptionEn": "Full-featured app management and inspection tool; supports Shizuku / Root"
     },
     {
       "id": "aster",
       "name": "Aster",
       "category": "app",
       "repo": "LyraVoid/Aster",
-      "description": "基于 KernelPatch 与 Miuix 的单界面 Root 管理器，支持 APM / KPM 模块"
+      "description": "基于 KernelPatch 与 Miuix 的单界面 Root 管理器，支持 APM / KPM 模块",
+      "descriptionEn": "Single-interface Root manager based on KernelPatch and Miuix; supports APM / KPM modules"
     },
     {
       "id": "bakasu",
       "name": "BakaSU",
       "category": "app",
       "repo": "Baka-SU/BakaSU",
-      "description": "原 ReSukiSU，基于 KernelSU 的 Root 方案（目前仅发预发布版）"
+      "description": "原 ReSukiSU，基于 KernelSU 的 Root 方案（目前仅发预发布版）",
+      "descriptionEn": "Formerly ReSukiSU; KernelSU-based Root solution (pre-releases only for now)"
     },
     {
       "id": "finasu",
       "name": "FinaSU",
       "category": "app",
       "repo": "LyraVoid/FinaSU",
-      "description": "基于 KernelSU，内置 Zygisk 引擎、SUSFS 与模块系统"
+      "description": "基于 KernelSU，内置 Zygisk 引擎、SUSFS 与模块系统",
+      "descriptionEn": "Based on KernelSU with built-in Zygisk engine, SUSFS and module system"
     },
     {
       "id": "folkpatch",
       "name": "FolkPatch",
       "category": "app",
       "repo": "LyraVoid/FolkPatch",
-      "description": "APatch 非并行扩展分支，主打 UI/UX；通过修补 Boot 分区获取 Root"
+      "description": "APatch 非并行扩展分支，主打 UI/UX；通过修补 Boot 分区获取 Root",
+      "descriptionEn": "Non-parallel APatch fork focused on UI/UX; gains Root by patching the Boot partition"
     },
     {
       "id": "kernelsu",
       "name": "KernelSU",
       "category": "app",
       "repo": "tiann/KernelSU",
-      "description": "内核级 Root 方案"
+      "description": "内核级 Root 方案",
+      "descriptionEn": "Kernel-level Root solution"
     },
     {
       "id": "kernelsu-next",
       "name": "KernelSU-Next",
       "category": "app",
       "repo": "KernelSU-Next/KernelSU-Next",
-      "description": "KernelSU 的社区续作"
+      "description": "KernelSU 的社区续作",
+      "descriptionEn": "Community continuation of KernelSU"
     },
     {
       "id": "magisk",
       "name": "Magisk",
       "category": "app",
       "repo": "topjohnwu/Magisk",
-      "description": "经典系统级 Root 与模块管理器"
+      "description": "经典系统级 Root 与模块管理器",
+      "descriptionEn": "Classic system-level Root and module manager"
     },
     {
       "id": "magisk-alpha",
       "name": "Magisk-Alpha",
       "category": "app",
       "repo": "vvb2060/Magisk",
-      "description": "Magisk 的测试分支"
+      "description": "Magisk 的测试分支",
+      "descriptionEn": "Testing branch of Magisk"
     },
     {
       "id": "shizuku",
       "name": "Shizuku",
       "category": "app",
       "repo": "RikkaApps/Shizuku",
-      "description": "通过 ADB / Root 权限让普通应用直接调用系统 API 的工具"
+      "description": "通过 ADB / Root 权限让普通应用直接调用系统 API 的工具",
+      "descriptionEn": "Lets regular apps call system APIs directly using ADB / Root privileges"
     },
     {
       "id": "sukisu",
       "name": "SukiSU-Nova",
       "category": "app",
       "repo": "SukiSU-Nova/SukiSU-Nova",
-      "description": "原 SukiSU-Ultra，基于 KernelSU 的 Root 方案，支持 KPM"
+      "description": "原 SukiSU-Ultra，基于 KernelSU 的 Root 方案，支持 KPM",
+      "descriptionEn": "Formerly SukiSU-Ultra; KernelSU-based Root solution with KPM support"
     },
     {
       "id": "zygisk-next",
       "name": "Zygisk-Next",
       "category": "zygisk",
       "repo": "Dr-TSNG/ZygiskNext",
-      "description": "独立于 Magisk 的 Zygisk 实现"
+      "description": "独立于 Magisk 的 Zygisk 实现",
+      "descriptionEn": "Standalone Zygisk implementation independent of Magisk"
     },
     {
       "id": "neozygisk",
       "name": "NeoZygisk",
       "category": "zygisk",
       "repo": "JingMatrix/NeoZygisk",
-      "description": "基于 ptrace 的 Zygote 注入实现"
+      "description": "基于 ptrace 的 Zygote 注入实现",
+      "descriptionEn": "ptrace-based Zygote injection implementation"
     },
     {
       "id": "rezygisk",
       "name": "ReZygisk",
       "category": "zygisk",
       "repo": "PerformanC/ReZygisk",
-      "description": "透明化的 Zygisk 实现"
+      "description": "透明化的 Zygisk 实现",
+      "descriptionEn": "Transparent Zygisk implementation"
     },
     {
       "id": "lsposed",
       "name": "LSPosed",
       "category": "lsposed",
       "repo": "LSPosed/LSPosed",
-      "description": "基于 Zygisk / Riru 的 Xposed 框架"
+      "description": "基于 Zygisk / Riru 的 Xposed 框架",
+      "descriptionEn": "Xposed framework based on Zygisk / Riru"
     },
     {
       "id": "vector",
       "name": "Vector",
       "category": "lsposed",
       "repo": "JingMatrix/Vector",
-      "description": "LSPosed 的现代化重构版本"
+      "description": "LSPosed 的现代化重构版本",
+      "descriptionEn": "Modern rewrite of LSPosed"
     },
     {
       "id": "hma",
       "name": "HMA",
       "category": "hide",
       "repo": "Dr-TSNG/Hide-My-Applist",
-      "description": "隐藏应用列表，防止检测"
+      "description": "隐藏应用列表，防止检测",
+      "descriptionEn": "Hide app list to prevent detection"
     },
     {
       "id": "hma-oss",
       "name": "HMA-OSS",
       "category": "hide",
       "repo": "frknkrc44/HMA-OSS",
-      "description": "HMA 的 Zygisk 分支，无需 LSPosed"
+      "description": "HMA 的 Zygisk 分支，无需 LSPosed",
+      "descriptionEn": "HMA Zygisk fork that does not require LSPosed"
     },
     {
       "id": "shamiko",
       "name": "Shamiko",
       "category": "hide",
       "repo": "LSPosed/LSPosed.github.io",
-      "description": "经典隐藏 Root 模块，配合 denylist 使用"
+      "description": "经典隐藏 Root 模块，配合 denylist 使用",
+      "descriptionEn": "Classic Root hiding module used with denylist"
     },
     {
       "id": "susfs-module",
       "name": "SUSFS 模块",
       "category": "hide",
       "repo": "sidex15/susfs4ksu-module",
-      "description": "KernelSU 的隐藏增强服务（需要内核支持 SUSFS）"
+      "description": "KernelSU 的隐藏增强服务（需要内核支持 SUSFS）",
+      "descriptionEn": "Hiding enhancement service for KernelSU (requires kernel SUSFS support)",
+      "nameEn": "SUSFS Module"
     },
     {
       "id": "zygisk-assistant",
       "name": "Zygisk-Assistant",
       "category": "hide",
       "repo": "snake-4/Zygisk-Assistant",
-      "description": "适用于 KernelSU / Magisk / APatch 的隐藏 Root 模块"
+      "description": "适用于 KernelSU / Magisk / APatch 的隐藏 Root 模块",
+      "descriptionEn": "Root hiding module for KernelSU / Magisk / APatch"
     },
     {
       "id": "magicmount",
       "name": "MagicMount",
       "category": "meta",
       "repo": "5ec1cff/MagicMountStandalone",
-      "description": "独立模块挂载工具"
+      "description": "独立模块挂载工具",
+      "descriptionEn": "Standalone module mounting tool"
     },
     {
       "id": "hybrid-mount",
       "name": "Hybrid Mount",
       "category": "meta",
       "repo": "Hybrid-Mount/meta-hybrid_mount",
-      "description": "混合挂载元模块（Hybrid Mount Metamodule）"
+      "description": "混合挂载元模块（Hybrid Mount Metamodule）",
+      "descriptionEn": "Hybrid Mount metamodule"
     },
     {
       "id": "nomount",
       "name": "NoMount",
       "category": "meta",
       "repo": "maxsteeel/nomount",
-      "description": "VFS 路径重定向框架，免挂载注入模块"
+      "description": "VFS 路径重定向框架，免挂载注入模块",
+      "descriptionEn": "VFS path redirection framework that injects modules without mounting"
     },
     {
       "id": "tricky-store",
       "name": "Tricky Store",
       "category": "tee",
       "repo": "5ec1cff/TrickyStore",
-      "description": "证书链与密钥认证模拟"
+      "description": "证书链与密钥认证模拟",
+      "descriptionEn": "Certificate chain and key attestation simulation"
     },
     {
       "id": "tricky-store-oss",
       "name": "TrickyStore-OSS",
       "category": "tee",
       "repo": "beakthoven/TrickyStoreOSS",
-      "description": "Tricky Store 的开源替代实现"
+      "description": "Tricky Store 的开源替代实现",
+      "descriptionEn": "Open-source alternative implementation of Tricky Store"
     },
     {
       "id": "tricky-addon-enhanced",
@@ -206,56 +269,64 @@
       "category": "tee",
       "repo": "Enginex0/tricky-addon-enhanced",
       "description": "Tricky Store 的增强配置插件，自动管理目标列表与拉取 keybox",
-      "note": "插件"
+      "note": "插件",
+      "descriptionEn": "Enhanced config plugin for Tricky Store; manages target list and fetches keybox automatically"
     },
     {
       "id": "tricky-addon",
       "name": "Tricky Addon",
       "category": "tee",
       "repo": "KOWX712/Tricky-Addon-Update-Target-List",
-      "description": "KernelSU WebUI，用于配置 Tricky Store 的 target.txt"
+      "description": "KernelSU WebUI，用于配置 Tricky Store 的 target.txt",
+      "descriptionEn": "KernelSU WebUI for configuring Tricky Store's target.txt"
     },
     {
       "id": "teesimulator",
       "name": "TEE Simulator",
       "category": "tee",
       "repo": "JingMatrix/TEESimulator",
-      "description": "软件模拟硬件级密钥与密钥认证（JingMatrix 上游）"
+      "description": "软件模拟硬件级密钥与密钥认证（JingMatrix 上游）",
+      "descriptionEn": "Software simulation of hardware-level keys and key attestation (JingMatrix upstream)"
     },
     {
       "id": "teesimulator-rs",
       "name": "TEE Simulator-RS",
       "category": "tee",
       "repo": "Enginex0/TEESimulator-RS",
-      "description": "JingMatrix/TEESimulator 的 fork，Rust 生成证书、跨重启保留密钥，认证行为更接近原厂"
+      "description": "JingMatrix/TEESimulator 的 fork，Rust 生成证书、跨重启保留密钥，认证行为更接近原厂",
+      "descriptionEn": "Fork of JingMatrix/TEESimulator; Rust-generated certificates, keys persist across reboots, attestation behavior closer to stock"
     },
     {
       "id": "playintegrityfork",
       "name": "Play Integrity Fork",
       "category": "tee",
       "repo": "osm0sis/PlayIntegrityFork",
-      "description": "修正 Play Integrity 判定，支持自定义字段与属性"
+      "description": "修正 Play Integrity 判定，支持自定义字段与属性",
+      "descriptionEn": "Fixes Play Integrity verdicts; supports custom fields and properties"
     },
     {
       "id": "integrity-box",
       "name": "Integrity Box",
       "category": "tee",
       "repo": "MeowDump/Integrity-Box",
-      "description": "Play Integrity 与系统环境管理工具箱"
+      "description": "Play Integrity 与系统环境管理工具箱",
+      "descriptionEn": "Play Integrity and system environment management toolbox"
     },
     {
       "id": "adguard-home",
       "name": "AdGuard Home For Android",
       "category": "ad",
       "repo": "liuzq2002/Adguard-Home-For-Magisk-Mod",
-      "description": "liuzq2002 维护的 AdGuard Home 安卓定制版模块，内置规则开箱即用"
+      "description": "liuzq2002 维护的 AdGuard Home 安卓定制版模块，内置规则开箱即用",
+      "descriptionEn": "AdGuard Home Android build maintained by liuzq2002; rules included and ready to use"
     },
     {
       "id": "bindhosts",
       "name": "bindhosts",
       "category": "ad",
       "repo": "bindhosts/bindhosts",
-      "description": "系统级 hosts 去广告，支持 APatch / KernelSU / Magisk"
+      "description": "系统级 hosts 去广告，支持 APatch / KernelSU / Magisk",
+      "descriptionEn": "System-level hosts ad blocking; supports APatch / KernelSU / Magisk"
     }
   ]
 }

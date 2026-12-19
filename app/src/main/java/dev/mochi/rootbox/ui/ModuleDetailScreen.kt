@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Column
@@ -63,22 +66,22 @@ fun ModuleDetailScreen(
                 Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }.isSuccess
-        if (!ok) showToast("没有可打开链接的应用")
+        if (!ok) showToast(T("没有可打开链接的应用"))
     }
     val openFile: (CatalogDownload) -> Unit = { f ->
         if (!openCatalogFile(context, f.path)) {
-            showToast("没有可打开该文件的应用")
+            showToast(T("没有可打开该文件的应用"))
         }
     }
 
     MochiLazyCompactTitleScaffold(
-        title = module.name,
+        title = module.displayName(),
         subtitle = when {
-            releaseLoading -> "正在查询版本 ${ui.releaseChecked}/${ui.releaseTotal}"
-            ui.loadingIndex -> "正在刷新索引…"
+            releaseLoading -> tf("正在查询版本 %s/%s", ui.releaseChecked, ui.releaseTotal)
+            ui.loadingIndex -> T("正在刷新索引…")
             release?.ok == true -> "$categoryTitle · ${release.tag}"
-            release != null -> "$categoryTitle · 版本查询失败"
-            else -> "$categoryTitle · 尚未查询版本"
+            release != null -> tf("%s · 版本查询失败", categoryTitle)
+            else -> tf("%s · 尚未查询版本", categoryTitle)
         },
         navigationIcon = navigationIcon,
         actions = {
@@ -86,7 +89,7 @@ fun ModuleDetailScreen(
                 onClick = refresh,
                 navId = "catalog.refresh",
                 contentKey = "refresh",
-            ) { BarRefreshGlyph(refreshing, "刷新版本信息") }
+            ) { BarRefreshGlyph(refreshing, T("刷新版本信息")) }
         },
     ) {
         // ---- 头部：头像、名称、分类/插件标签、仓库、简介 ----
@@ -98,12 +101,12 @@ fun ModuleDetailScreen(
                         .padding(horizontal = 16.dp, vertical = 16.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        ModuleAvatar(module.name, size = 54.dp)
+                        ModuleAvatar(module.displayName(), size = 54.dp)
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    module.name,
+                                    module.displayName(),
                                     style = MochiTheme.textStyles.titleLarge,
                                     maxLines = 1,
                                     modifier = Modifier.weight(1f, fill = false),
@@ -133,10 +136,11 @@ fun ModuleDetailScreen(
                             )
                         }
                     }
-                    if (module.description != null) {
+                    val description = module.displayDescription()
+                    if (description != null) {
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            module.description,
+                            description,
                             style = MochiTheme.textStyles.bodyMedium,
                             color = scheme.onSurfaceVariant,
                         )
@@ -148,16 +152,16 @@ fun ModuleDetailScreen(
         // ---- 版本与安装包 ----
         mochiListSection(
             key = "version",
-            header = "版本与安装包",
-            footer = "版本信息来自 GitHub Release，只在手动刷新时查询；下载前建议先刷新一次。" +
-                "文件只下载到应用私有目录，不会自动刷入 /data/adb。",
+            header = T("版本与安装包"),
+            footer = T("版本信息来自 GitHub Release，只在手动刷新时查询；下载前建议先刷新一次。") +
+                T("文件只下载到应用私有目录，不会自动刷入 /data/adb。"),
         ) {
             row(key = "tag") {
                 MochiListRow(
-                    title = "最新版本",
+                    title = T("最新版本"),
                     subtitle = when {
-                        release == null -> "尚未查询，点右上角或下方行刷新"
-                        release.error != null -> "版本查询失败"
+                        release == null -> T("尚未查询，点右上角或下方行刷新")
+                        release.error != null -> T("版本查询失败")
                         release.tag.isBlank() -> null
                         else -> null
                     },
@@ -167,27 +171,27 @@ fun ModuleDetailScreen(
             }
             row(key = "date") {
                 MochiListRow(
-                    title = "发布时间",
+                    title = T("发布时间"),
                     value = release?.publishedAt?.take(10)?.takeIf { it.length == 10 } ?: "—",
                 )
             }
             row(key = "asset") {
                 MochiListRow(
-                    title = "安装包",
+                    title = T("安装包"),
                     subtitle = release?.asset?.name,
                     value = release?.asset?.let { formatBytes(it.size) } ?: "—",
                 )
             }
             row(key = "checked") {
                 MochiListRow(
-                    title = "版本信息",
+                    title = T("版本信息"),
                     subtitle = when {
-                        releaseLoading -> "正在联网查询 GitHub Release…"
-                        ui.loadingIndex -> "正在刷新索引…"
-                        lastCheckedAt <= 0L -> "还没刷新过，下载前建议先刷新一次"
-                        else -> "更新于 ${formatDateTime(lastCheckedAt)}"
+                        releaseLoading -> T("正在联网查询 GitHub Release…")
+                        ui.loadingIndex -> T("正在刷新索引…")
+                        lastCheckedAt <= 0L -> T("还没刷新过，下载前建议先刷新一次")
+                        else -> tf("更新于 %s", formatDateTime(lastCheckedAt))
                     },
-                    value = if (refreshing) "刷新中…" else "刷新",
+                    value = if (refreshing) T("刷新中…") else T("刷新"),
                     chevron = true,
                     onClick = refresh,
                 )
@@ -195,7 +199,7 @@ fun ModuleDetailScreen(
             if (release?.error != null) {
                 row(key = "error") {
                     MochiListRow(
-                        title = "查询失败",
+                        title = T("查询失败"),
                         subtitle = release.error,
                         destructive = true,
                         leading = { MochiLucideIcon("circle-exclamation-point") },
@@ -216,7 +220,7 @@ fun ModuleDetailScreen(
                                 onClick = { viewModel.cancelCatalogDownload(module.id) },
                                 style = MochiButtonStyle.Tonal,
                                 modifier = Modifier.fillMaxWidth(),
-                            ) { Text("取消下载") }
+                            ) { Text(T("取消下载")) }
                         }
 
                         file != null -> {
@@ -224,10 +228,10 @@ fun ModuleDetailScreen(
                                 onClick = { openFile(file) },
                                 style = MochiButtonStyle.Filled,
                                 modifier = Modifier.fillMaxWidth(),
-                            ) { Text("打开已下载文件") }
+                            ) { Text(T("打开已下载文件")) }
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                "已下载：${file.name}",
+                                tf("已下载：%s", file.name),
                                 style = MochiTheme.textStyles.footnote,
                                 color = scheme.onSurfaceVariant,
                             )
@@ -237,7 +241,7 @@ fun ModuleDetailScreen(
                                     onClick = { viewModel.downloadCatalogModule(module) },
                                     style = MochiButtonStyle.Tonal,
                                     modifier = Modifier.fillMaxWidth(),
-                                ) { Text("重新下载 ${release.tag}") }
+                                ) { Text(tf("重新下载 %s", release.tag)) }
                             }
                         }
 
@@ -246,7 +250,7 @@ fun ModuleDetailScreen(
                                 onClick = { viewModel.downloadCatalogModule(module) },
                                 style = MochiButtonStyle.Filled,
                                 modifier = Modifier.fillMaxWidth(),
-                            ) { Text("下载") }
+                            ) { Text(T("下载")) }
                             release.asset?.let { asset ->
                                 Spacer(Modifier.height(8.dp))
                                 Text(
@@ -263,10 +267,10 @@ fun ModuleDetailScreen(
                                 style = MochiButtonStyle.Tonal,
                                 enabled = !refreshing,
                                 modifier = Modifier.fillMaxWidth(),
-                            ) { Text(if (refreshing) "正在刷新版本信息…" else "刷新版本信息") }
+                            ) { Text(if (refreshing) T("正在刷新版本信息…") else T("刷新版本信息")) }
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "还没有可下载的版本信息，先刷新一次吧",
+                                T("还没有可下载的版本信息，先刷新一次吧"),
                                 style = MochiTheme.textStyles.footnote,
                                 color = scheme.onSurfaceVariant,
                             )
@@ -277,12 +281,12 @@ fun ModuleDetailScreen(
         }
 
         // ---- 仓库与 Releases 跳转 ----
-        mochiListSection(key = "links", header = "仓库") {
+        mochiListSection(key = "links", header = T("仓库")) {
             row(key = "repo") {
                 MochiListRow(
-                    title = "GitHub 仓库",
+                    title = T("GitHub 仓库"),
                     subtitle = module.repo,
-                    value = "打开",
+                    value = T("打开"),
                     chevron = true,
                     leading = { MochiLucideIcon("code-xml") },
                     onClick = { openUrl("https://github.com/${module.repo}") },
@@ -290,9 +294,9 @@ fun ModuleDetailScreen(
             }
             row(key = "releases") {
                 MochiListRow(
-                    title = "Releases 页面",
+                    title = T("Releases 页面"),
                     subtitle = "github.com/${module.repo}/releases",
-                    value = "打开",
+                    value = T("打开"),
                     chevron = true,
                     leading = { MochiLucideIcon("box") },
                     onClick = { openUrl("https://github.com/${module.repo}/releases") },

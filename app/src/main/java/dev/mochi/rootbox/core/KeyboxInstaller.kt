@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.core
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -86,16 +89,16 @@ object KeyboxInstaller {
      * 它不是「文件级符号链接」，允许通过。
      */
     fun targetPathError(path: String): String? {
-        if (path.isBlank()) return "路径为空"
-        if (!path.startsWith("/")) return "必须是绝对路径"
-        if (path.any { it == '\n' || it == '\r' || it == '\u0000' }) return "路径包含控制字符"
+        if (path.isBlank()) return T("路径为空")
+        if (!path.startsWith("/")) return T("必须是绝对路径")
+        if (path.any { it == '\n' || it == '\r' || it == '\u0000' }) return T("路径包含控制字符")
         val segments = path.split('/')
         // 绝对路径 split 后首个元素为空串；其余段不能为空（连续 / 或结尾 /）
-        if (segments.drop(1).any { it.isEmpty() }) return "路径不能包含空的目录段（连续 / 或结尾 /）"
-        if (segments.any { it == ".." || it == "." }) return "路径不能包含 .. 或 . 段"
+        if (segments.drop(1).any { it.isEmpty() }) return T("路径不能包含空的目录段（连续 / 或结尾 /）")
+        if (segments.any { it == ".." || it == "." }) return T("路径不能包含 .. 或 . 段")
         val inAllowedRoot = path.startsWith("/data/adb/") || path.startsWith("/data/misc/keystore/omk/")
-        if (!inAllowedRoot) return "只允许 /data/adb/ 或 /data/misc/keystore/omk/ 下的文件"
-        if (segments.last() != "keybox.xml") return "文件名必须是 keybox.xml"
+        if (!inAllowedRoot) return T("只允许 /data/adb/ 或 /data/misc/keystore/omk/ 下的文件")
+        if (segments.last() != "keybox.xml") return T("文件名必须是 keybox.xml")
         return null
     }
 
@@ -109,8 +112,8 @@ object KeyboxInstaller {
             DiagLog.error("install", "拒绝写入：目标路径不合法 $target — $error")
             return InstallResult(
                 success = false,
-                title = "目标路径不合法",
-                detail = "$error。未对设备做任何修改。",
+                title = T("目标路径不合法"),
+                detail = tf("%s。未对设备做任何修改。", error),
                 target = target,
                 backupPath = null,
                 sha256 = null,
@@ -122,8 +125,8 @@ object KeyboxInstaller {
             DiagLog.error("install", "拒绝写入：${meta.error}")
             return InstallResult(
                 success = false,
-                title = "密钥文件无效",
-                detail = "${meta.error}。未对设备做任何修改。",
+                title = T("密钥文件无效"),
+                detail = tf("%s。未对设备做任何修改。", meta.error),
                 target = target,
                 backupPath = null,
                 sha256 = meta.sha256,
@@ -154,8 +157,8 @@ object KeyboxInstaller {
                     if (err != null) {
                         return InstallResult(
                             success = false,
-                            title = "目标符号链接不可写",
-                            detail = "符号链接 $actual 指向 ${state.resolved}：$err。未对设备做任何修改。",
+                            title = T("目标符号链接不可写"),
+                            detail = tf("符号链接 %s 指向 %s：%s。未对设备做任何修改。", actual, state.resolved, err),
                             target = requestedTarget,
                             backupPath = null,
                             sha256 = meta.sha256,
@@ -164,8 +167,8 @@ object KeyboxInstaller {
                     if (++linkGuard > 5) {
                         return InstallResult(
                             success = false,
-                            title = "目标符号链接层级过深",
-                            detail = "沿着 $requestedTarget 解析符号链接超过 5 层，已中止。未对设备做任何修改。",
+                            title = T("目标符号链接层级过深"),
+                            detail = tf("沿着 %s 解析符号链接超过 5 层，已中止。未对设备做任何修改。", requestedTarget),
                             target = requestedTarget,
                             backupPath = null,
                             sha256 = meta.sha256,
@@ -178,8 +181,8 @@ object KeyboxInstaller {
                 is TargetState.Unknown -> {
                     return InstallResult(
                         success = false,
-                        title = "无法确认目标状态",
-                        detail = "检查 $actual 失败：${state.reason}。未对设备做任何修改。",
+                        title = T("无法确认目标状态"),
+                        detail = tf("检查 %s 失败：%s。未对设备做任何修改。", actual, state.reason),
                         target = requestedTarget,
                         backupPath = null,
                         sha256 = meta.sha256,
@@ -188,13 +191,13 @@ object KeyboxInstaller {
             }
         }
 
-        onProgress(InstallProgress("检查 Root 权限", 0.05f))
+        onProgress(InstallProgress(T("检查 Root 权限"), 0.05f))
         val rootCheck = Shell.su("id")
         if (!rootCheck.ok || rootCheck.truncated || !rootCheck.out.contains("uid=0")) {
             return InstallResult(
                 success = false,
-                title = "Root 权限不可用",
-                detail = "无法以 root 执行写入：${rootCheck.brief()}",
+                title = T("Root 权限不可用"),
+                detail = tf("无法以 root 执行写入：%s", rootCheck.brief()),
                 target = requestedTarget,
                 backupPath = null,
                 sha256 = meta.sha256,
@@ -203,7 +206,7 @@ object KeyboxInstaller {
 
         val dir = actual.substringBeforeLast('/')
         val profile = profileFor(actual)
-        onProgress(InstallProgress("准备目标目录", 0.10f))
+        onProgress(InstallProgress(T("准备目标目录"), 0.10f))
         // 目录已存在时不要改权限：OMK 的目录是 keystore:keystore 770，
         // 按 Tricky Store 的 700 改会把 keystore 用户挡在门外。
         val prepare = Shell.su(
@@ -212,8 +215,8 @@ object KeyboxInstaller {
         if (!prepare.ok || prepare.truncated || !prepare.out.contains("OK")) {
             return InstallResult(
                 success = false,
-                title = "目标目录不可写",
-                detail = "mkdir/chmod 失败：${prepare.brief()}",
+                title = T("目标目录不可写"),
+                detail = tf("mkdir/chmod 失败：%s", prepare.brief()),
                 target = requestedTarget,
                 backupPath = null,
                 sha256 = meta.sha256,
@@ -224,7 +227,7 @@ object KeyboxInstaller {
         var originalHash: String? = null
 
         if (exists) {
-            onProgress(InstallProgress("备份原文件", 0.25f))
+            onProgress(InstallProgress(T("备份原文件"), 0.25f))
             val stamp = synchronized(stampFormat) { stampFormat.format(Date()) }
             // 同一秒内多次操作会撞名：已存在同名备份时追加 -1 / -2 …
             val backup = uniqueBackupPath(actual, stamp)
@@ -232,8 +235,8 @@ object KeyboxInstaller {
                 DiagLog.error("install", "无法生成唯一备份文件名：$actual.bak.$stamp")
                 return InstallResult(
                     success = false,
-                    title = "准备备份失败",
-                    detail = "无法为 $actual 生成唯一的备份文件名。原文件未改动。",
+                    title = T("准备备份失败"),
+                    detail = tf("无法为 %s 生成唯一的备份文件名。原文件未改动。", actual),
                     target = requestedTarget,
                     backupPath = null,
                     sha256 = meta.sha256,
@@ -251,8 +254,8 @@ object KeyboxInstaller {
                 DiagLog.error("install", "备份失败 ${backupResult.brief()} original=$originalHash backup=$backupHash")
                 return InstallResult(
                     success = false,
-                    title = "备份失败，已中止",
-                    detail = "无法创建或校验备份 $backup（原 ${originalHash?.take(12) ?: "?"} / 备份 ${backupHash?.take(12) ?: "?"}）。原文件未改动。\n${backupResult.brief()}",
+                    title = T("备份失败，已中止"),
+                    detail = tf("无法创建或校验备份 %s（原 %s / 备份 %s）。原文件未改动。\n%s", backup, originalHash?.take(12) ?: "?", backupHash?.take(12) ?: "?", backupResult.brief()),
                     target = requestedTarget,
                     backupPath = null,
                     sha256 = meta.sha256,
@@ -265,7 +268,7 @@ object KeyboxInstaller {
         }
 
         val temp = "$actual.tmp"
-        onProgress(InstallProgress("写入新密钥", 0.55f))
+        onProgress(InstallProgress(T("写入新密钥"), 0.55f))
         val write = Shell.suWrite(temp, bytes)
         if (!write.ok) {
             // 失败也要清掉半成品：临时文件里是**未写完的私钥片段**，
@@ -274,15 +277,15 @@ object KeyboxInstaller {
             // 只写坏了临时文件，目标文件根本没被碰过 —— 不需要（也不应宣称）回滚。
             return InstallResult(
                 success = false,
-                title = "写入失败",
-                detail = "写入临时文件失败：${write.brief()}\n原文件未改动。",
+                title = T("写入失败"),
+                detail = tf("写入临时文件失败：%s\n原文件未改动。", write.brief()),
                 target = requestedTarget,
                 backupPath = backupPath,
                 sha256 = meta.sha256,
             )
         }
 
-        onProgress(InstallProgress("替换目标文件", 0.80f))
+        onProgress(InstallProgress(T("替换目标文件"), 0.80f))
         val move = Shell.su(
             "chmod ${profile.fileMode} ${shQuote(temp)} && chown ${profile.owner} ${shQuote(temp)} && " +
                 "mv -f ${shQuote(temp)} ${shQuote(actual)} && " +
@@ -293,8 +296,8 @@ object KeyboxInstaller {
             val rollback = rollback(backupPath, actual, originalHash)
             return InstallResult(
                 success = false,
-                title = failureTitle("替换失败", rollback),
-                detail = "mv/chmod 失败：${move.brief()}\n${rollbackNote(rollback, backupPath)}",
+                title = failureTitle(T("替换失败"), rollback),
+                detail = tf("mv/chmod 失败：%s\n%s", move.brief(), rollbackNote(rollback, backupPath)),
                 target = requestedTarget,
                 backupPath = backupPath,
                 sha256 = meta.sha256,
@@ -302,7 +305,7 @@ object KeyboxInstaller {
             )
         }
 
-        onProgress(InstallProgress("校验写入结果", 0.92f))
+        onProgress(InstallProgress(T("校验写入结果"), 0.92f))
         // 校验必须有结论：sha256sum 优先，没有则用 md5sum（同样做真实比对），再不行才用字节数兜底。
         // 三条都失败时按「校验失败」回滚，绝不在无校验的情况下报成功。
         val hashOut = Shell.su(
@@ -343,17 +346,17 @@ object KeyboxInstaller {
         if (!verified) {
             val rollback = rollback(backupPath, actual, originalHash)
             val reason = when {
-                hashUnreliable -> "读取设备校验值失败：${hashOut.brief()}"
-                shaKnown && !shaMatches -> "SHA-256 不一致（设备 $remoteHash / 本地 ${meta.sha256}）"
-                md5Known && !md5Matches -> "MD5 不一致（设备 $remoteHash / 本地 ${localMd5 ?: "?"}）"
-                size != null -> "字节数不一致（设备 ${size}B / 本地 ${bytes.size}B）"
-                else -> "设备既没有 sha256sum 也读不到文件大小，无法确认写入结果"
+                hashUnreliable -> tf("读取设备校验值失败：%s", hashOut.brief())
+                shaKnown && !shaMatches -> tf("SHA-256 不一致（设备 %s / 本地 %s）", remoteHash, meta.sha256)
+                md5Known && !md5Matches -> tf("MD5 不一致（设备 %s / 本地 %s）", remoteHash, localMd5 ?: "?")
+                size != null -> tf("字节数不一致（设备 %sB / 本地 %sB）", size, bytes.size)
+                else -> T("设备既没有 sha256sum 也读不到文件大小，无法确认写入结果")
             }
             DiagLog.error("install", "校验失败：$reason")
             return InstallResult(
                 success = false,
-                title = failureTitle("校验失败", rollback),
-                detail = "$reason。\n${rollbackNote(rollback, backupPath)}",
+                title = failureTitle(T("校验失败"), rollback),
+                detail = tf("%s。\n%s", reason, rollbackNote(rollback, backupPath)),
                 target = requestedTarget,
                 backupPath = backupPath,
                 sha256 = meta.sha256,
@@ -365,30 +368,30 @@ object KeyboxInstaller {
             DiagLog.warn(
                 "install",
                 if (md5Known) {
-                    "设备无 sha256sum，仅以 MD5 校验通过（${bytes.size}B）"
+                    tf("设备无 sha256sum，仅以 MD5 校验通过（%sB）", bytes.size)
                 } else {
-                    "设备无 sha256sum/md5sum，仅以字节数校验通过（${bytes.size}B）"
+                    tf("设备无 sha256sum/md5sum，仅以字节数校验通过（%sB）", bytes.size)
                 },
             )
         }
 
-        onProgress(InstallProgress("完成", 1f))
+        onProgress(InstallProgress(T("完成"), 1f))
         DiagLog.info("install", "替换成功 $actual sha256=${meta.sha256} backup=${backupPath ?: "-"}${linkedTo?.let { " link=$linkedTo" } ?: ""}")
         return InstallResult(
             success = true,
-            title = "已替换 ${profile.label} 的 keybox",
+            title = tf("已替换 %s 的 keybox", profile.label),
             detail = buildString {
-                appendLine("目标：$requestedTarget")
+                appendLine(tf("目标：%s", requestedTarget))
                 if (linkedTo != null) {
-                    appendLine("符号链接：$requestedTarget → $linkedTo（保留链接，写入其指向的文件）")
+                    appendLine(tf("符号链接：%s → %s（保留链接，写入其指向的文件）", requestedTarget, linkedTo))
                 }
-                appendLine("模块：${profile.label}")
-                appendLine("设备 ID：${meta.deviceId ?: "未声明"}")
-                appendLine("证书：${meta.certificateCount} 张 · 最早到期 ${meta.expiryText()}")
-                appendLine("SHA-256：${meta.sha256.take(16)}…")
-                appendLine(if (backupPath != null) "备份：$backupPath" else "备份：原文件不存在，无备份")
+                appendLine(tf("模块：%s", profile.label))
+                appendLine(tf("设备 ID：%s", meta.deviceId ?: T("未声明")))
+                appendLine(tf("证书：%s 张 · 最早到期 %s", meta.certificateCount, meta.expiryText()))
+                appendLine(tf("SHA-256：%s…", meta.sha256.take(16)))
+                appendLine(if (backupPath != null) tf("备份：%s", backupPath) else T("备份：原文件不存在，无备份"))
                 if (profile.needsRestart) {
-                    append("注意：${profile.label} 在 daemon 启动时加载 keybox，重启设备后才会生效。")
+                    append(tf("注意：%s 在 daemon 启动时加载 keybox，重启设备后才会生效。", profile.label))
                 }
             },
             target = requestedTarget,
@@ -431,9 +434,9 @@ object KeyboxInstaller {
             out == "MISSING" -> TargetState.Missing
             out.startsWith("LINK:") -> {
                 val resolved = out.removePrefix("LINK:").trim()
-                if (resolved.startsWith("/")) TargetState.Symlink(resolved) else TargetState.Unknown("无法解析符号链接目标")
+                if (resolved.startsWith("/")) TargetState.Symlink(resolved) else TargetState.Unknown(T("无法解析符号链接目标"))
             }
-            else -> TargetState.Unknown("无法识别的结果：${out.take(80)}")
+            else -> TargetState.Unknown(tf("无法识别的结果：%s", out.take(80)))
         }
     }
 
@@ -508,20 +511,20 @@ object KeyboxInstaller {
 
     /** 失败标题：按回滚的真实结果措辞，绝不把「回滚失败」说成「已回滚」。 */
     private fun failureTitle(base: String, status: RollbackStatus): String = when (status) {
-        RollbackStatus.RESTORED -> "$base，已回滚"
-        RollbackStatus.REMOVED -> "$base，已清理新文件"
-        RollbackStatus.FAILED -> "$base，回滚失败，目标状态未知"
+        RollbackStatus.RESTORED -> tf("%s，已回滚", base)
+        RollbackStatus.REMOVED -> tf("%s，已清理新文件", base)
+        RollbackStatus.FAILED -> tf("%s，回滚失败，目标状态未知", base)
         RollbackStatus.NOT_NEEDED -> base
     }
 
     private fun rollbackNote(status: RollbackStatus, backupPath: String?): String = when (status) {
         RollbackStatus.RESTORED ->
-            "已从 $backupPath 回滚并回读校验，文件恢复为替换前的内容；原备份保留。"
+            tf("已从 %s 回滚并回读校验，文件恢复为替换前的内容；原备份保留。", backupPath)
         RollbackStatus.REMOVED ->
-            "原文件本不存在，已删除写入的新文件。"
+            T("原文件本不存在，已删除写入的新文件。")
         RollbackStatus.FAILED ->
-            "回滚失败：目标文件当前状态未知。原备份仍在 ${backupPath ?: "（无备份）"}，请手动检查或从备份恢复。"
+            tf("回滚失败：目标文件当前状态未知。原备份仍在 %s，请手动检查或从备份恢复。", backupPath ?: T("（无备份）"))
         RollbackStatus.NOT_NEEDED ->
-            "原文件未改动。"
+            T("原文件未改动。")
     }
 }

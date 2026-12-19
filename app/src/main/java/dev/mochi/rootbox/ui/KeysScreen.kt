@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -178,15 +181,15 @@ fun KeysScreen(
         onRefresh = { viewModel.refreshKeys() },
     ) {
     MochiLazyLargeTitleScaffold(
-        title = "密钥库",
+        title = T("密钥库"),
         subtitle = if (state.keysLoading) {
             if (state.keysTotal > 0) {
-                "正在加载 ${state.keysReady}/${state.keysTotal} 条密钥…"
+                tf("正在加载 %s/%s 条密钥…", state.keysReady, state.keysTotal)
             } else {
-                "正在获取密钥来源 ${state.refreshDone}/${state.refreshTotal.coerceAtLeast(1)}"
+                tf("正在获取密钥来源 %s/%s", state.refreshDone, state.refreshTotal.coerceAtLeast(1))
             }
         } else {
-            "可用 $usableCount 条，共 ${allItems.size} 条"
+            tf("可用 %s 条，共 %s 条", usableCount, allItems.size)
         },
         navigationIcon = navigationIcon,
         actions = {
@@ -200,25 +203,25 @@ fun KeysScreen(
                     },
                     navId = "keys.compare",
                     contentKey = "compare",
-                ) { MochiLucideIcon("git-compare", contentDescription = if (compareMode) "退出对比" else "对比两条密钥") }
+                ) { MochiLucideIcon("git-compare", contentDescription = if (compareMode) T("退出对比") else T("对比两条密钥")) }
                 MochiBarGroupItem(
                     onClick = { importLauncher.launch(arrayOf("*/*")) },
                     navId = "keys.import",
                     contentKey = "import",
-                ) { MochiLucideIcon("paperclip", contentDescription = "从本地导入 keybox.xml") }
+                ) { MochiLucideIcon("paperclip", contentDescription = T("从本地导入 keybox.xml")) }
                 MochiBarGroupItem(
                     // 加载中保持 enabled：禁用态会让进度环变淡；loadKeys 本身会忽略重入。
                     onClick = { if (!state.keysLoading) viewModel.loadKeys() },
                     navId = "keys.refresh",
                     contentKey = "refresh",
-                ) { BarRefreshGlyph(state.keysLoading, "刷新密钥库") }
+                ) { BarRefreshGlyph(state.keysLoading, T("刷新密钥库")) }
             }
         },
         searchBar = {
             MochiSearchBar(
                 query = query,
                 onQueryChange = { query = it },
-                placeholder = "搜索文件名、品牌、SHA-256 或特征",
+                placeholder = T("搜索文件名、品牌、SHA-256 或特征"),
                 modifier = Modifier.fillMaxWidth(),
             )
         },
@@ -232,7 +235,7 @@ fun KeysScreen(
                     val wantArchived = index == 1
                     if (wantArchived != state.showArchived) viewModel.toggleArchived()
                 },
-                items = persistentListOf("可用", "全部"),
+                items = persistentListOf(T("可用"), T("全部")),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -280,12 +283,12 @@ fun KeysScreen(
                     )
                 }
                 MochiChip(
-                    label = "仅收藏",
+                    label = T("仅收藏"),
                     selected = filterFavorite,
                     onClick = { filterFavorite = !filterFavorite },
                 )
                 MochiChip(
-                    label = "仅 RKP",
+                    label = T("仅 RKP"),
                     selected = filterRkp,
                     onClick = { filterRkp = !filterRkp },
                 )
@@ -302,12 +305,12 @@ fun KeysScreen(
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                     ) {
                         Text(
-                            "选择两条密钥进行对比（${compareSelected.size}/2）",
+                            tf("选择两条密钥进行对比（%s/2）", compareSelected.size),
                             style = MochiTheme.textStyles.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "只支持有下载来源的条目；选中两条后逐项对比 DeviceID、证书数、到期时间与预配字段。",
+                            T("只支持有下载来源的条目；选中两条后逐项对比 DeviceID、证书数、到期时间与预配字段。"),
                             style = MochiTheme.textStyles.footnote,
                             color = MochiTheme.colorScheme.onSurfaceVariant,
                         )
@@ -326,7 +329,7 @@ fun KeysScreen(
                                 style = MochiButtonStyle.Filled,
                                 enabled = compareSelected.size == 2,
                                 modifier = Modifier.weight(1f),
-                            ) { Text("开始对比") }
+                            ) { Text(T("开始对比")) }
                             MochiButton(
                                 onClick = {
                                     compareMode = false
@@ -334,7 +337,7 @@ fun KeysScreen(
                                 },
                                 style = MochiButtonStyle.Tonal,
                                 modifier = Modifier.weight(1f),
-                            ) { Text("退出对比") }
+                            ) { Text(T("退出对比")) }
                         }
                     }
                 }
@@ -346,7 +349,7 @@ fun KeysScreen(
             item(key = "retry") {
                 MochiListCard {
                     MochiListButton(
-                        text = "重新拉取失败的来源",
+                        text = T("重新拉取失败的来源"),
                         onClick = { viewModel.loadKeys() },
                     )
                 }
@@ -361,11 +364,11 @@ fun KeysScreen(
                     val total = state.keysTotal
                     val ready = state.keysReady.coerceAtMost(total)
                     val progressText = if (total > 0) {
-                        "已加载完成 $ready / $total"
+                        tf("已加载完成 %s / %s", ready, total)
                     } else {
-                        "正在获取密钥来源 ${state.refreshDone}/${state.refreshTotal.coerceAtLeast(1)}"
+                        tf("正在获取密钥来源 %s/%s", state.refreshDone, state.refreshTotal.coerceAtLeast(1))
                     }
-                    val hint = if (total > 0) "正在解析机型来源，全部就绪后显示密钥" else "正在拉取密钥列表…"
+                    val hint = if (total > 0) T("正在解析机型来源，全部就绪后显示密钥") else T("正在拉取密钥列表…")
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -404,14 +407,14 @@ fun KeysScreen(
         if (globallyEmpty) {
             item(key = "empty-all") {
                 MochiEmptyState(
-                    title = if (query.isNotBlank()) "没有匹配的密钥" else "没有符合条件的密钥",
-                    message = "换个关键词或筛选条件试试",
+                    title = if (query.isNotBlank()) T("没有匹配的密钥") else T("没有符合条件的密钥"),
+                    message = T("换个关键词或筛选条件试试"),
                     icon = { MochiLucideIcon("key") },
                     action = {
                         MochiButton(
                             onClick = clearFiltersAndQuery,
                             style = MochiButtonStyle.Tonal,
-                        ) { Text("清除搜索与筛选") }
+                        ) { Text(T("清除搜索与筛选")) }
                     },
                 )
             }
@@ -427,16 +430,16 @@ fun KeysScreen(
 
                 mochiListSection(
                     key = "source-${source.sourceId}",
-                    header = "${source.sourceTitle}（${visibleRows.size}）",
+                    header = tf("%s（%s）", source.sourceTitle, visibleRows.size),
                     footer = when (source.sourceId) {
-                        KeyboxRepository.KOWX712_ID -> "该来源的下载接口需要 Cloudflare 人机验证；点条目可在详情页跳转浏览器下载。"
-                        else -> "点条目会先下载并校验，完成自动进入详情；确认后才写入，替换前会自动备份原文件。"
+                        KeyboxRepository.KOWX712_ID -> T("该来源的下载接口需要 Cloudflare 人机验证；点条目可在详情页跳转浏览器下载。")
+                        else -> T("点条目会先下载并校验，完成自动进入详情；确认后才写入，替换前会自动备份原文件。")
                     },
                 ) {
                     if (source.error != null) {
                         row(key = "error") {
                             MochiListRow(
-                                title = "拉取失败",
+                                title = T("拉取失败"),
                                 subtitle = source.error,
                                 destructive = true,
                                 leading = { MochiLucideIcon("circle-exclamation-point") },
@@ -446,14 +449,14 @@ fun KeysScreen(
                         row(key = "empty") {
                             MochiEmptyState(
                                 title = when {
-                                    q.isNotBlank() -> "没有匹配的密钥"
-                                    state.showArchived -> "暂无条目"
-                                    else -> "没有可用密钥"
+                                    q.isNotBlank() -> T("没有匹配的密钥")
+                                    state.showArchived -> T("暂无条目")
+                                    else -> T("没有可用密钥")
                                 },
                                 message = when {
-                                    q.isNotBlank() -> "换个关键词试试，或清除搜索"
-                                    state.showArchived -> "该来源这次没有返回任何条目"
-                                    else -> "切到「全部」可以看到已过期与已吊销的归档"
+                                    q.isNotBlank() -> T("换个关键词试试，或清除搜索")
+                                    state.showArchived -> T("该来源这次没有返回任何条目")
+                                    else -> T("切到「全部」可以看到已过期与已吊销的归档")
                                 },
                                 icon = { MochiLucideIcon("key") },
                                 action = {
@@ -461,12 +464,12 @@ fun KeysScreen(
                                         MochiButton(
                                             onClick = { query = "" },
                                             style = MochiButtonStyle.Tonal,
-                                        ) { Text("清除搜索") }
+                                        ) { Text(T("清除搜索")) }
                                     } else {
                                         MochiButton(
                                             onClick = { viewModel.loadKeys() },
                                             style = MochiButtonStyle.Tonal,
-                                        ) { Text("重新拉取") }
+                                        ) { Text(T("重新拉取")) }
                                     }
                                 },
                             )
@@ -513,7 +516,7 @@ fun KeysScreen(
                                                 }
                                                 is KeyboxDetailState.Error -> {
                                                     Text(
-                                                        text = "下载失败，点此重试",
+                                                        text = T("下载失败，点此重试"),
                                                         style = MochiTheme.textStyles.labelSmall,
                                                         color = MochiTheme.colorScheme.error,
                                                         maxLines = 1,
@@ -539,11 +542,11 @@ fun KeysScreen(
                                     onClick = {
                                         if (compareMode) {
                                             if (!selectable) {
-                                                showToast("该来源没有可下载文件，不能参与对比")
+                                                showToast(T("该来源没有可下载文件，不能参与对比"))
                                             } else if (checked) {
                                                 compareSelected = compareSelected - entry.uid
                                             } else if (compareSelected.size >= 2) {
-                                                showToast("最多选择两条，先取消一条")
+                                                showToast(T("最多选择两条，先取消一条"))
                                             } else {
                                                 compareSelected = compareSelected + entry.uid
                                             }
@@ -573,9 +576,9 @@ fun KeysScreen(
 }
 
 private fun subtitleOf(item: KeyboxItem): String {
-    val updated = item.updatedAt?.let { "${formatDateTime(it)} 更新" } ?: "更新时间未知"
-    val expires = item.expiresAt?.let { "${formatDate(it)} 到期" }
-    return if (expires != null) "$updated，$expires" else updated
+    val updated = item.updatedAt?.let { tf("%s 更新", formatDateTime(it)) } ?: T("更新时间未知")
+    val expires = item.expiresAt?.let { tf("%s 到期", formatDate(it)) }
+    return if (expires != null) tf("%s，%s", updated, expires) else updated
 }
 
 /** 状态色条颜色：吊销/过期用错误色，可用用主题色，未知用描边色。 */

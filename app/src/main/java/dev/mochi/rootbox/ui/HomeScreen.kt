@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -124,20 +127,20 @@ fun HomeScreen(
         onRefresh = { viewModel.refreshAll() },
     ) {
     MochiLazyLargeTitleScaffold(
-        title = "Root 工具箱",
-        subtitle = "Tricky Store / OMK keybox 管理",
+        title = T("Root 工具箱"),
+        subtitle = T("Tricky Store / OMK keybox 管理"),
         actions = {
             MochiBarGroup(navId = "home.actions") {
                 MochiBarGroupItem(
                     onClick = { viewModel.refreshRoot() },
                     navId = "home.refresh",
                     contentKey = "refresh",
-                ) { BarRefreshGlyph(state.rootChecking, "重新检测") }
+                ) { BarRefreshGlyph(state.rootChecking, T("重新检测")) }
                 MochiBarGroupItem(
                     onClick = onOpenAbout,
                     navId = "home.about",
                     contentKey = "about",
-                ) { MochiLucideIcon("info", contentDescription = "关于") }
+                ) { MochiLucideIcon("info", contentDescription = T("关于")) }
             }
         },
         onRefresh = libraryRefresh,
@@ -176,11 +179,11 @@ fun HomeScreen(
                 else -> StateGreen
             }
             val pillText = when {
-                expiry == null -> "未读取"
-                expired -> "已过期"
-                remaining < 7L * DayMillis -> "紧急"
-                remaining < 14L * DayMillis -> "临期"
-                else -> "充足"
+                expiry == null -> T("未读取")
+                expired -> T("已过期")
+                remaining < 7L * DayMillis -> T("紧急")
+                remaining < 14L * DayMillis -> T("临期")
+                else -> T("充足")
             }
             val pillContainer = when {
                 expiry == null -> scheme.surfaceVariant
@@ -197,21 +200,21 @@ fun HomeScreen(
             val rootPillContainer = if (granted) StateGreen.copy(alpha = 0.16f) else StateRed.copy(alpha = 0.16f)
             val rootPillContent = if (granted) StateGreen else StateRed
             val rootTitle = when {
-                granted -> "Root 已授权"
-                root == null -> "Root 未检测"
-                else -> "Root 未授权"
+                granted -> T("Root 已授权")
+                root == null -> T("Root 未检测")
+                else -> T("Root 未授权")
             }
             val rootSubtitle = when {
-                granted -> root?.uid ?: "已获得 root shell"
-                root == null -> "尚未检测"
-                else -> root.message ?: "请在 Root 管理器中允许"
+                granted -> root?.uid ?: T("已获得 root shell")
+                root == null -> T("尚未检测")
+                else -> root.message ?: T("请在 Root 管理器中允许")
             }
             val keyboxSubtitle = when {
                 loading -> ""
-                !granted -> "需要 Root 权限"
-                expiry == null -> state.currentError ?: "未读取到当前 keybox"
-                expired -> "已于 ${formatDate(expiry)} 过期"
-                else -> "到期 ${formatDate(expiry)} · 剩 ${formatCountdown(remaining)}"
+                !granted -> T("需要 Root 权限")
+                expiry == null -> state.currentError ?: T("未读取到当前 keybox")
+                expired -> tf("已于 %s 过期", formatDate(expiry))
+                else -> tf("到期 %s · 剩 %s", formatDate(expiry), formatCountdown(remaining))
             }
 
             MochiListCard(
@@ -271,7 +274,7 @@ fun HomeScreen(
                     } else {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "运行环境",
+                                T("运行环境"),
                                 style = textStyles.labelSmall,
                                 color = scheme.onSurfaceVariant.copy(alpha = 0.72f),
                             )
@@ -293,7 +296,7 @@ fun HomeScreen(
                                     style = textStyles.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 )
                                 MochiListStatusChip(
-                                    text = if (granted) "可用" else "受限",
+                                    text = if (granted) T("可用") else T("受限"),
                                     containerColor = rootPillContainer,
                                     contentColor = rootPillContent,
                                 )
@@ -318,7 +321,7 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Text(
-                                    "当前 keybox",
+                                    T("当前 keybox"),
                                     style = textStyles.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                 )
                                 MochiListStatusChip(
@@ -349,7 +352,7 @@ fun HomeScreen(
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "有效期",
+                                T("有效期"),
                                 style = textStyles.labelSmall,
                                 color = scheme.onSurfaceVariant,
                             )
@@ -363,8 +366,8 @@ fun HomeScreen(
         item(key = "health-entry") {
             MochiListCard(modifier = Modifier.mochiNavSource(SourceHealth, cardCorner, cardColor)) {
                 MochiListRow(
-                    title = "一键体检",
-                    subtitle = "Root、密钥模块、keybox、认证、备份与提醒状态汇总",
+                    title = T("一键体检"),
+                    subtitle = T("Root、密钥模块、keybox、认证、备份与提醒状态汇总"),
                     leading = { MochiLucideIcon("stethoscope") },
                     chevron = true,
                     onClick = onOpenHealth,
@@ -379,31 +382,31 @@ fun HomeScreen(
             item(key = "compile-status") {
                 MochiListCard(modifier = Modifier.mochiNavSource(SourceDexoptStatus, cardCorner, cardColor)) {
                     MochiListRow(
-                        title = "dex2oat 编译",
+                        title = T("dex2oat 编译"),
                         subtitle = when {
                             dexoptUi.runtime.running ->
-                                dexoptUi.runtime.currentLabel?.let { "正在编译 $it" } ?: "正在编译…"
+                                dexoptUi.runtime.currentLabel?.let { tf("正在编译 %s", it) } ?: T("正在编译…")
                             savedJob?.finished == true ->
-                                "已完成：成功 ${savedJob.done.size}，失败 ${savedJob.failed.size}"
-                            else -> "上次未完成：剩余 ${savedJob?.remaining()?.size ?: 0} 个应用"
+                                tf("已完成：成功 %s，失败 %s", savedJob.done.size, savedJob.failed.size)
+                            else -> tf("上次未完成：剩余 %s 个应用", savedJob?.remaining()?.size ?: 0)
                         },
                         value = when {
                             dexoptUi.runtime.running -> "${dexoptUi.runtime.done + dexoptUi.runtime.failed}/${dexoptUi.runtime.total}"
-                            savedJob?.finished == true -> "完成"
-                            else -> "继续"
+                            savedJob?.finished == true -> T("完成")
+                            else -> T("继续")
                         },
                         leading = { MochiLucideIcon("zap", style = MochiIconStyle.Filled) },
                         chevron = true,
                         status = {
                             if (dexoptUi.runtime.running) {
                                 MochiListStatusChip(
-                                    text = "编译中",
+                                    text = T("编译中"),
                                     containerColor = scheme.primaryContainer,
                                     contentColor = scheme.onPrimaryContainer,
                                 )
                             } else if (savedJob?.finished == true) {
                                 MochiListStatusChip(
-                                    text = "完成",
+                                    text = T("完成"),
                                     containerColor = scheme.primaryContainer,
                                     contentColor = scheme.onPrimaryContainer,
                                 )
@@ -428,12 +431,12 @@ fun HomeScreen(
                         module?.installed == true && state.scan?.omk != null -> "TS + OMK"
                         module?.installed == true -> "Tricky Store"
                         state.scan?.omk != null -> "Oh My Keymint"
-                        else -> "密钥模块"
+                        else -> T("密钥模块")
                     },
                     summary = when {
-                        state.scan?.omkRunning == true -> "OMK 接管中，备份与替换"
-                        module?.installed == true -> "模块状态、备份与替换目标"
-                        state.scan?.omk != null -> "模块状态、备份与替换目标"
+                        state.scan?.omkRunning == true -> T("OMK 接管中，备份与替换")
+                        module?.installed == true -> T("模块状态、备份与替换目标")
+                        state.scan?.omk != null -> T("模块状态、备份与替换目标")
                         else -> "Tricky Store / Oh My Keymint"
                     },
                     icon = "box",
@@ -441,8 +444,8 @@ fun HomeScreen(
                     iconContent = scheme.onPrimaryContainer,
                     sourceKey = SourceModule,
                     badge = when {
-                        state.scan?.omkRunning == true -> "OMK 接管"
-                        module?.installed == true || state.scan?.omk != null -> "已识别"
+                        state.scan?.omkRunning == true -> T("OMK 接管")
+                        module?.installed == true || state.scan?.omk != null -> T("已识别")
                         else -> null
                     },
                     onClick = onOpenModule,
@@ -450,23 +453,23 @@ fun HomeScreen(
                 val attestation = state.attestation
                 HomeGridCard(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
-                    title = "密钥检测",
+                    title = T("密钥检测"),
                     summary = when {
-                        state.attestationRunning -> "正在检测…"
-                        attestation == null -> "未检测，点开开始"
-                        attestation.valid -> "上次检测有效"
-                        else -> "上次检测未通过"
+                        state.attestationRunning -> T("正在检测…")
+                        attestation == null -> T("未检测，点开开始")
+                        attestation.valid -> T("上次检测有效")
+                        else -> T("上次检测未通过")
                     },
                     icon = "shield-check",
                     iconContainer = scheme.primaryContainer,
                     iconContent = scheme.onPrimaryContainer,
                     sourceKey = SourceAttestation,
                     badge = when {
-                        state.attestationRunning -> "检测中"
-                        attestation == null -> "未检测"
-                        attestation.valid -> "有效"
-                        attestation.verdict == AttestationVerdict.UNVERIFIED -> "未校验"
-                        else -> "无效"
+                        state.attestationRunning -> T("检测中")
+                        attestation == null -> T("未检测")
+                        attestation.valid -> T("有效")
+                        attestation.verdict == AttestationVerdict.UNVERIFIED -> T("未校验")
+                        else -> T("无效")
                     },
                     badgeContainer = when {
                         state.attestationRunning || attestation == null -> scheme.surfaceVariant
@@ -492,14 +495,14 @@ fun HomeScreen(
             ) {
                 HomeGridCard(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
-                    title = "模块更新",
+                    title = T("模块更新"),
                     summary = when {
                         state.moduleUpdates.loading ->
-                            "检查中 ${state.moduleUpdates.checked}/${state.moduleUpdates.total}"
-                        state.moduleUpdates.checkedAt == null -> "未检查，点开开始"
+                            tf("检查中 %s/%s", state.moduleUpdates.checked, state.moduleUpdates.total)
+                        state.moduleUpdates.checkedAt == null -> T("未检查，点开开始")
                         state.moduleUpdates.items.any { it.hasUpdate } ->
-                            "${state.moduleUpdates.items.count { it.hasUpdate }} 个可更新"
-                        else -> "全部已是最新"
+                            tf("%s 个可更新", state.moduleUpdates.items.count { it.hasUpdate })
+                        else -> T("全部已是最新")
                     },
                     icon = "cloud-download",
                     iconContainer = scheme.primaryContainer,
@@ -508,16 +511,16 @@ fun HomeScreen(
                     badge = state.moduleUpdates.items
                         .count { it.hasUpdate }
                         .takeIf { it > 0 }
-                        ?.let { "$it 个更新" },
+                        ?.let { tf("%s 个更新", it) },
                     onClick = onOpenModuleUpdates,
                 )
                 HomeGridCard(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
-                    title = "模块&软件下载",
+                    title = T("模块&软件下载"),
                     summary = if (catalogModuleCount > 0) {
-                        "$catalogCategoryCount 类，$catalogModuleCount 个软件与模块"
+                        tf("%s 类，%s 个软件与模块", catalogCategoryCount, catalogModuleCount)
                     } else {
-                        "浏览软件与模块"
+                        T("浏览软件与模块")
                     },
                     icon = "download",
                     iconContainer = scheme.primaryContainer,
@@ -536,14 +539,14 @@ fun HomeScreen(
             ) {
                 HomeGridCard(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
-                    title = "dex2oat 编译",
+                    title = T("dex2oat 编译"),
                     summary = when {
                         dexoptUi.runtime.running ->
-                            "编译中 ${dexoptUi.runtime.done}/${dexoptUi.runtime.total}"
+                            tf("编译中 %s/%s", dexoptUi.runtime.done, dexoptUi.runtime.total)
                         savedJob?.finished == true ->
-                            "上次成功 ${savedJob.done.size}，失败 ${savedJob.failed.size}"
-                        savedJob != null -> "上次未完成，剩余 ${savedJob.remaining().size}"
-                        else -> "未编译，点开开始"
+                            tf("上次成功 %s，失败 %s", savedJob.done.size, savedJob.failed.size)
+                        savedJob != null -> tf("上次未完成，剩余 %s", savedJob.remaining().size)
+                        else -> T("未编译，点开开始")
                     },
                     icon = "zap",
                     iconContainer = scheme.primaryContainer,
@@ -553,8 +556,8 @@ fun HomeScreen(
                 )
                 HomeGridCard(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
-                    title = "诊断",
-                    summary = "${DiagLog.entries.collectAsState().value.size} 条日志",
+                    title = T("诊断"),
+                    summary = tf("%s 条日志", DiagLog.entries.collectAsState().value.size),
                     icon = "file-text",
                     iconContainer = scheme.primaryContainer,
                     iconContent = scheme.onPrimaryContainer,
@@ -734,5 +737,5 @@ private fun formatCountdown(remainingMs: Long): String {
     val minutes = (totalSec % 3_600L) / 60L
     val seconds = totalSec % 60L
     fun pad(v: Long): String = if (v < 10) "0$v" else "$v"
-    return "${pad(days)} 天 ${pad(hours)}:${pad(minutes)}:${pad(seconds)}"
+    return tf("%s 天 %s:%s:%s", pad(days), pad(hours), pad(minutes), pad(seconds))
 }

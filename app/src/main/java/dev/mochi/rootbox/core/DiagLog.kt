@@ -1,5 +1,7 @@
 package dev.mochi.rootbox.core
 
+import dev.mochi.rootbox.i18n.T
+
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -102,7 +104,7 @@ object DiagLog {
         appendLine("=".repeat(48))
         val snapshot = _entries.value
         if (snapshot.isEmpty()) {
-            appendLine("(无日志)")
+            appendLine(T("(无日志)"))
         } else {
             snapshot.forEach { appendLine(it.format()) }
         }

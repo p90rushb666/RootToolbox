@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.core
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.Manifest
 import android.app.AlarmManager
 import android.app.Notification
@@ -124,11 +127,11 @@ object KeyboxExpiryReminder {
         val daysLeft = KeyboxExpiryPlanner.daysLeft(expiryAt, now)
         val date = KeyboxExpiryPlanner.formatDate(expiryAt)
         val title = when {
-            daysLeft <= 0L -> "Keybox 今天到期"
-            daysLeft == 1L -> "Keybox 明天到期"
-            else -> "Keybox 还有 $daysLeft 天到期"
+            daysLeft <= 0L -> T("Keybox 今天到期")
+            daysLeft == 1L -> T("Keybox 明天到期")
+            else -> tf("Keybox 还有 %s 天到期", daysLeft)
         }
-        val text = "当前 keybox 将于 $date 到期，记得及时更换新的 keybox。"
+        val text = tf("当前 keybox 将于 %s 到期，记得及时更换新的 keybox。", date)
         val open = PendingIntent.getActivity(
             context,
             0,
@@ -154,10 +157,10 @@ object KeyboxExpiryReminder {
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Keybox 到期提醒",
+            T("Keybox 到期提醒"),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "当前 keybox 即将到期时提醒更换"
+            description = T("当前 keybox 即将到期时提醒更换")
         }
         manager.createNotificationChannel(channel)
     }

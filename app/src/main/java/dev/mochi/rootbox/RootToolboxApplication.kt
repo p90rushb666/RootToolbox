@@ -1,16 +1,22 @@
 package dev.mochi.rootbox
 
 import android.app.Application
+import android.content.Context
 import android.util.Log
 import dev.mochi.rootbox.core.CrashStore
 import dev.mochi.rootbox.core.DexoptRunner
 import dev.mochi.rootbox.core.DiagLog
 import dev.mochi.rootbox.data.KeyboxRepository
+import dev.mochi.rootbox.i18n.I18n
 import kotlinx.coroutines.runBlocking
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiLucide
 
 class RootToolboxApplication : Application() {
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(I18n.wrap(base))
+    }
 
     override fun onCreate() {
         super.onCreate()

@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.ClipData
@@ -143,14 +146,14 @@ fun KeyboxDetailScreen(
     val copyText: (String, String) -> Unit = { text, label ->
         val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         manager.setPrimaryClip(ClipData.newPlainText("RootToolbox", text))
-        showToast("已复制$label")
+        showToast(tf("已复制%s", label))
     }
 
     // ---- 分享：把原始字节以官网文件名写到私有导出目录，再通过 FileProvider 交给系统分享面板 ----
     val shareKeybox: () -> Unit = {
         val bytes = ready?.bytes
         if (bytes == null) {
-            showToast("文件尚未下载完成")
+            showToast(T("文件尚未下载完成"))
         } else {
             val ok = runCatching {
                 val dir = File(context.filesDir, "keybox-exports").apply { mkdirs() }
@@ -163,10 +166,10 @@ fun KeyboxDetailScreen(
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 context.startActivity(
-                    Intent.createChooser(intent, "分享 keybox").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    Intent.createChooser(intent, T("分享 keybox")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
             }.isSuccess
-            if (!ok) showToast("没有可分享的应用")
+            if (!ok) showToast(T("没有可分享的应用"))
         }
     }
 
@@ -183,7 +186,7 @@ fun KeyboxDetailScreen(
         if (result.resultCode == Activity.RESULT_OK) {
             viewModel.confirmPreview()
         } else {
-            showToast("未通过设备凭据校验，已取消写入")
+            showToast(T("未通过设备凭据校验，已取消写入"))
         }
     }
 
@@ -194,20 +197,20 @@ fun KeyboxDetailScreen(
         }
         val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         if (keyguard == null || !keyguard.isDeviceSecure) {
-            showToast("设备未设置锁屏，已跳过凭据校验")
+            showToast(T("设备未设置锁屏，已跳过凭据校验"))
             viewModel.confirmPreview()
             return
         }
         @Suppress("DEPRECATION")
         val intent = keyguard.createConfirmDeviceCredentialIntent(
-            "确认替换 keybox.xml",
-            "即将修改 /data/adb 下的文件",
+            T("确认替换 keybox.xml"),
+            T("即将修改 /data/adb 下的文件"),
         )
         if (intent == null) {
             viewModel.confirmPreview()
         } else {
             runCatching { credentialLauncher.launch(intent) }
-                .onFailure { showToast("无法打开凭据校验，已取消") }
+                .onFailure { showToast(T("无法打开凭据校验，已取消")) }
         }
     }
 
@@ -227,20 +230,20 @@ fun KeyboxDetailScreen(
                         "star",
                         style = if (isFavorite) MochiIconStyle.Filled else MochiIconStyle.Outline,
                         tint = if (isFavorite) Color(0xFFF5A623) else MochiTheme.colorScheme.onSurface,
-                        contentDescription = if (isFavorite) "取消收藏" else "收藏",
+                        contentDescription = if (isFavorite) T("取消收藏") else T("收藏"),
                     )
                 }
                 MochiBarGroupItem(
                     onClick = {
                         if (detailLoading) {
-                            showToast("正在解析，请稍候")
+                            showToast(T("正在解析，请稍候"))
                         } else {
                             viewModel.loadKeyboxDetail(item, force = true)
                         }
                     },
                     navId = "keybox.detail.refresh",
                     contentKey = "refresh",
-                ) { BarRefreshGlyph(detailLoading, "重新读取") }
+                ) { BarRefreshGlyph(detailLoading, T("重新读取")) }
             }
         },
     ) {
@@ -296,14 +299,14 @@ fun KeyboxDetailScreen(
                         MochiButton(
                             onClick = {
                                 if (openBrowser(item.sourcePageUrl)) {
-                                    showToast("已打开浏览器，通过验证后请手动下载")
+                                    showToast(T("已打开浏览器，通过验证后请手动下载"))
                                 } else {
-                                    showToast("没有可打开链接的应用")
+                                    showToast(T("没有可打开链接的应用"))
                                 }
                             },
                             style = MochiButtonStyle.Filled,
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("浏览器打开下载") }
+                        ) { Text(T("浏览器打开下载")) }
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             MochiButton(
@@ -316,14 +319,14 @@ fun KeyboxDetailScreen(
                                     MochiActivityIndicator(size = 16.dp)
                                     Spacer(Modifier.width(6.dp))
                                 }
-                                Text(if (ready == null) "待下载" else "安装")
+                                Text(if (ready == null) T("待下载") else T("安装"))
                             }
                             MochiButton(
                                 onClick = shareKeybox,
                                 style = MochiButtonStyle.Tonal,
                                 enabled = ready != null,
                                 modifier = Modifier.weight(1f),
-                            ) { Text("分享") }
+                            ) { Text(T("分享")) }
                         }
                         Spacer(Modifier.height(10.dp))
                         MochiButton(
@@ -331,7 +334,7 @@ fun KeyboxDetailScreen(
                             style = MochiButtonStyle.Tonal,
                             enabled = ready != null,
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("保存到 Download") }
+                        ) { Text(T("保存到 Download")) }
                     }
                 }
             }
@@ -352,42 +355,42 @@ fun KeyboxDetailScreen(
         // ---- 密钥信息（按用户关心的顺序）----
         mochiListSection(
             key = "key-info",
-            header = "密钥信息",
+            header = T("密钥信息"),
         ) {
             row(key = "green") {
                 MochiListRow(
-                    title = "能否过三绿",
+                    title = T("能否过三绿"),
                     value = greenVerdict(item.green),
-                    subtitle = item.greenDetail,
+                    subtitle = item.displayGreenDetail(),
                 )
             }
             row(key = "expiry") {
                 MochiListRow(
-                    title = "最早到期",
+                    title = T("最早到期"),
                     value = formatDate(item.expiresAt ?: meta?.earliestExpiry),
                     subtitle = expirySummary(item.expiresAt ?: meta?.earliestExpiry, nowMs),
                 )
             }
             row(key = "updated") {
                 MochiListRow(
-                    title = "更新时间",
+                    title = T("更新时间"),
                     value = formatDateTime(item.updatedAt),
                     subtitle = relativeTime(item.updatedAt),
                 )
             }
             row(key = "source") {
                 MochiListRow(
-                    title = "来源",
+                    title = T("来源"),
                     value = item.sourceTitle,
                 )
             }
             row(key = "sha") {
                 MochiListRow(
-                    title = "SHA-256（点击复制）",
+                    title = T("SHA-256（点击复制）"),
                     subtitle = sha256 ?: if (item.downloadUrl == null) {
-                        "该来源未提供文件哈希"
+                        T("该来源未提供文件哈希")
                     } else {
-                        "索引未提供，解析完成后可得"
+                        T("索引未提供，解析完成后可得")
                     },
                     onClick = sha256?.let { { copyText(it, " SHA-256") } },
                 )
@@ -397,24 +400,24 @@ fun KeyboxDetailScreen(
         // ---- 预配信息（RKP Provisioning Information 扩展）----
         if (rkp != null || brand != null || detail != null) {
             val footer = when {
-                rkp != null -> "来自证书 Provisioning Information 扩展（OID ${RkpExtension.OID}），由 Google RKP 签发服务写入。"
-                item.downloadUrl == null -> "设备来源来自来源站点的 RKP 元数据；完整预配字段需在浏览器下载原文后查看。"
-                else -> "证书里没有找到 RKP Provisioning Information 扩展，可能是传统 Hardware keybox。"
+                rkp != null -> tf("来自证书 Provisioning Information 扩展（OID %s），由 Google RKP 签发服务写入。", RkpExtension.OID)
+                item.downloadUrl == null -> T("设备来源来自来源站点的 RKP 元数据；完整预配字段需在浏览器下载原文后查看。")
+                else -> T("证书里没有找到 RKP Provisioning Information 扩展，可能是传统 Hardware keybox。")
             }
-            mochiListSection(key = "rkp", header = "预配信息", footer = footer) {
+            mochiListSection(key = "rkp", header = T("预配信息"), footer = footer) {
                 row(key = "manufacturer") {
                     MochiListRow(
-                        title = "设备来源",
-                        subtitle = "原始厂商：${rkp?.manufacturer ?: item.rkpBrand?.manufacturer ?: brand?.manufacturer ?: "未记录"}",
-                        value = rkp?.manufacturer ?: brand?.name ?: "未识别",
+                        title = T("设备来源"),
+                        subtitle = tf("原始厂商：%s", rkp?.manufacturer ?: item.rkpBrand?.manufacturer ?: brand?.manufacturer ?: T("未记录")),
+                        value = rkp?.manufacturer ?: brand?.name ?: T("未识别"),
                     )
                 }
                 if (rkp != null) {
                     row(key = "vb") {
                         MochiListRow(
-                            title = "预配时解锁状态",
-                            value = vbStateShort(rkp.vbState) ?: rkp.vbState ?: "未记录",
-                            subtitle = "证书签发时设备上报的 Verified Boot 状态；orange 表示 Bootloader 已解锁",
+                            title = T("预配时解锁状态"),
+                            value = vbStateShort(rkp.vbState) ?: rkp.vbState ?: T("未记录"),
+                            subtitle = T("证书签发时设备上报的 Verified Boot 状态；orange 表示 Bootloader 已解锁"),
                             trailing = {
                                 Box(
                                     Modifier
@@ -428,24 +431,24 @@ fun KeyboxDetailScreen(
                     }
                     row(key = "patch") {
                         MochiListRow(
-                            title = "补丁日期",
-                            value = rkp.patchLevelText ?: "未记录",
-                            subtitle = "设备预配时上报的系统安全补丁级别",
+                            title = T("补丁日期"),
+                            value = rkp.patchLevelText ?: T("未记录"),
+                            subtitle = T("设备预配时上报的系统安全补丁级别"),
                         )
                     }
                     row(key = "issued") {
                         MochiListRow(
-                            title = "近 30 天签发次数",
-                            value = rkp.certificatesIssued?.let { "约 $it 张" } ?: "未记录",
-                            subtitle = "Google 统计的近似值，异常偏高可能意味着密钥被批量提取",
+                            title = T("近 30 天签发次数"),
+                            value = rkp.certificatesIssued?.let { tf("约 %s 张", it) } ?: T("未记录"),
+                            subtitle = T("Google 统计的近似值，异常偏高可能意味着密钥被批量提取"),
                         )
                     }
                     row(key = "service") {
                         MochiListRow(
-                            title = "签发服务",
+                            title = T("签发服务"),
                             value = (rkp.deviceInfo?.approvalStatus ?: rkp.deviceInfo?.buildApprovalStatus)
-                                ?.let(::approvalLabel) ?: "未记录",
-                            subtitle = "Google RKP 签发服务对本次预配的审批状态",
+                                ?.let(::approvalLabel) ?: T("未记录"),
+                            subtitle = T("Google RKP 签发服务对本次预配的审批状态"),
                         )
                     }
                 }
@@ -457,9 +460,9 @@ fun KeyboxDetailScreen(
             mochiListSection(key = "compare") {
                 row(key = "compare-device") {
                     MochiListRow(
-                        title = "与当前设备对比",
-                        subtitle = "左侧为当前设备 keybox，右侧为这份新密钥，逐项标出差异",
-                        value = "对比",
+                        title = T("与当前设备对比"),
+                        subtitle = T("左侧为当前设备 keybox，右侧为这份新密钥，逐项标出差异"),
+                        value = T("对比"),
                         chevron = true,
                         leading = { MochiLucideIcon("git-compare") },
                         onClick = onCompareWithDevice,
@@ -480,7 +483,7 @@ fun KeyboxDetailScreen(
                     ) {
                         MochiActivityIndicator(size = 28.dp)
                         Spacer(Modifier.height(12.dp))
-                        Text("正在读取证书信息…", style = MochiTheme.textStyles.bodyMedium)
+                        Text(T("正在读取证书信息…"), style = MochiTheme.textStyles.bodyMedium)
                     }
                 }
             }
@@ -488,7 +491,7 @@ fun KeyboxDetailScreen(
                 MochiListCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         Text(
-                            "读取失败",
+                            T("读取失败"),
                             style = MochiTheme.textStyles.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                         )
                         Spacer(Modifier.height(4.dp))
@@ -501,7 +504,7 @@ fun KeyboxDetailScreen(
                         MochiButton(
                             onClick = { viewModel.loadKeyboxDetail(item, force = true) },
                             style = MochiButtonStyle.Tonal,
-                        ) { Text("重试") }
+                        ) { Text(T("重试")) }
                     }
                 }
             }
@@ -509,13 +512,13 @@ fun KeyboxDetailScreen(
                 MochiListCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         Text(
-                            "应用内无法读取文件与预配信息",
+                            T("应用内无法读取文件与预配信息"),
                             style = MochiTheme.textStyles.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "该来源的下载接口需要浏览器人机验证，应用无法直接取得 keybox.xml；" +
-                                "请在浏览器下载后使用本地导入。",
+                            T("该来源的下载接口需要浏览器人机验证，应用无法直接取得 keybox.xml；") +
+                                T("请在浏览器下载后使用本地导入。"),
                             style = MochiTheme.textStyles.footnote,
                             color = scheme.onSurfaceVariant,
                         )
@@ -530,13 +533,13 @@ fun KeyboxDetailScreen(
             mochiListSection(key = "more") {
                 row(key = "more-toggle") {
                     MochiListRow(
-                        title = "证书链与更多信息",
+                        title = T("证书链与更多信息"),
                         subtitle = if (showMore) {
-                            "已展开 · 共 ${detail.certs.size} 张证书"
+                            tf("已展开 · 共 %s 张证书", detail.certs.size)
                         } else {
-                            "默认收起，点开查看证书链或复制详情报告"
+                            T("默认收起，点开查看证书链或复制详情报告")
                         },
-                        value = if (showMore) "收起" else "展开",
+                        value = if (showMore) T("收起") else T("展开"),
                         chevron = !showMore,
                         onClick = { showMore = !showMore },
                     )
@@ -544,11 +547,11 @@ fun KeyboxDetailScreen(
                 if (showMore) {
                     row(key = "copy-report") {
                         MochiListRow(
-                            title = "复制详情报告",
-                            subtitle = "含预配字段、证书链与哈希的纯文本",
-                            value = "复制",
+                            title = T("复制详情报告"),
+                            subtitle = T("含预配字段、证书链与哈希的纯文本"),
+                            value = T("复制"),
                             chevron = true,
-                            onClick = { copyText(buildKeyboxReport(item, detail), "详情报告") },
+                            onClick = { copyText(buildKeyboxReport(item, detail), T("详情报告")) },
                         )
                     }
                 }
@@ -565,16 +568,16 @@ fun KeyboxDetailScreen(
     MochiDialog(
         visible = previewDialogVisible,
         onDismissRequest = { viewModel.cancelPreview() },
-        title = "确认替换 keybox.xml？",
+        title = T("确认替换 keybox.xml？"),
         message = previewForDialog?.let(::previewDialogMessage),
         actions = if (previewForDialog?.canConfirm == true) {
             persistentListOf(
-                MochiDialogAction("取消", MochiDialogActionRole.Cancel) { viewModel.cancelPreview() },
-                MochiDialogAction("开始替换", MochiDialogActionRole.Primary) { requestInstall() },
+                MochiDialogAction(T("取消"), MochiDialogActionRole.Cancel) { viewModel.cancelPreview() },
+                MochiDialogAction(T("开始替换"), MochiDialogActionRole.Primary) { requestInstall() },
             )
         } else {
             persistentListOf(
-                MochiDialogAction("知道了", MochiDialogActionRole.Primary) { viewModel.cancelPreview() },
+                MochiDialogAction(T("知道了"), MochiDialogActionRole.Primary) { viewModel.cancelPreview() },
             )
         },
     )
@@ -590,29 +593,29 @@ private fun sanitizeShareName(raw: String): String {
 }
 
 private fun greenVerdict(rating: GreenRating): String = when (rating) {
-    GreenRating.THREE_GREEN -> "能（三绿）"
-    GreenRating.NOT_THREE -> "不能（非三绿）"
-    GreenRating.UNVERIFIED -> "来源未评级"
+    GreenRating.THREE_GREEN -> T("能（三绿）")
+    GreenRating.NOT_THREE -> T("不能（非三绿）")
+    GreenRating.UNVERIFIED -> T("来源未评级")
 }
 
 /** 安装确认弹窗的说明文字：文件信息 + 校验结果 + 风险提示。 */
 private fun previewDialogMessage(preview: InstallPreview): String = buildString {
-    appendLine("文件：${preview.fileName}")
-    appendLine("写入位置：${preview.targetPath}")
-    appendLine("最早到期：${formatDate(preview.meta.earliestExpiry)}")
+    appendLine(tf("文件：%s", preview.fileName))
+    appendLine(tf("写入位置：%s", preview.targetPath))
+    appendLine(tf("最早到期：%s", formatDate(preview.meta.earliestExpiry)))
     appendLine()
     if (preview.issues.isNotEmpty()) {
-        appendLine("校验未通过，无法写入：")
+        appendLine(T("校验未通过，无法写入："))
         preview.issues.forEach { appendLine("· $it") }
     } else {
-        appendLine("校验通过：结构与证书解析正常，SHA-256 ${if (preview.expectedSha256.isNullOrBlank()) "来源未提供（仅做结构校验）" else "与来源索引一致"}。")
+        appendLine(tf("校验通过：结构与证书解析正常，SHA-256 %s。", if (preview.expectedSha256.isNullOrBlank()) T("来源未提供（仅做结构校验）") else T("与来源索引一致")))
         if (preview.warnings.isNotEmpty()) {
             appendLine()
             preview.warnings.forEach { appendLine("· $it") }
         }
     }
     appendLine()
-    append("替换前会自动备份现有文件，写入失败自动回滚；需要 Root 权限。")
+    append(T("替换前会自动备份现有文件，写入失败自动回滚；需要 Root 权限。"))
 }
 
 private fun LazyListScope.CertificateChainSections(
@@ -620,10 +623,10 @@ private fun LazyListScope.CertificateChainSections(
     expandedCerts: MutableMap<Int, Boolean>,
 ) {
     if (detail.chains.isEmpty() || detail.certs.isEmpty()) {
-        mochiListSection(key = "certs-empty", header = "证书链") {
+        mochiListSection(key = "certs-empty", header = T("证书链")) {
             row(key = "empty") {
                 Text(
-                    "没有解析到可读的证书",
+                    T("没有解析到可读的证书"),
                     style = MochiTheme.textStyles.bodyMedium,
                     color = MochiTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
@@ -635,12 +638,12 @@ private fun LazyListScope.CertificateChainSections(
     detail.chains.forEachIndexed { chainIndex, chain ->
         val chainCerts = chain.certIndexes.mapNotNull { detail.cert(it) }
         if (chainCerts.isEmpty()) return@forEachIndexed
-        val algorithm = chain.keyAlgorithm?.uppercase(Locale.US)?.takeIf { it.isNotBlank() } ?: "未知算法"
+        val algorithm = chain.keyAlgorithm?.uppercase(Locale.US)?.takeIf { it.isNotBlank() } ?: T("未知算法")
         mochiListSection(
             key = "chain-$chainIndex",
-            header = "证书链 ${chainIndex + 1} · $algorithm（${chainCerts.size} 张）",
+            header = tf("证书链 %s · %s（%s 张）", chainIndex + 1, algorithm, chainCerts.size),
             footer = if (chainIndex == detail.chains.lastIndex) {
-                "点证书行可展开 / 收起完整字段；签发验证用链内上级证书公钥验签。私钥不会被解析或展示。"
+                T("点证书行可展开 / 收起完整字段；签发验证用链内上级证书公钥验签。私钥不会被解析或展示。")
             } else {
                 null
             },
@@ -650,8 +653,8 @@ private fun LazyListScope.CertificateChainSections(
                     val isExpanded = expandedCerts[cert.index] ?: false
                     Column(Modifier.fillMaxWidth()) {
                         MochiListRow(
-                            title = "证书 #${cert.index} · ${roleLabel(cert.role)}",
-                            subtitle = "有效期 ${formatDate(cert.notBefore)} → ${formatDate(cert.notAfter)}",
+                            title = tf("证书 #%s · %s", cert.index, roleLabel(cert.role)),
+                            subtitle = tf("有效期 %s → %s", formatDate(cert.notBefore), formatDate(cert.notAfter)),
                             leading = {
                                 MochiLucideIcon(if (cert.role == KeyboxCertRole.ROOT) "shield-check" else "file-text")
                             },
@@ -670,7 +673,7 @@ private fun LazyListScope.CertificateChainSections(
                             },
                             trailing = {
                                 Text(
-                                    if (isExpanded) "收起" else "展开",
+                                    if (isExpanded) T("收起") else T("展开"),
                                     style = MochiTheme.textStyles.footnote,
                                     color = MochiTheme.colorScheme.primary,
                                 )
@@ -693,10 +696,10 @@ private fun LazyListScope.CertificateChainSections(
 private fun certVerifyPill(cert: KeyboxCertInfo) {
     val scheme = MochiTheme.colorScheme
     when {
-        cert.selfSigned -> StatusPill("自签名", scheme.surfaceVariant, scheme.onSurfaceVariant, compact = true)
-        cert.issuerVerified == true -> StatusPill("签名有效", scheme.primaryContainer, scheme.onPrimaryContainer, compact = true)
-        cert.issuerVerified == false -> StatusPill("签名无效", scheme.errorContainer, scheme.onErrorContainer, compact = true)
-        else -> StatusPill("未找到签发者", scheme.surfaceVariant, scheme.onSurfaceVariant, compact = true)
+        cert.selfSigned -> StatusPill(T("自签名"), scheme.surfaceVariant, scheme.onSurfaceVariant, compact = true)
+        cert.issuerVerified == true -> StatusPill(T("签名有效"), scheme.primaryContainer, scheme.onPrimaryContainer, compact = true)
+        cert.issuerVerified == false -> StatusPill(T("签名无效"), scheme.errorContainer, scheme.onErrorContainer, compact = true)
+        else -> StatusPill(T("未找到签发者"), scheme.surfaceVariant, scheme.onSurfaceVariant, compact = true)
     }
 }
 
@@ -712,37 +715,37 @@ private fun CertDetailPanel(cert: KeyboxCertInfo) {
             .background(scheme.surfaceVariant.copy(alpha = 0.55f))
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
-        InfoLine("主题（Subject）", cert.subject)
-        InfoLine("签发者（Issuer）", cert.issuer)
-        InfoLine("序列号", cert.serialHex, mono = true)
+        InfoLine(T("主题（Subject）"), cert.subject)
+        InfoLine(T("签发者（Issuer）"), cert.issuer)
+        InfoLine(T("序列号"), cert.serialHex, mono = true)
         val days = ((cert.notAfter - cert.notBefore) / 86_400_000L).coerceAtLeast(0)
         InfoLine(
-            "有效期",
-            "${formatDateTime(cert.notBefore)} → ${formatDateTime(cert.notAfter)}（共 $days 天）",
+            T("有效期"),
+            tf("%s → %s（共 %s 天）", formatDateTime(cert.notBefore), formatDateTime(cert.notAfter), days),
         )
-        InfoLine("签名算法", cert.signatureAlgorithm)
-        InfoLine("公钥", cert.publicKeyAlgorithm)
+        InfoLine(T("签名算法"), cert.signatureAlgorithm)
+        InfoLine(T("公钥"), cert.publicKeyAlgorithm)
         cert.publicKeyBits?.let { bits ->
-            InfoLine("公钥位数", "$bits 位")
+            InfoLine(T("公钥位数"), tf("%s 位", bits))
         }
         InfoLine(
-            "CA 标记（BasicConstraints）",
+            T("CA 标记（BasicConstraints）"),
             when (cert.isCa) {
-                true -> "是（CA 证书）"
-                false -> "否（终端实体证书）"
-                null -> "无该扩展"
+                true -> T("是（CA 证书）")
+                false -> T("否（终端实体证书）")
+                null -> T("无该扩展")
             },
         )
         InfoLine(
-            "签发验证",
+            T("签发验证"),
             when {
-                cert.selfSigned -> "自签名根证书（无需上级验证）"
-                cert.issuerVerified == true -> "通过：链内签发者公钥验签成功"
-                cert.issuerVerified == false -> "失败：签名与链内签发者公钥不匹配"
-                else -> "无法验证：链内未找到签发者证书"
+                cert.selfSigned -> T("自签名根证书（无需上级验证）")
+                cert.issuerVerified == true -> T("通过：链内签发者公钥验签成功")
+                cert.issuerVerified == false -> T("失败：签名与链内签发者公钥不匹配")
+                else -> T("无法验证：链内未找到签发者证书")
             },
         )
-        InfoLine("证书 SHA-256", cert.sha256, mono = true)
+        InfoLine(T("证书 SHA-256"), cert.sha256, mono = true)
     }
 }
 
@@ -768,16 +771,16 @@ private fun InfoLine(label: String, value: String, mono: Boolean = false) {
 }
 
 private fun approvalLabel(raw: String): String = when (raw.uppercase(Locale.US)) {
-    "APPROVED" -> "APPROVED（已批准）"
-    "NOT_APPROVED" -> "NOT_APPROVED（未批准）"
+    "APPROVED" -> T("APPROVED（已批准）")
+    "NOT_APPROVED" -> T("NOT_APPROVED（未批准）")
     else -> raw
 }
 
 private fun vbStateShort(raw: String?): String? = when (raw?.trim()?.lowercase(Locale.US)) {
-    "green" -> "green（已锁定）"
-    "yellow" -> "yellow（自签）"
-    "orange" -> "orange（已解锁）"
-    "red" -> "red（校验失败）"
+    "green" -> T("green（已锁定）")
+    "yellow" -> T("yellow（自签）")
+    "orange" -> T("orange（已解锁）")
+    "red" -> T("red（校验失败）")
     else -> null
 }
 
@@ -790,87 +793,87 @@ private fun vbStateColor(raw: String?, error: Color): Color = when (raw?.lowerca
 }
 
 private fun roleLabel(role: KeyboxCertRole): String = when (role) {
-    KeyboxCertRole.LEAF -> "叶证书"
-    KeyboxCertRole.INTERMEDIATE -> "中间证书"
-    KeyboxCertRole.ROOT -> "根证书"
-    KeyboxCertRole.UNKNOWN -> "证书"
+    KeyboxCertRole.LEAF -> T("叶证书")
+    KeyboxCertRole.INTERMEDIATE -> T("中间证书")
+    KeyboxCertRole.ROOT -> T("根证书")
+    KeyboxCertRole.UNKNOWN -> T("证书")
 }
 
 private fun expirySummary(expiresAt: Long?, nowMs: Long): String {
-    if (expiresAt == null || expiresAt <= 0) return "到期时间未知"
+    if (expiresAt == null || expiresAt <= 0) return T("到期时间未知")
     val remaining = expiresAt - nowMs
-    if (remaining <= 0) return "已过期（${formatDate(expiresAt)}）"
+    if (remaining <= 0) return tf("已过期（%s）", formatDate(expiresAt))
     val days = remaining / 86_400_000L
     val hours = (remaining % 86_400_000L) / 3_600_000L
     val minutes = (remaining % 3_600_000L) / 60_000L
     val seconds = (remaining % 60_000L) / 1_000L
     return if (days > 0) {
-        "剩余 ${days}d %02d:%02d:%02d".format(hours, minutes, seconds)
+        tf("剩余 %sd %%02d:%%02d:%%02d", days).format(hours, minutes, seconds)
     } else {
-        "剩余 %02d:%02d:%02d".format(hours, minutes, seconds)
+        T("剩余 %02d:%02d:%02d").format(hours, minutes, seconds)
     }
 }
 
 /** 详情页「复制详情报告」的纯文本内容（脱敏：不含私钥，仅含公开信息与哈希）。 */
 fun buildKeyboxReport(item: KeyboxItem, detail: KeyboxDetail): String = buildString {
     val meta: KeyboxMeta = detail.meta
-    appendLine("Root 工具箱 · keybox 详情")
-    appendLine("文件名：${item.name}")
-    appendLine("来源：${item.sourceTitle}")
-    appendLine("状态：${item.statusLabel}；三绿：${greenVerdict(item.green)}（${item.greenDetail ?: "无评级说明"}）")
-    appendLine("更新：${fmtDateTime(item.updatedAt)}；到期：${fmtDate(item.expiresAt ?: meta.earliestExpiry)}")
-    appendLine("SHA-256：${item.sha256 ?: meta.sha256}")
-    if (item.detail.isNotBlank()) appendLine("特征：${item.detail}")
+    appendLine(T("Root 工具箱 · keybox 详情"))
+    appendLine(tf("文件名：%s", item.name))
+    appendLine(tf("来源：%s", item.sourceTitle))
+    appendLine(tf("状态：%s；三绿：%s（%s）", item.displayStatusLabel(), greenVerdict(item.green), item.displayGreenDetail() ?: T("无评级说明")))
+    appendLine(tf("更新：%s；到期：%s", fmtDateTime(item.updatedAt), fmtDate(item.expiresAt ?: meta.earliestExpiry)))
+    appendLine(tf("SHA-256：%s", item.sha256 ?: meta.sha256))
+    if (item.detail.isNotBlank()) appendLine(tf("特征：%s", item.detail))
     val rkp = detail.rkp
     if (rkp != null) {
         appendLine()
-        appendLine("[RKP 预配信息]")
-        rkp.manufacturer?.let { appendLine("设备来源（厂商）：$it") }
-        rkp.vbStateLabel?.let { appendLine("预配时解锁状态：$it") }
-        rkp.patchLevelText?.let { appendLine("补丁日期：$it") }
-        rkp.certificatesIssued?.let { appendLine("近 30 天签发次数（约）：$it") }
-        rkp.deviceInfo?.approvalStatus?.let { appendLine("签发服务审批：$it") }
-        rkp.attestedEntityLabel?.let { appendLine("认证对象：$it") }
-        rkp.isLostDevice?.let { appendLine("设备上报丢失：${if (it) "是" else "否"}") }
+        appendLine(T("[RKP 预配信息]"))
+        rkp.manufacturer?.let { appendLine(tf("设备来源（厂商）：%s", it)) }
+        rkp.vbStateLabel?.let { appendLine(tf("预配时解锁状态：%s", it)) }
+        rkp.patchLevelText?.let { appendLine(tf("补丁日期：%s", it)) }
+        rkp.certificatesIssued?.let { appendLine(tf("近 30 天签发次数（约）：%s", it)) }
+        rkp.deviceInfo?.approvalStatus?.let { appendLine(tf("签发服务审批：%s", it)) }
+        rkp.attestedEntityLabel?.let { appendLine(tf("认证对象：%s", it)) }
+        rkp.isLostDevice?.let { appendLine(tf("设备上报丢失：%s", if (it) T("是") else T("否"))) }
         rkp.deviceInfo?.let { device ->
-            device.deviceType?.let { appendLine("设备类型：$it") }
-            device.fingerprint?.let { appendLine("系统指纹：$it") }
-            device.vbmetaDigest?.let { appendLine("vbmeta 摘要：$it") }
-            device.buildApprovalStatus?.let { appendLine("构建审批：$it") }
+            device.deviceType?.let { appendLine(tf("设备类型：%s", it)) }
+            device.fingerprint?.let { appendLine(tf("系统指纹：%s", it)) }
+            device.vbmetaDigest?.let { appendLine(tf("vbmeta 摘要：%s", it)) }
+            device.buildApprovalStatus?.let { appendLine(tf("构建审批：%s", it)) }
         }
     }
     appendLine()
-    appendLine("[证书链]")
+    appendLine(T("[证书链]"))
     detail.chains.forEachIndexed { index, chain ->
         val certs = chain.certIndexes.mapNotNull { detail.cert(it) }
         if (certs.isEmpty()) return@forEachIndexed
-        appendLine("链 ${index + 1} · ${chain.keyAlgorithm?.uppercase(Locale.US) ?: "未知算法"} · ${certs.size} 张")
+        appendLine(tf("链 %s · %s · %s 张", index + 1, chain.keyAlgorithm?.uppercase(Locale.US) ?: T("未知算法"), certs.size))
         certs.forEach { cert ->
             appendLine("  #${cert.index} ${roleLabel(cert.role)}")
-            appendLine("    主题：${cert.subject}")
-            appendLine("    签发者：${cert.issuer}")
-            appendLine("    序列号：${cert.serialHex}")
-            appendLine("    有效期：${fmtDateTime(cert.notBefore)} → ${fmtDateTime(cert.notAfter)}")
-            appendLine("    签名算法：${cert.signatureAlgorithm}")
-            appendLine("    公钥：${cert.publicKeyAlgorithm}" + (cert.publicKeyBits?.let { "（$it 位）" } ?: ""))
+            appendLine(tf("    主题：%s", cert.subject))
+            appendLine(tf("    签发者：%s", cert.issuer))
+            appendLine(tf("    序列号：%s", cert.serialHex))
+            appendLine(tf("    有效期：%s → %s", fmtDateTime(cert.notBefore), fmtDateTime(cert.notAfter)))
+            appendLine(tf("    签名算法：%s", cert.signatureAlgorithm))
+            appendLine(tf("    公钥：%s", cert.publicKeyAlgorithm) + (cert.publicKeyBits?.let { tf("（%s 位）", it) } ?: ""))
             appendLine(
-                "    签发验证：" + when {
-                    cert.selfSigned -> "自签名根证书"
-                    cert.issuerVerified == true -> "通过"
-                    cert.issuerVerified == false -> "失败"
-                    else -> "未找到签发者"
+                T("    签发验证：") + when {
+                    cert.selfSigned -> T("自签名根证书")
+                    cert.issuerVerified == true -> T("通过")
+                    cert.issuerVerified == false -> T("失败")
+                    else -> T("未找到签发者")
                 },
             )
-            appendLine("    证书 SHA-256：${cert.sha256}")
+            appendLine(tf("    证书 SHA-256：%s", cert.sha256))
         }
     }
 }
 
 private fun fmtDate(epoch: Long?): String =
-    if (epoch == null || epoch <= 0) "未知" else synchronized(dateOnly) { dateOnly.format(Date(epoch)) }
+    if (epoch == null || epoch <= 0) T("未知") else synchronized(dateOnly) { dateOnly.format(Date(epoch)) }
 
 private fun fmtDateTime(epoch: Long?): String =
-    if (epoch == null || epoch <= 0) "未知" else synchronized(dateTime) { dateTime.format(Date(epoch)) }
+    if (epoch == null || epoch <= 0) T("未知") else synchronized(dateTime) { dateTime.format(Date(epoch)) }
 
 private val dateOnly = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 private val dateTime = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)

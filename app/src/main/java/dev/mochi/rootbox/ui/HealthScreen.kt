@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -139,38 +142,38 @@ fun HealthScreen(
     val busy = manualRefreshing || state.rootChecking || state.scanning || state.keyboxLoading ||
         state.backupsLoading || envText == null
     val progressParts = buildList {
-        if (state.rootChecking || state.scanning || state.keyboxLoading) add("Root 与密钥模块")
-        if (manualRefreshing && manualWaitAttestation && state.attestationRunning) add("密钥认证")
-        if (state.backupsLoading) add("keybox 备份")
-        if (envText == null) add("设备环境")
+        if (state.rootChecking || state.scanning || state.keyboxLoading) add(T("Root 与密钥模块"))
+        if (manualRefreshing && manualWaitAttestation && state.attestationRunning) add(T("密钥认证"))
+        if (state.backupsLoading) add(T("keybox 备份"))
+        if (envText == null) add(T("设备环境"))
     }
     val progressText = if (progressParts.isEmpty()) {
-        "正在汇总结果…"
+        T("正在汇总结果…")
     } else {
-        "正在检查${progressParts.joinToString("、")}…"
+        tf("正在检查%s…", progressParts.joinToString(T("、")))
     }
 
     fun copyReport() {
         val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         manager.setPrimaryClip(ClipData.newPlainText("RootToolbox", reportText))
-        showToast("已复制体检报告")
+        showToast(T("已复制体检报告"))
     }
 
     fun shareReport() {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "Root 工具箱体检报告")
+            putExtra(Intent.EXTRA_SUBJECT, T("Root 工具箱体检报告"))
             putExtra(Intent.EXTRA_TEXT, reportText)
         }
         val ok = runCatching {
-            context.startActivity(Intent.createChooser(intent, "分享体检报告").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            context.startActivity(Intent.createChooser(intent, T("分享体检报告")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }.isSuccess
-        if (!ok) showToast("没有可分享的应用")
+        if (!ok) showToast(T("没有可分享的应用"))
     }
 
     MochiLazyCompactTitleScaffold(
-        title = "一键体检",
-        subtitle = "检测于 ${KeyboxExpiryPlanner.formatDateTime(report.checkedAt)}",
+        title = T("一键体检"),
+        subtitle = tf("检测于 %s", KeyboxExpiryPlanner.formatDateTime(report.checkedAt)),
         navigationIcon = navigationIcon,
         actions = {
             MochiBarGroup(navId = "health.actions") {
@@ -178,7 +181,7 @@ fun HealthScreen(
                     onClick = { copyReport() },
                     navId = "health.copy",
                     contentKey = "copy",
-                ) { MochiLucideIcon("copy", contentDescription = "复制体检报告") }
+                ) { MochiLucideIcon("copy", contentDescription = T("复制体检报告")) }
                 MochiBarGroupItem(
                     onClick = {
                         if (!manualRefreshing) {
@@ -211,7 +214,7 @@ fun HealthScreen(
                     },
                     navId = "health.refresh",
                     contentKey = "refresh",
-                ) { BarRefreshGlyph(busy, "重新体检") }
+                ) { BarRefreshGlyph(busy, T("重新体检")) }
             }
         },
     ) {
@@ -228,7 +231,7 @@ fun HealthScreen(
                         MochiActivityIndicator(size = 24.dp)
                         Column(Modifier.weight(1f)) {
                             Text(
-                                if (manualRefreshing) "正在重新体检…" else "正在体检…",
+                                if (manualRefreshing) T("正在重新体检…") else T("正在体检…"),
                                 style = MochiTheme.textStyles.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                             )
                             Spacer(Modifier.height(3.dp))
@@ -289,12 +292,12 @@ fun HealthScreen(
                             onClick = { copyReport() },
                             style = MochiButtonStyle.Tonal,
                             modifier = Modifier.weight(1f),
-                        ) { Text("复制报告") }
+                        ) { Text(T("复制报告")) }
                         MochiButton(
                             onClick = { shareReport() },
                             style = MochiButtonStyle.Tonal,
                             modifier = Modifier.weight(1f),
-                        ) { Text("分享报告") }
+                        ) { Text(T("分享报告")) }
                     }
                 }
             }
@@ -307,14 +310,14 @@ fun HealthScreen(
             item(key = "all-clear") {
                 MochiListCard {
                     MochiListRow(
-                        title = "没有需要处理的项",
-                        subtitle = "下面仍可查看未确认或已就绪的检查项。",
+                        title = T("没有需要处理的项"),
+                        subtitle = T("下面仍可查看未确认或已就绪的检查项。"),
                         leading = { MochiLucideIcon("shield-check", tint = HealthGreen) },
                     )
                 }
             }
         } else {
-            mochiListSection(key = "actionable", header = "需要处理（${actionable.size}）") {
+            mochiListSection(key = "actionable", header = tf("需要处理（%s）", actionable.size)) {
                 actionable.forEach { item ->
                     row(key = item.id) { healthRow(item, onAction) }
                 }
@@ -322,7 +325,7 @@ fun HealthScreen(
         }
 
         if (others.isNotEmpty()) {
-            mochiListSection(key = "others", header = "其他检查（${others.size}）") {
+            mochiListSection(key = "others", header = tf("其他检查（%s）", others.size)) {
                 others.forEach { item ->
                     row(key = item.id) { healthRow(item, onAction) }
                 }
@@ -342,7 +345,7 @@ private fun healthRow(item: HealthCheckItem, onAction: (HealthAction) -> Unit) {
             item.detail?.takeIf { it.isNotBlank() }?.let { append("\n").append(it) }
             item.action?.let { action ->
                 append("\n")
-                append(if (item.actionLabel != null) "${item.actionLabel} · 前往${action.label}" else "点按前往${action.label}")
+                append(if (item.actionLabel != null) tf("%s · 前往%s", item.actionLabel, action.label) else tf("点按前往%s", action.label))
             }
         },
         leading = {

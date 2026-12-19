@@ -1,5 +1,9 @@
 package dev.mochi.rootbox.core
 
+import dev.mochi.rootbox.i18n.I18n
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.content.Context
 import dev.mochi.rootbox.data.Http
 import kotlinx.coroutines.Dispatchers
@@ -12,7 +16,16 @@ import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 
-data class CatalogCategory(val id: String, val title: String, val order: Int)
+data class CatalogCategory(
+    val id: String,
+    val title: String,
+    val order: Int,
+    val titleEn: String? = null,
+) {
+    /** 当前语言下的分类名，缺英文时回退中文。 */
+    fun displayTitle(): String =
+        if (I18n.isEnglish) titleEn?.takeIf { it.isNotBlank() } ?: title else title
+}
 
 data class CatalogModule(
     val id: String,
@@ -21,20 +34,35 @@ data class CatalogModule(
     val repo: String,
     val description: String?,
     val note: String?,
+    val nameEn: String? = null,
+    val descriptionEn: String? = null,
 ) {
+    fun displayName(): String =
+        if (I18n.isEnglish) nameEn?.takeIf { it.isNotBlank() } ?: name else name
+
+    fun displayDescription(): String? =
+        if (I18n.isEnglish) descriptionEn?.takeIf { it.isNotBlank() } ?: description else description
+
     /**
-     * 搜索匹配：名称、简介、仓库、内部 id、备注与分类标题都算，忽略大小写。
+     * 搜索匹配：中英文名称、简介、仓库、内部 id、备注与分类标题都算，忽略大小写。
      * 分类标题在 [CatalogIndex.search] 里额外拼进来，分类页 / 全局搜索共用这一套字段。
      */
-    fun matches(query: String, categoryTitle: String? = null): Boolean {
+    fun matches(
+        query: String,
+        categoryTitle: String? = null,
+        categoryTitleEn: String? = null,
+    ): Boolean {
         val q = query.trim()
         if (q.isEmpty()) return true
         return name.contains(q, true) ||
+            nameEn?.contains(q, true) == true ||
             description?.contains(q, true) == true ||
+            descriptionEn?.contains(q, true) == true ||
             repo.contains(q, true) ||
             id.contains(q, true) ||
             note?.contains(q, true) == true ||
-            (categoryTitle?.contains(q, true) == true)
+            (categoryTitle?.contains(q, true) == true) ||
+            (categoryTitleEn?.contains(q, true) == true)
     }
 }
 
@@ -54,7 +82,32 @@ data class CatalogIndex(
         }
 
     fun categoryTitle(id: String): String =
-        categories.firstOrNull { it.id == id }?.title ?: id
+        categories.firstOrNull { it.id == id }?.displayTitle() ?: id
+
+    private fun rawCategory(id: String): CatalogCategory? = categories.firstOrNull { it.id == id }
+
+    /**
+     * 英文缺失兜底：旧缓存 / 远端索引可能还没有 titleEn / descriptionEn / nameEn，
+     * 用内置（或另一份）索引里的同 id 词条补齐，避免切到 English 后回退中文。
+     */
+    fun withEnglishFallback(fallback: CatalogIndex): CatalogIndex {
+        val cats = fallback.categories.associateBy { it.id }
+        val mods = fallback.modules.associateBy { it.id }
+        return copy(
+            categories = categories.map { c ->
+                if (!c.titleEn.isNullOrBlank()) c
+                else c.copy(titleEn = cats[c.id]?.titleEn ?: c.titleEn)
+            },
+            modules = modules.map { m ->
+                val fb = mods[m.id]
+                if (!m.nameEn.isNullOrBlank() && !m.descriptionEn.isNullOrBlank()) m
+                else m.copy(
+                    nameEn = m.nameEn ?: fb?.nameEn,
+                    descriptionEn = m.descriptionEn ?: fb?.descriptionEn,
+                )
+            },
+        )
+    }
 
     /**
      * 相关性排序：名称完全一致 > 名称前缀 > id 完全一致 > 名称包含 >
@@ -62,28 +115,35 @@ data class CatalogIndex(
      * 这样搜 magisk 时 Magisk 永远排第一，Magisk-Alpha 次之，描述 / 仓库里顺带提到
      * magisk 的 AdGuard、bindhosts 等排在后面，而不是按字母序把 AdGuard 顶到第一。
      */
-    private fun relevance(m: CatalogModule, q: String, categoryTitle: String?): Int = when {
-        m.name.equals(q, ignoreCase = true) -> 0
-        m.name.startsWith(q, ignoreCase = true) -> 1
+    private fun relevance(m: CatalogModule, q: String, categoryTitle: String?, categoryTitleEn: String?): Int = when {
+        m.name.equals(q, ignoreCase = true) || m.nameEn.equals(q, ignoreCase = true) -> 0
+        m.name.startsWith(q, ignoreCase = true) || m.nameEn?.startsWith(q, ignoreCase = true) == true -> 1
         m.id.equals(q, ignoreCase = true) -> 2
-        m.name.contains(q, ignoreCase = true) -> 3
+        m.name.contains(q, ignoreCase = true) || m.nameEn?.contains(q, ignoreCase = true) == true -> 3
         m.id.startsWith(q, ignoreCase = true) -> 4
-        m.description?.contains(q, ignoreCase = true) == true -> 5
+        m.description?.contains(q, ignoreCase = true) == true ||
+            m.descriptionEn?.contains(q, ignoreCase = true) == true -> 5
         m.repo.contains(q, ignoreCase = true) -> 6
         m.note?.contains(q, ignoreCase = true) == true -> 7
-        categoryTitle?.contains(q, ignoreCase = true) == true -> 8
+        categoryTitle?.contains(q, ignoreCase = true) == true ||
+            categoryTitleEn?.contains(q, ignoreCase = true) == true -> 8
         else -> Int.MAX_VALUE
     }
 
-    /** 全局搜索：跨分类匹配名称 / 简介 / 仓库 / 分类 / 备注，按相关性排序后同档按名称。 */
+    /** 全局搜索：跨分类匹配中英文名称 / 简介 / 仓库 / 分类 / 备注，按相关性排序后同档按名称。 */
     fun search(query: String): List<CatalogModule> {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
         return modules
-            .filter { it.matches(q, categoryTitle(it.category)) }
+            .filter {
+                val c = rawCategory(it.category)
+                it.matches(q, c?.title, c?.titleEn)
+            }
             .sortedWith(
-                compareBy<CatalogModule> { relevance(it, q, categoryTitle(it.category)) }
-                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
+                compareBy<CatalogModule> {
+                    val c = rawCategory(it.category)
+                    relevance(it, q, c?.title, c?.titleEn)
+                }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name },
             )
     }
 }
@@ -143,12 +203,12 @@ object ModuleCatalogStore {
         val file = indexPath(context)
         if (!file.isFile) return null
         val fetchedAt = file.lastModified()
-        IndexResult(parseIndex(file.readText()), "网络", fetchedAt)
+        IndexResult(parseIndex(file.readText()), T("网络"), fetchedAt)
     }.getOrNull()
 
     fun bundledIndex(context: Context): IndexResult = IndexResult(
         parseIndex(context.assets.open("index.json").bufferedReader().use { it.readText() }),
-        "内置",
+        T("内置"),
         0L,
     )
 
@@ -158,11 +218,14 @@ object ModuleCatalogStore {
         // 缓存可能来自旧版本（例如升级前缓存了 v1 的 23 条旧分类）：只有缓存版本不低于内置版本时才优先用缓存，
         // 否则用随 APK 打包的新索引，避免升级后仍显示旧目录。
         return when {
-            cached != null && bundled != null ->
-                if (cached.index.version >= bundled.index.version) cached else bundled
+            cached != null && bundled != null -> {
+                val chosen = if (cached.index.version >= bundled.index.version) cached else bundled
+                val other = if (chosen === cached) bundled else cached
+                chosen.copy(index = chosen.index.withEnglishFallback(other.index))
+            }
             cached != null -> cached
             bundled != null -> bundled
-            else -> IndexResult(CatalogIndex(1, null, emptyList(), emptyList()), "内置", 0L)
+            else -> IndexResult(CatalogIndex(1, null, emptyList(), emptyList()), T("内置"), 0L)
         }
     }
 
@@ -175,20 +238,22 @@ object ModuleCatalogStore {
                 // 单个地址最多等 8 秒就换下一个，最后失败也静默回退到内置 / 缓存副本，不拖住版本查询。
                 val text = Http.getText(url, totalTimeoutMs = 8_000L)
                 val index = parseIndex(text)
-                if (index.modules.isEmpty()) throw IllegalStateException("索引里没有模块")
+                if (index.modules.isEmpty()) throw IllegalStateException(T("索引里没有模块"))
                 // 远程索引比安装包内置的还旧（例如 3.0 发布前远端 main 仍是旧版索引）时拒绝覆盖，
                 // 避免手动刷新反而把新分类 / 新条目刷回旧清单。
                 if (index.version < bundledVersion) {
-                    throw IllegalStateException("远程索引版本 v${index.version} 落后于内置 v$bundledVersion，已保留内置索引")
+                    throw IllegalStateException(tf("远程索引版本 v%s 落后于内置 v%s，已保留内置索引", index.version, bundledVersion))
                 }
                 indexPath(context).writeText(text)
                 DiagLog.info("catalog", "索引已更新：${index.modules.size} 个模块（$url）")
-                IndexResult(index, "网络", System.currentTimeMillis())
+                val merged = runCatching { bundledIndex(context).index }.getOrNull()
+                    ?.let { index.withEnglishFallback(it) } ?: index
+                IndexResult(merged, T("网络"), System.currentTimeMillis())
             }
             result.getOrNull()?.let { return@withContext it }
             lastError = result.exceptionOrNull()
         }
-        throw lastError ?: IllegalStateException("索引下载失败")
+        throw lastError ?: IllegalStateException(T("索引下载失败"))
     }
 
     private fun parseIndex(text: String): CatalogIndex {
@@ -200,6 +265,7 @@ object ModuleCatalogStore {
                     id = item.optString("id"),
                     title = item.optString("title"),
                     order = item.optInt("order", i),
+                    titleEn = item.optString("titleEn").takeIf { it.isNotBlank() },
                 )
             }
         }.orEmpty()
@@ -215,6 +281,8 @@ object ModuleCatalogStore {
                     repo = repo,
                     description = item.optString("description").takeIf { it.isNotBlank() },
                     note = item.optString("note").takeIf { it.isNotBlank() },
+                    nameEn = item.optString("nameEn").takeIf { it.isNotBlank() },
+                    descriptionEn = item.optString("descriptionEn").takeIf { it.isNotBlank() },
                 )
             }
         }.orEmpty()
@@ -267,7 +335,7 @@ object ModuleCatalogStore {
             var hitLimit = false
             results.forEach { (repo, release) ->
                 cached[repo] = release
-                if (release.error?.contains("限流") == true) hitLimit = true
+                if (release.error?.contains(T("限流"), ignoreCase = true) == true) hitLimit = true
                 done++
                 onProgress?.invoke(done, targets.size)
             }
@@ -290,11 +358,11 @@ object ModuleCatalogStore {
                 repo = repo,
                 fetchedAt = System.currentTimeMillis(),
                 error = when {
-                    message.contains("403") -> "GitHub API 限流，请稍后再试"
-                    message.contains("404") -> "仓库或 Release 不存在"
+                    message.contains("403") -> T("GitHub API 限流，请稍后再试")
+                    message.contains("404") -> T("仓库或 Release 不存在")
                     else -> {
                         val detail = t.message?.replace('\n', ' ')?.trim()?.take(120)
-                        "查询失败：${detail?.ifBlank { null } ?: t.javaClass.simpleName}"
+                        tf("查询失败：%s", detail?.ifBlank { null } ?: t.javaClass.simpleName)
                     }
                 },
             )
@@ -306,7 +374,7 @@ object ModuleCatalogStore {
      * 避免用户误以为是模块本身坏了。
      */
     class GitHubRateLimitException :
-        Exception("GitHub API 限流（未登录每小时 60 次）。请稍后再试，或等缓存刷新后再查。")
+        Exception(T("GitHub API 限流（未登录每小时 60 次）。请稍后再试，或等缓存刷新后再查。"))
 
     private fun isRateLimited(t: Throwable): Boolean =
         t is dev.mochi.rootbox.data.Http.HttpException &&
@@ -337,7 +405,7 @@ object ModuleCatalogStore {
             val chosen = all.firstOrNull { !it.optBoolean("prerelease") } ?: all.firstOrNull()
             if (chosen != null) return chosen
             // 列表已成功拿到但没有可用 Release：不再打 /releases/latest（结果只会一样空/404），省一次配额。
-            throw IllegalStateException("该仓库没有可用的 Release")
+            throw IllegalStateException(T("该仓库没有可用的 Release"))
         }
         return JSONObject(Http.getText("https://api.github.com/repos/$repo/releases/latest"))
     }
@@ -362,7 +430,7 @@ object ModuleCatalogStore {
             pageUrl = json.optString("html_url"),
             asset = asset,
             fetchedAt = System.currentTimeMillis(),
-            error = if (asset == null) "该 Release 没有可下载的 apk / zip" else null,
+            error = if (asset == null) T("该 Release 没有可下载的 apk / zip") else null,
         )
     }
 

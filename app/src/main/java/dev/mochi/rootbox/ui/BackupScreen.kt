@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -70,12 +73,12 @@ fun BackupScreen(
     var pendingPrune by remember { mutableStateOf(false) }
 
     MochiLazyCompactTitleScaffold(
-        title = "备份中心",
+        title = T("备份中心"),
         subtitle = when {
-            state.root?.granted != true -> "需要 Root 权限"
-            state.backupsLoading -> "正在扫描备份目录…"
-            backups == null -> "尚未扫描"
-            else -> "${entries.size} 个备份，保留最近 $keep 个"
+            state.root?.granted != true -> T("需要 Root 权限")
+            state.backupsLoading -> T("正在扫描备份目录…")
+            backups == null -> T("尚未扫描")
+            else -> tf("%s 个备份，保留最近 %s 个", entries.size, keep)
         },
         navigationIcon = navigationIcon,
         actions = {
@@ -83,7 +86,7 @@ fun BackupScreen(
                 onClick = { viewModel.loadBackups() },
                 navId = "backup.refresh",
                 contentKey = "refresh",
-            ) { MochiLucideIcon("rotate-cw", contentDescription = "重新扫描备份") }
+            ) { MochiLucideIcon("rotate-cw", contentDescription = T("重新扫描备份")) }
         },
         listState = listState,
     ) {
@@ -96,13 +99,13 @@ fun BackupScreen(
                             .padding(horizontal = 16.dp, vertical = 16.dp),
                     ) {
                         Text(
-                            "未获得 Root 权限",
+                            T("未获得 Root 权限"),
                             style = MochiTheme.textStyles.bodyLarge,
                             color = MochiTheme.colorScheme.error,
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "备份文件位于 /data/adb 下，需要 root 才能列出、恢复或删除。请先在 Root 管理器中授予本应用权限，再回到这里重新扫描。",
+                            T("备份文件位于 /data/adb 下，需要 root 才能列出、恢复或删除。请先在 Root 管理器中授予本应用权限，再回到这里重新扫描。"),
                             style = MochiTheme.textStyles.bodyMedium,
                             color = MochiTheme.colorScheme.onSurfaceVariant,
                         )
@@ -113,7 +116,7 @@ fun BackupScreen(
 
         val warnings = backups?.warnings.orEmpty()
         if (warnings.isNotEmpty()) {
-            mochiListSection(key = "warnings", header = "扫描提示") {
+            mochiListSection(key = "warnings", header = T("扫描提示")) {
                 warnings.forEachIndexed { index, warning ->
                     row(key = "warn-$index") { MochiListRow(title = warning) }
                 }
@@ -123,9 +126,9 @@ fun BackupScreen(
         if (backups != null && entries.isEmpty() && state.root?.granted == true) {
             item(key = "empty") {
                 MochiEmptyState(
-                    title = "没有备份",
-                    message = "替换 keybox.xml 时会自动在原目录留下 .bak 文件。当前扫描目录：" +
-                        backups.directories.joinToString("、").ifBlank { "—" },
+                    title = T("没有备份"),
+                    message = T("替换 keybox.xml 时会自动在原目录留下 .bak 文件。当前扫描目录：") +
+                        backups.directories.joinToString(T("、")).ifBlank { "—" },
                     icon = { MochiLucideIcon("archive") },
                 )
             }
@@ -134,8 +137,8 @@ fun BackupScreen(
         if (entries.isNotEmpty()) {
             mochiListSection(
                 key = "backups",
-                header = "备份文件（${entries.size}）",
-                footer = "点条目查看详情；恢复会用当前文件再备份一次，然后写入并回读校验。",
+                header = tf("备份文件（%s）", entries.size),
+                footer = T("点条目查看详情；恢复会用当前文件再备份一次，然后写入并回读校验。"),
             ) {
                 rows(entries, key = { it.path }) { entry ->
                     // 左滑显示操作（iOS 列表习惯）：删除在最外侧，恢复靠内。
@@ -143,7 +146,7 @@ fun BackupScreen(
                     MochiSwipeRow(
                         actions = persistentListOf(
                             MochiSwipeAction(
-                                label = "删除",
+                                label = T("删除"),
                                 color = MochiTheme.colorScheme.error,
                                 icon = { tint -> MochiLucideIcon("trash", tint = tint) },
                                 // 不要用 removesRow：它会在弹确认框之前就把整行滑出并塌陷高度，
@@ -152,7 +155,7 @@ fun BackupScreen(
                                 onClick = { pendingDelete = listOf(entry) },
                             ),
                             MochiSwipeAction(
-                                label = "恢复",
+                                label = T("恢复"),
                                 color = MochiTheme.colorScheme.primary,
                                 icon = { tint -> MochiLucideIcon("rotate-cw", tint = tint) },
                                 onClick = { pendingRestore = entry },
@@ -163,11 +166,11 @@ fun BackupScreen(
                             title = entry.fileName,
                             subtitle = buildString {
                                 append(formatDateTime(entry.timestamp))
-                                append("，")
+                                append(T("，"))
                                 append(formatBytes(entry.size))
-                                if (entry.timeSource == BackupTimeSource.STAT) append("，时间取自文件属性")
+                                if (entry.timeSource == BackupTimeSource.STAT) append(T("，时间取自文件属性"))
                                 entry.meta?.let { meta ->
-                                    append("，${meta.certificateCount} 张证书")
+                                    append(tf("，%s 张证书", meta.certificateCount))
                                 }
                             },
                             leading = { MochiLucideIcon("archive") },
@@ -175,13 +178,13 @@ fun BackupScreen(
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     if (entry.valid) {
                                         MochiListStatusChip(
-                                            text = "结构有效",
+                                            text = T("结构有效"),
                                             containerColor = MochiTheme.colorScheme.primaryContainer,
                                             contentColor = MochiTheme.colorScheme.onPrimaryContainer,
                                         )
                                     } else {
                                         MochiListStatusChip(
-                                            text = "结构异常",
+                                            text = T("结构异常"),
                                             containerColor = MochiTheme.colorScheme.errorContainer,
                                             contentColor = MochiTheme.colorScheme.onErrorContainer,
                                         )
@@ -198,7 +201,7 @@ fun BackupScreen(
             item(key = "prune") {
                 ui.feice.mochi.list.MochiListCard {
                     MochiListButton(
-                        text = "批量清理：只保留最近 $keep 个",
+                        text = tf("批量清理：只保留最近 %s 个", keep),
                         onClick = { pendingPrune = true },
                     )
                 }
@@ -214,9 +217,9 @@ fun BackupScreen(
         title = dialogEntry?.fileName.orEmpty(),
         message = dialogEntry?.let { describeBackup(it, state.targetPath) },
         actions = persistentListOf(
-            MochiDialogAction("关闭", MochiDialogActionRole.Cancel),
+            MochiDialogAction(T("关闭"), MochiDialogActionRole.Cancel),
             MochiDialogAction(
-                label = "删除",
+                label = T("删除"),
                 role = MochiDialogActionRole.Destructive,
                 onClick = {
                     val entry = dialogEntry
@@ -225,7 +228,7 @@ fun BackupScreen(
                 },
             ),
             MochiDialogAction(
-                label = "恢复",
+                label = T("恢复"),
                 role = MochiDialogActionRole.Primary,
                 onClick = {
                     val entry = dialogEntry
@@ -240,35 +243,35 @@ fun BackupScreen(
     MochiDialog(
         visible = pendingRestore != null,
         onDismissRequest = { pendingRestore = null },
-        title = "从备份恢复？",
+        title = T("从备份恢复？"),
         message = pendingRestore?.let { entry ->
             buildString {
-                appendLine("将把下面的备份写回设备：")
+                appendLine(T("将把下面的备份写回设备："))
                 appendLine(entry.path)
                 appendLine()
-                appendLine("目标路径：")
-                appendLine(state.targetPath ?: "（未确定，无法恢复）")
+                appendLine(T("目标路径："))
+                appendLine(state.targetPath ?: T("（未确定，无法恢复）"))
                 val sourceModule = BackupStore.moduleOf(entry.targetPath)
                 val targetModule = BackupStore.moduleOf(state.targetPath)
                 if (sourceModule != null && targetModule != null && sourceModule != targetModule) {
                     appendLine()
-                    appendLine("注意：备份来自 ${BackupStore.moduleLabel(entry.targetPath)}，当前目标是 ${BackupStore.moduleLabel(state.targetPath)} —— 这是跨模块恢复。")
+                    appendLine(tf("注意：备份来自 %s，当前目标是 %s —— 这是跨模块恢复。", BackupStore.moduleLabel(entry.targetPath), BackupStore.moduleLabel(state.targetPath)))
                 }
                 appendLine()
-                append("恢复前会先备份当前的 keybox.xml，写入后回读校验 SHA-256；校验失败会自动回滚。")
+                append(T("恢复前会先备份当前的 keybox.xml，写入后回读校验 SHA-256；校验失败会自动回滚。"))
             }
         },
         actions = persistentListOf(
-            MochiDialogAction("取消", MochiDialogActionRole.Cancel),
+            MochiDialogAction(T("取消"), MochiDialogActionRole.Cancel),
             MochiDialogAction(
-                label = "确认恢复",
+                label = T("确认恢复"),
                 role = MochiDialogActionRole.Primary,
                 onClick = {
                     val entry = pendingRestore
                     pendingRestore = null
                     if (entry != null) {
                         if (state.targetPath.isNullOrBlank()) {
-                            showToast("尚未确定替换目标")
+                            showToast(T("尚未确定替换目标"))
                         } else {
                             viewModel.restoreBackup(entry)
                         }
@@ -282,18 +285,18 @@ fun BackupScreen(
     MochiDialog(
         visible = pendingDelete != null,
         onDismissRequest = { pendingDelete = null },
-        title = if (pendingDelete?.size == 1) "删除这个备份？" else "删除备份？",
+        title = if (pendingDelete?.size == 1) T("删除这个备份？") else T("删除备份？"),
         message = pendingDelete?.let { list ->
             buildString {
-                appendLine("将永久删除 ${list.size} 个文件，无法撤销：")
+                appendLine(tf("将永久删除 %s 个文件，无法撤销：", list.size))
                 list.take(8).forEach { appendLine(it.path) }
-                if (list.size > 8) appendLine("… 其余 ${list.size - 8} 个")
+                if (list.size > 8) appendLine(tf("… 其余 %s 个", list.size - 8))
             }
         },
         actions = persistentListOf(
-            MochiDialogAction("取消", MochiDialogActionRole.Cancel),
+            MochiDialogAction(T("取消"), MochiDialogActionRole.Cancel),
             MochiDialogAction(
-                label = "删除",
+                label = T("删除"),
                 role = MochiDialogActionRole.Destructive,
                 onClick = {
                     val list = pendingDelete
@@ -308,19 +311,19 @@ fun BackupScreen(
     MochiDialog(
         visible = pendingPrune,
         onDismissRequest = { pendingPrune = false },
-        title = "批量清理备份？",
+        title = T("批量清理备份？"),
         message = buildString {
-            appendLine("将按目录分别按时间倒序保留最近 $keep 个备份，删除更早的备份。")
+            appendLine(tf("将按目录分别按时间倒序保留最近 %s 个备份，删除更早的备份。", keep))
             appendLine()
-            appendLine("扫描目录：")
+            appendLine(T("扫描目录："))
             backups?.directories?.forEach { appendLine(it) }
             appendLine()
-            append("删除不可撤销。需要保留更多时可先在设置里调整「保留最近 N 个」。")
+            append(T("删除不可撤销。需要保留更多时可先在设置里调整「保留最近 N 个」。"))
         },
         actions = persistentListOf(
-            MochiDialogAction("取消", MochiDialogActionRole.Cancel),
+            MochiDialogAction(T("取消"), MochiDialogActionRole.Cancel),
             MochiDialogAction(
-                label = "清理",
+                label = T("清理"),
                 role = MochiDialogActionRole.Destructive,
                 onClick = {
                     pendingPrune = false
@@ -332,28 +335,28 @@ fun BackupScreen(
 }
 
 private fun describeBackup(entry: BackupEntry, currentTarget: String?): String = buildString {
-    appendLine("文件：${entry.path}")
-    appendLine("时间：${formatDateTime(entry.timestamp)}")
-    appendLine("大小：${formatBytes(entry.size)}")
-    appendLine("SHA-256：")
+    appendLine(tf("文件：%s", entry.path))
+    appendLine(tf("时间：%s", formatDateTime(entry.timestamp)))
+    appendLine(tf("大小：%s", formatBytes(entry.size)))
+    appendLine(T("SHA-256："))
     appendLine(entry.sha256)
     appendLine()
     val meta = entry.meta
     if (meta == null) {
-        append("无法解析该备份的内容。")
+        append(T("无法解析该备份的内容。"))
     } else {
-        appendLine("结构：${if (meta.valid) "有效" else "无效（${meta.error ?: "未知"}）"}")
-        appendLine("DeviceID：${meta.deviceId ?: "未声明"}")
-        appendLine("算法：${meta.algorithm ?: "未声明"}")
-        appendLine("证书：${meta.certificateCount} 张")
-        appendLine("最早到期：${meta.expiryText()}")
+        appendLine(tf("结构：%s", if (meta.valid) T("有效") else tf("无效（%s）", meta.error ?: T("未知"))))
+        appendLine(tf("DeviceID：%s", meta.deviceId ?: T("未声明")))
+        appendLine(tf("算法：%s", meta.algorithm ?: T("未声明")))
+        appendLine(tf("证书：%s 张", meta.certificateCount))
+        appendLine(tf("最早到期：%s", meta.expiryText()))
     }
     appendLine()
-    appendLine("备份所属目标：${entry.targetPath}")
-    append("恢复目标：由「替换目标」决定，当前为 ${currentTarget ?: "（未确定）"}")
+    appendLine(tf("备份所属目标：%s", entry.targetPath))
+    append(tf("恢复目标：由「替换目标」决定，当前为 %s", currentTarget ?: T("（未确定）")))
     val sourceModule = BackupStore.moduleOf(entry.targetPath)
     val targetModule = BackupStore.moduleOf(currentTarget)
     if (sourceModule != null && targetModule != null && sourceModule != targetModule) {
-        append("\n注意：备份来自 ${BackupStore.moduleLabel(entry.targetPath)}，当前目标是 ${BackupStore.moduleLabel(currentTarget)} —— 确认恢复后会写入当前目标。")
+        append(tf("\n注意：备份来自 %s，当前目标是 %s —— 确认恢复后会写入当前目标。", BackupStore.moduleLabel(entry.targetPath), BackupStore.moduleLabel(currentTarget)))
     }
 }

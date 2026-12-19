@@ -1,5 +1,7 @@
 package dev.mochi.rootbox.core
 
+import dev.mochi.rootbox.i18n.T
+
 import org.w3c.dom.Element
 import org.w3c.dom.Node
 import java.io.ByteArrayInputStream
@@ -167,7 +169,7 @@ object KeyboxInspector {
             }
             else -> key.algorithm
         }
-    }.getOrDefault("未知")
+    }.getOrDefault(T("未知"))
 
     private fun publicKeyBits(cert: X509Certificate): Int? = runCatching {
         val key = cert.publicKey

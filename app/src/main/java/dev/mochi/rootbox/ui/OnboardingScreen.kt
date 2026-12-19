@@ -1,5 +1,7 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.tf
+
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -78,9 +80,12 @@ import dev.mochi.rootbox.R
 import dev.mochi.rootbox.core.KeyboxExpiryPlanner
 import dev.mochi.rootbox.core.OnboardingLogic
 import dev.mochi.rootbox.core.TrickyStoreScanner
+import dev.mochi.rootbox.data.AppLanguage
 import dev.mochi.rootbox.data.AppSettings
 import dev.mochi.rootbox.data.AppearanceStyle
 import dev.mochi.rootbox.data.DarkMode
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.recreateForLocale
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -111,7 +116,7 @@ import ui.feice.mochi.theme.MochiDefaults
 import ui.feice.mochi.theme.MochiTheme
 import ui.feice.mochi.theme.emphasized
 
-private const val PageCount = 4
+private const val PageCount = 5
 private val PageCorner = 32.dp
 private const val EntranceCount = 4
 private const val WelcomeLeadMillis = 400L
@@ -173,7 +178,7 @@ fun OnboardingScreen(
                 TopIcon(visible = step < PageCount - 1) {
                     MochiBarIconButton(
                         onClick = onDone,
-                        modifier = Modifier.semantics { contentDescription = "关闭引导" },
+                        modifier = Modifier.semantics { contentDescription = T("关闭引导") },
                     ) { MochiLucideIcon("x", size = 20.dp) }
                 }
             }
@@ -216,6 +221,7 @@ fun OnboardingScreen(
                                     0 -> WelcomePage(t)
                                     1 -> EnvironmentIntroPage(state, viewModel, t, active = step == i)
                                     2 -> SafeSwapPage(t)
+                                    3 -> ThemePage(settings, viewModel, t)
                                     else -> DonePage(
                                         settings = settings,
                                         viewModel = viewModel,
@@ -247,7 +253,7 @@ fun OnboardingScreen(
                 minHeight = 54.dp,
             ) {
                 MochiBlurText(
-                    if (step < PageCount - 1) "继续" else "开始使用",
+                    if (step < PageCount - 1) T("继续") else T("开始使用"),
                     style = MochiTheme.textStyles.bodyLarge.emphasized(),
                 )
             }
@@ -340,7 +346,7 @@ private fun WelcomePage(t: List<MochiSpringState>) {
     CenteredPage {
         Image(
             painter = painterResource(R.drawable.logo),
-            contentDescription = "Root 工具箱",
+            contentDescription = T("Root 工具箱"),
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .size(208.dp)
@@ -362,10 +368,10 @@ private fun WelcomePage(t: List<MochiSpringState>) {
             )
         }
         Spacer(Modifier.height(12.dp))
-        Text("欢迎使用 Root 工具箱", style = ts.titleLarge.emphasized(), modifier = Modifier.rise(t, 2))
+        Text(T("欢迎使用 Root 工具箱"), style = ts.titleLarge.emphasized(), modifier = Modifier.rise(t, 2))
         Spacer(Modifier.height(8.dp))
         Text(
-            "Tricky Store / OMK keybox 管理。\n先看一眼运行环境。",
+            T("Tricky Store / OMK keybox 管理。\n先看一眼运行环境。"),
             style = ts.bodyLarge.copy(textAlign = TextAlign.Center),
             color = MochiTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.rise(t, 3),
@@ -425,16 +431,16 @@ private fun EnvironmentIntroPage(
     }
 
     val rootValue = when {
-        state.rootChecking || (root == null && scan == null) -> "检测中…"
-        granted -> "已授权"
-        root == null -> "未检测"
-        else -> "未授权"
+        state.rootChecking || (root == null && scan == null) -> T("检测中…")
+        granted -> T("已授权")
+        root == null -> T("未检测")
+        else -> T("未授权")
     }
     val rootSubtitle = when {
-        state.rootChecking -> "正在请求 su 授权…"
-        granted -> listOfNotNull(root?.uid, root?.suPath).joinToString(" · ").ifBlank { "已获得 root shell" }
-        root == null -> "尚未检测"
-        else -> root.message ?: "请在 Root 管理器中允许"
+        state.rootChecking -> T("正在请求 su 授权…")
+        granted -> listOfNotNull(root?.uid, root?.suPath).joinToString(" · ").ifBlank { T("已获得 root shell") }
+        root == null -> T("尚未检测")
+        else -> root.message ?: T("请在 Root 管理器中允许")
     }
 
     val moduleValue: String
@@ -444,36 +450,36 @@ private fun EnvironmentIntroPage(
         )
     when {
         state.rootChecking || state.scanning || (root == null && scan == null) -> {
-            moduleValue = "检测中…"
-            moduleSubtitle = "正在扫描 Tricky Store / Oh My Keymint…"
+            moduleValue = T("检测中…")
+            moduleSubtitle = T("正在扫描 Tricky Store / Oh My Keymint…")
         }
         !granted -> {
-            moduleValue = "等待 Root"
-            moduleSubtitle = "需要 Root 才能识别密钥模块与运行状态"
+            moduleValue = T("等待 Root")
+            moduleSubtitle = T("需要 Root 才能识别密钥模块与运行状态")
         }
         scan == null -> {
-            moduleValue = "未检测"
-            moduleSubtitle = "尚未扫描密钥模块"
+            moduleValue = T("未检测")
+            moduleSubtitle = T("尚未扫描密钥模块")
         }
         omkInstalled && omkRunning -> {
-            moduleValue = "OMK 接管中"
-            moduleSubtitle = "Oh My Keymint${omk?.version?.let { " $it" } ?: ""} 正在运行并接管密钥服务，已自动写入它的 keybox.xml"
+            moduleValue = T("OMK 接管中")
+            moduleSubtitle = tf("Oh My Keymint%s 正在运行并接管密钥服务，已自动写入它的 keybox.xml", omk?.version?.let { " $it" } ?: "")
         }
         ambiguous -> {
-            moduleValue = "无法确认"
-            moduleSubtitle = "同时安装了 Tricky Store 与 Oh My Keymint，OMK daemon 未运行，无法确认当前由谁接管"
+            moduleValue = T("无法确认")
+            moduleSubtitle = T("同时安装了 Tricky Store 与 Oh My Keymint，OMK daemon 未运行，无法确认当前由谁接管")
         }
         tsInstalled && !omkInstalled -> {
-            moduleValue = "TS 工作中"
-            moduleSubtitle = "Tricky Store${scan.module?.version?.let { " $it" } ?: ""} 已安装，已自动写入它的 keybox.xml"
+            moduleValue = T("TS 工作中")
+            moduleSubtitle = tf("Tricky Store%s 已安装，已自动写入它的 keybox.xml", scan.module?.version?.let { " $it" } ?: "")
         }
         omkInstalled -> {
-            moduleValue = "OMK 已安装"
-            moduleSubtitle = "Oh My Keymint${omk?.version?.let { " $it" } ?: ""} 已安装但 daemon 未运行（重启后生效），已自动写入它的 keybox.xml"
+            moduleValue = T("OMK 已安装")
+            moduleSubtitle = tf("Oh My Keymint%s 已安装但 daemon 未运行（重启后生效），已自动写入它的 keybox.xml", omk?.version?.let { " $it" } ?: "")
         }
         else -> {
-            moduleValue = "未检测到"
-            moduleSubtitle = "未发现 Tricky Store 或 Oh My Keymint，替换 keybox 可能不会生效"
+            moduleValue = T("未检测到")
+            moduleSubtitle = T("未发现 Tricky Store 或 Oh My Keymint，替换 keybox 可能不会生效")
         }
     }
 
@@ -482,40 +488,40 @@ private fun EnvironmentIntroPage(
     val keyboxBad: Boolean
     when {
         state.rootChecking || state.keyboxLoading || (granted && scan == null) -> {
-            keyboxValue = "检测中…"
-            keyboxSubtitle = "正在读取当前设备的 keybox.xml…"
+            keyboxValue = T("检测中…")
+            keyboxSubtitle = T("正在读取当前设备的 keybox.xml…")
             keyboxBad = false
         }
         !granted -> {
-            keyboxValue = "未读取"
-            keyboxSubtitle = "需要 Root 权限才能读取当前 keybox"
+            keyboxValue = T("未读取")
+            keyboxSubtitle = T("需要 Root 权限才能读取当前 keybox")
             keyboxBad = false
         }
         state.currentMeta == null -> {
-            keyboxValue = "未读取"
-            keyboxSubtitle = state.currentError ?: "未读取到当前 keybox.xml"
+            keyboxValue = T("未读取")
+            keyboxSubtitle = state.currentError ?: T("未读取到当前 keybox.xml")
             keyboxBad = true
         }
         expiry == null -> {
-            keyboxValue = "未知"
-            keyboxSubtitle = "已读取，但未找到到期时间"
+            keyboxValue = T("未知")
+            keyboxSubtitle = T("已读取，但未找到到期时间")
             keyboxBad = false
         }
         expiry <= now -> {
-            keyboxValue = "已过期"
-            keyboxSubtitle = "已于 ${KeyboxExpiryPlanner.formatDate(expiry)} 过期，建议尽快更换"
+            keyboxValue = T("已过期")
+            keyboxSubtitle = tf("已于 %s 过期，建议尽快更换", KeyboxExpiryPlanner.formatDate(expiry))
             keyboxBad = true
         }
         else -> {
             keyboxValue = OnboardingLogic.remainingText(expiry, now)
             val brand = state.currentMeta?.rkpBrand?.name
-            keyboxSubtitle = "到期 ${KeyboxExpiryPlanner.formatDate(expiry)}" + (brand?.let { " · 设备来源 $it" } ?: "")
+            keyboxSubtitle = tf("到期 %s", KeyboxExpiryPlanner.formatDate(expiry)) + (brand?.let { tf(" · 设备来源 %s", it) } ?: "")
             keyboxBad = false
         }
     }
 
     PageColumn {
-        PageHeading("先看清运行环境", "直接检测 su、密钥模块与当前 keybox。", t)
+        PageHeading(T("先看清运行环境"), T("直接检测 su、密钥模块与当前 keybox。"), t)
         if (detecting) {
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 10.dp).rise(t, 1),
@@ -524,23 +530,23 @@ private fun EnvironmentIntroPage(
             ) {
                 MochiActivityIndicator(size = 16.dp)
                 Spacer(Modifier.width(8.dp))
-                Text("正在检测 su、密钥模块与当前 keybox…", style = ts.footnote, color = scheme.onSurfaceVariant)
+                Text(T("正在检测 su、密钥模块与当前 keybox…"), style = ts.footnote, color = scheme.onSurfaceVariant)
             }
         }
         Column(Modifier.fillMaxWidth().pop(t, 2)) {
             MochiListSection(
                 animateHeight = false,
-                footer = "替换目标：" + targetLabel(state.targetPath),
+                footer = T("替换目标：") + targetLabel(state.targetPath),
             ) {
                 MochiListRow(
-                    title = "su / Root 授权",
+                    title = T("su / Root 授权"),
                     subtitle = rootSubtitle,
                     value = rootValue,
                     leading = { MochiLucideIcon("terminal") },
                     destructive = !granted && !detecting && root != null,
                 )
                 MochiListRow(
-                    title = "密钥模块",
+                    title = T("密钥模块"),
                     subtitle = moduleSubtitle,
                     value = moduleValue,
                     leading = { MochiLucideIcon("box") },
@@ -553,7 +559,7 @@ private fun EnvironmentIntroPage(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
                         Text(
-                            "无法确认当前由谁接管，请选择要写入的替换目标：",
+                            T("无法确认当前由谁接管，请选择要写入的替换目标："),
                             style = ts.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                         )
                         Spacer(Modifier.height(8.dp))
@@ -562,12 +568,12 @@ private fun EnvironmentIntroPage(
                             contentPadding = PaddingValues(0.dp),
                         ) {
                             MochiChip(
-                                label = "写入 Tricky Store",
+                                label = T("写入 Tricky Store"),
                                 selected = state.targetPath == TrickyStoreScanner.TS_TARGET,
                                 onClick = { viewModel.selectTarget(TrickyStoreScanner.TS_TARGET) },
                             )
                             MochiChip(
-                                label = "写入 Oh My Keymint",
+                                label = T("写入 Oh My Keymint"),
                                 selected = state.targetPath == TrickyStoreScanner.OMK_TARGET,
                                 onClick = { viewModel.selectTarget(TrickyStoreScanner.OMK_TARGET) },
                             )
@@ -575,7 +581,7 @@ private fun EnvironmentIntroPage(
                     }
                 }
                 MochiListRow(
-                    title = "当前 keybox",
+                    title = T("当前 keybox"),
                     subtitle = keyboxSubtitle,
                     value = keyboxValue,
                     leading = { MochiLucideIcon("key") },
@@ -594,12 +600,12 @@ private fun EnvironmentIntroPage(
                 MochiActivityIndicator(size = 16.dp)
                 Spacer(Modifier.width(6.dp))
             }
-            Text(if (detecting) "正在检测…" else "重新检测")
+            Text(if (detecting) T("正在检测…") else T("重新检测"))
         }
         if (!detecting && root != null && !granted) {
             Spacer(Modifier.height(8.dp))
             Text(
-                "请在 Root 管理器中允许 Root 工具箱，再点上方「重新检测」。",
+                T("请在 Root 管理器中允许 Root 工具箱，再点上方「重新检测」。"),
                 style = ts.footnote.copy(textAlign = TextAlign.Center),
                 color = scheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp),
@@ -609,9 +615,9 @@ private fun EnvironmentIntroPage(
 }
 
 private fun targetLabel(path: String?): String = when (path) {
-    TrickyStoreScanner.TS_TARGET -> "Tricky Store（${TrickyStoreScanner.TS_TARGET}）"
-    TrickyStoreScanner.OMK_TARGET -> "Oh My Keymint（${TrickyStoreScanner.OMK_TARGET}）"
-    null -> "尚未确定"
+    TrickyStoreScanner.TS_TARGET -> tf("Tricky Store（%s）", TrickyStoreScanner.TS_TARGET)
+    TrickyStoreScanner.OMK_TARGET -> tf("Oh My Keymint（%s）", TrickyStoreScanner.OMK_TARGET)
+    null -> T("尚未确定")
     else -> path
 }
 
@@ -619,11 +625,12 @@ private fun targetLabel(path: String?): String = when (path) {
 
 private data class SwapStep(val icon: String, val title: String, val detail: String)
 
-private val swapSteps = listOf(
-    SwapStep("search", "挑选新 keybox", "在线索引、收藏、排序筛选，还能逐项对比"),
-    SwapStep("download", "下载并校验", "校验 SHA-256、证书链与 RKP 字段，不通过不允许写入"),
-    SwapStep("archive", "自动备份原文件", "写入前先留 .bak 备份，替换失败自动回滚"),
-    SwapStep("shield-check", "替换并验证", "原子替换后回读校验，并自动跑一次密钥认证"),
+private val swapSteps: List<SwapStep>
+    get() = listOf(
+    SwapStep("search", T("挑选新 keybox"), T("在线索引、收藏、排序筛选，还能逐项对比")),
+    SwapStep("download", T("下载并校验"), T("校验 SHA-256、证书链与 RKP 字段，不通过不允许写入")),
+    SwapStep("archive", T("自动备份原文件"), T("写入前先留 .bak 备份，替换失败自动回滚")),
+    SwapStep("shield-check", T("替换并验证"), T("原子替换后回读校验，并自动跑一次密钥认证")),
 )
 
 @Composable
@@ -632,7 +639,7 @@ private fun SafeSwapPage(t: List<MochiSpringState>) {
     val scheme = MochiTheme.colorScheme
     val cardColor = MochiListDefaults.colors().container
     PageColumn {
-        PageHeading("安全替换 keybox", "每一步都为失败留好退路。", t)
+        PageHeading(T("安全替换 keybox"), T("每一步都为失败留好退路。"), t)
         Column(
             Modifier.fillMaxWidth().pop(t, 2),
             verticalArrangement = Arrangement.spacedBy(0.dp),
@@ -700,7 +707,7 @@ private fun SafeSwapPage(t: List<MochiSpringState>) {
         }
         Spacer(Modifier.height(14.dp))
         Text(
-            "全部在应用内完成；任何写入前都会先确认。",
+            T("全部在应用内完成；任何写入前都会先确认。"),
             style = ts.bodyMedium.copy(textAlign = TextAlign.Center),
             color = scheme.onSurfaceVariant,
             modifier = Modifier.rise(t, 3),
@@ -708,7 +715,100 @@ private fun SafeSwapPage(t: List<MochiSpringState>) {
     }
 }
 
-// ---------- 第 4 页：准备就绪（主题选择 + 到期提醒） ----------
+// ---------- 第 4 页：主题与语言（独立外观页，可继续加更多选项） ----------
+
+@Composable
+private fun ThemePage(
+    settings: AppSettings,
+    viewModel: AppViewModel,
+    t: List<MochiSpringState>,
+) {
+    val ts = MochiTheme.textStyles
+    val scheme = MochiTheme.colorScheme
+    val context = LocalContext.current
+    PageColumn {
+        PageHeading(
+            title = T("主题与语言"),
+            subtitle = T("挑一个顺眼的风格，界面语言也可以在这里改。"),
+            t = t,
+        )
+        Column(Modifier.fillMaxWidth().pop(t, 2)) {
+            Text(
+                T("主题风格"),
+                style = ts.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+            )
+            ThemePicker(settings, viewModel)
+            Spacer(Modifier.height(10.dp))
+            MochiListSection(animateHeight = false) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    Text(T("明暗模式"), style = ts.bodyLarge)
+                    Spacer(Modifier.height(8.dp))
+                    MochiChipGroup(wrap = true, contentPadding = PaddingValues(0.dp)) {
+                        DarkMode.entries.forEach { mode ->
+                            MochiChip(
+                                label = when (mode) {
+                                    DarkMode.SYSTEM -> T("跟随系统")
+                                    DarkMode.LIGHT -> T("浅色")
+                                    DarkMode.DARK -> T("深色")
+                                },
+                                selected = settings.darkMode == mode,
+                                onClick = { viewModel.setDarkMode(mode) },
+                            )
+                        }
+                    }
+                }
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    Text(T("界面语言"), style = ts.bodyLarge)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        T("跟随系统时仅英文系统使用英文，其余语言回退中文。"),
+                        style = ts.footnote,
+                        color = scheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    MochiChipGroup(wrap = true, contentPadding = PaddingValues(0.dp)) {
+                        AppLanguage.entries.forEach { lang ->
+                            MochiChip(
+                                label = when (lang) {
+                                    AppLanguage.SYSTEM -> T("跟随系统")
+                                    AppLanguage.ZH -> T("简体中文")
+                                    AppLanguage.EN -> T("English")
+                                },
+                                selected = settings.appLanguage == lang,
+                                onClick = {
+                                    if (settings.appLanguage != lang) {
+                                        viewModel.setAppLanguage(lang)
+                                        context.recreateForLocale()
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+                if (settings.appearanceStyle != AppearanceStyle.IOS) {
+                    MochiListRow(
+                        title = T("壁纸取色"),
+                        subtitle = T("用系统壁纸自动生成配色"),
+                        leading = { MochiLucideIcon("palette") },
+                        trailing = { MochiSwitch(settings.monet, { viewModel.setMonet(it) }) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---------- 第 5 页：准备就绪（到期提醒） ----------
 
 @Composable
 private fun DonePage(
@@ -779,7 +879,7 @@ private fun DonePage(
                 }
             }
             Spacer(Modifier.height(14.dp))
-            Text("准备就绪", style = ts.largeTitle, modifier = Modifier.rise(t, 1))
+            Text(T("准备就绪"), style = ts.largeTitle, modifier = Modifier.rise(t, 1))
             Spacer(Modifier.height(6.dp))
             MochiBlurText(
                 onboardingSummary(settings),
@@ -790,21 +890,13 @@ private fun DonePage(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                "这些设置随时可以在「设置」里修改。",
+                T("这些设置随时可以在「设置」里修改。"),
                 style = ts.bodyMedium.copy(textAlign = TextAlign.Center),
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.rise(t, 3),
             )
             Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().pop(t, 3)) {
-                Text(
-                    "选择主题",
-                    style = ts.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-                )
-                ThemePicker(settings, viewModel)
-                Spacer(Modifier.height(12.dp))
                 DoneReminderRow(settings, viewModel)
             }
         }
@@ -879,7 +971,7 @@ private fun ThemePreviewCard(theme: OnboardTheme, selected: Boolean, onClick: ()
     Box(
         Modifier
             .fillMaxWidth()
-            .aspectRatio(0.8f)
+            .aspectRatio(0.95f)
             .clip(shape)
             .background(if (selected) cs.primary.copy(alpha = 0.10f) else Color.Transparent)
             .border(if (selected) 2.dp else 1.dp, if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f), shape)
@@ -953,13 +1045,13 @@ private fun DoneReminderRow(settings: AppSettings, viewModel: AppViewModel) {
         if (ok) {
             viewModel.setKeyboxExpiryReminder(true)
         } else {
-            viewModel.showMessage("未授予通知权限，到期提醒未开启")
+            viewModel.showMessage(T("未授予通知权限，到期提醒未开启"))
         }
     }
     MochiListSection(animateHeight = false) {
         MochiListRow(
-            title = "到期提醒",
-            subtitle = "当前 keybox 临期时本地通知，可在设置中调整提前天数",
+            title = T("到期提醒"),
+            subtitle = T("当前 keybox 临期时本地通知，可在设置中调整提前天数"),
             leading = { MochiLucideIcon("bell") },
             trailing = {
                 MochiSwitch(
@@ -987,16 +1079,16 @@ private fun hasOnboardingNotificationPermission(context: Context): Boolean =
 
 private fun onboardingSummary(settings: AppSettings): String {
     val shade = when (settings.darkMode) {
-        DarkMode.SYSTEM -> "跟随系统"
-        DarkMode.LIGHT -> "浅色"
-        DarkMode.DARK -> "深色"
+        DarkMode.SYSTEM -> T("跟随系统")
+        DarkMode.LIGHT -> T("浅色")
+        DarkMode.DARK -> T("深色")
     }
     return when {
-        settings.appearanceStyle == AppearanceStyle.IOS -> "iOS，$shade"
-        settings.nothingPalette -> "Nothing，$shade"
+        settings.appearanceStyle == AppearanceStyle.IOS -> tf("iOS，%s", shade)
+        settings.nothingPalette -> tf("Nothing，%s", shade)
         else -> {
-            val palette = if (settings.monet) "壁纸取色" else "自选主题色"
-            "Mochi，$palette，$shade"
+            val palette = if (settings.monet) T("壁纸取色") else T("自选主题色")
+            tf("Mochi，%s，%s", palette, shade)
         }
     }
 }

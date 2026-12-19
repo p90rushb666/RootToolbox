@@ -1,5 +1,7 @@
 package dev.mochi.rootbox
 
+import dev.mochi.rootbox.i18n.T
+
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
@@ -182,17 +184,17 @@ fun RootToolboxApp(viewModel: AppViewModel, requestedTab: MutableIntState? = nul
         val tabItems = remember {
             persistentListOf(
                 MochiTabItem(
-                    label = "首页",
+                    label = T("首页"),
                     selectedIcon = { tint -> MochiLucideIcon("house", style = MochiIconStyle.Filled, tint = tint) },
                     icon = { tint -> MochiLucideIcon("house", tint = tint) },
                 ),
                 MochiTabItem(
-                    label = "密钥库",
+                    label = T("密钥库"),
                     selectedIcon = { tint -> MochiLucideIcon("key", style = MochiIconStyle.Filled, tint = tint) },
                     icon = { tint -> MochiLucideIcon("key", tint = tint) },
                 ),
                 MochiTabItem(
-                    label = "设置",
+                    label = T("设置"),
                     selectedIcon = { tint -> MochiLucideIcon("settings", style = MochiIconStyle.Filled, tint = tint) },
                     icon = { tint -> MochiLucideIcon("settings", tint = tint) },
                 ),
@@ -317,14 +319,14 @@ private fun HomeTab(
                         )
                     } else {
                         MochiLazyCompactTitleScaffold(
-                            title = "条目不存在",
-                            subtitle = "模块索引可能已更新",
+                            title = T("条目不存在"),
+                            subtitle = T("模块索引可能已更新"),
                             navigationIcon = back,
                         ) {
                             item(key = "missing") {
                                 MochiEmptyState(
-                                    title = "找不到这个软件或模块",
-                                    message = "索引刷新后这个条目可能已被移除，请返回上一页重新选择。",
+                                    title = T("找不到这个软件或模块"),
+                                    message = T("索引刷新后这个条目可能已被移除，请返回上一页重新选择。"),
                                     icon = { MochiLucideIcon("circle-exclamation-point") },
                                 )
                             }
@@ -345,14 +347,14 @@ private fun HomeTab(
                     } else {
                         // 索引刷新后分类可能消失：不能什么都不渲染（会得到没有返回按钮的空白页）。
                         MochiLazyCompactTitleScaffold(
-                            title = "分类不存在",
-                            subtitle = "模块索引可能已更新",
+                            title = T("分类不存在"),
+                            subtitle = T("模块索引可能已更新"),
                             navigationIcon = back,
                         ) {
                             item(key = "missing") {
                                 MochiEmptyState(
-                                    title = "该分类已不存在",
-                                    message = "索引刷新后这个分类可能已被移除，请返回上一页重新选择。",
+                                    title = T("该分类已不存在"),
+                                    message = T("索引刷新后这个分类可能已被移除，请返回上一页重新选择。"),
                                     icon = { MochiLucideIcon("circle-exclamation-point") },
                                 )
                             }
@@ -424,14 +426,14 @@ private fun KeysTab(
                     )
                 } else if (comparePair != null || compareDeviceUid != null) {
                     MochiLazyCompactTitleScaffold(
-                        title = "密钥对比",
-                        subtitle = "条目可能已被移除",
+                        title = T("密钥对比"),
+                        subtitle = T("条目可能已被移除"),
                         navigationIcon = back,
                     ) {
                         item(key = "missing") {
                             MochiEmptyState(
-                                title = "找不到要对比的密钥",
-                                message = "密钥库刷新后相关条目可能已被移除，请返回列表重新选择。",
+                                title = T("找不到要对比的密钥"),
+                                message = T("密钥库刷新后相关条目可能已被移除，请返回列表重新选择。"),
                                 icon = { MochiLucideIcon("key") },
                             )
                         }
@@ -452,14 +454,14 @@ private fun KeysTab(
                 } else if (detailUid.isNotEmpty()) {
                     // 刷新后条目可能被移除：给出可返回的空态页，不能什么都不画。
                     MochiLazyCompactTitleScaffold(
-                        title = "密钥不存在",
-                        subtitle = "列表可能已刷新",
+                        title = T("密钥不存在"),
+                        subtitle = T("列表可能已刷新"),
                         navigationIcon = back,
                     ) {
                         item(key = "missing") {
                             MochiEmptyState(
-                                title = "找不到这个密钥",
-                                message = "密钥库刷新后该条目可能已被移除，请返回列表重新选择。",
+                                title = T("找不到这个密钥"),
+                                message = T("密钥库刷新后该条目可能已被移除，请返回列表重新选择。"),
                                 icon = { MochiLucideIcon("key") },
                             )
                         }
@@ -512,27 +514,27 @@ private fun SettingsTab(
 }
 
 private fun titleFor(route: String): String = when (route) {
-    RouteHome -> "Root 工具箱"
-    RouteEnvironment -> "运行环境"
-    RouteHealth -> "一键体检"
+    RouteHome -> T("Root 工具箱")
+    RouteEnvironment -> T("运行环境")
+    RouteHealth -> T("一键体检")
     RouteModule -> "Tricky Store"
-    RouteTarget -> "替换目标"
-    RouteDiagnostics -> "诊断"
-    RouteAbout -> "关于"
-    RouteSettings -> "设置"
-    RouteAppearance -> "外观与主题"
-    RouteBackup -> "备份中心"
-    RouteAttestation -> "密钥检测"
-    RouteModuleUpdates -> "模块更新"
-    RouteModuleCatalog -> "模块&软件下载"
-    RouteModuleDownloads -> "下载管理"
-    RouteDexopt -> "dex2oat 编译"
-    RouteKeys -> "密钥库"
-    RoutePreview -> "安装预览"
+    RouteTarget -> T("替换目标")
+    RouteDiagnostics -> T("诊断")
+    RouteAbout -> T("关于")
+    RouteSettings -> T("设置")
+    RouteAppearance -> T("外观与主题")
+    RouteBackup -> T("备份中心")
+    RouteAttestation -> T("密钥检测")
+    RouteModuleUpdates -> T("模块更新")
+    RouteModuleCatalog -> T("模块&软件下载")
+    RouteModuleDownloads -> T("下载管理")
+    RouteDexopt -> T("dex2oat 编译")
+    RouteKeys -> T("密钥库")
+    RoutePreview -> T("安装预览")
     else -> when {
-        route.startsWith("$RouteModuleCategory:") || route.startsWith("$RouteModuleDetail:") -> "模块&软件下载"
-        route.startsWith("$RouteKeyboxDetail:") -> "密钥详情"
-        route.startsWith("$RouteKeyboxCompare:") || route.startsWith("$RouteKeyboxCompareDevice:") -> "密钥对比"
+        route.startsWith("$RouteModuleCategory:") || route.startsWith("$RouteModuleDetail:") -> T("模块&软件下载")
+        route.startsWith("$RouteKeyboxDetail:") -> T("密钥详情")
+        route.startsWith("$RouteKeyboxCompare:") || route.startsWith("$RouteKeyboxCompareDevice:") -> T("密钥对比")
         else -> route
     }
 }

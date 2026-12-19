@@ -1,5 +1,7 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -34,8 +36,10 @@ import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.BuildConfig
 import dev.mochi.rootbox.R
 import dev.mochi.rootbox.core.KeyboxExpiryPlanner
+import dev.mochi.rootbox.data.AppLanguage
 import dev.mochi.rootbox.data.AppSettings
 import dev.mochi.rootbox.data.AppearanceStyle
+import dev.mochi.rootbox.i18n.recreateForLocale
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
@@ -72,6 +76,7 @@ fun SettingsScreen(
 ) {
     var showRevocationDialog by remember { mutableStateOf(false) }
     var showCacheDialog by remember { mutableStateOf(false) }
+    var showLanguageDialog by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { viewModel.refreshKeyboxCacheStats() }
     // LazyListScope 的 DSL 不是 @Composable 上下文，分组标题/说明要在进入脚手架前用 context 取好。
@@ -104,33 +109,38 @@ fun SettingsScreen(
     val revocationHeader = context.getString(R.string.settings_revocation_title)
     val revocationFooter = context.getString(R.string.settings_revocation_footer)
     val rootHeader = context.getString(R.string.settings_group_root)
+    val languageHeader = context.getString(R.string.settings_group_language)
     val aboutHeader = context.getString(R.string.settings_group_about)
 
     // 设置项搜索：按关键词（空格分隔任一词命中即可）过滤分组与行；不区分大小写，支持部分匹配。
     val q = query.trim()
     fun hit(keys: String): Boolean {
         if (q.isEmpty()) return true
-        return keys.split(' ').any { k -> k.isNotBlank() && (k.contains(q, ignoreCase = true) || q.contains(k, ignoreCase = true)) }
+        // 中英文关键词都可命中：原文与英文词条分别匹配。
+        return listOf(keys, T(keys)).any { text ->
+            text.split(' ').any { k -> k.isNotBlank() && (k.contains(q, ignoreCase = true) || q.contains(k, ignoreCase = true)) }
+        }
     }
-    val appearanceHit = hit("外观 主题 风格 配色 材质 顶栏 玻璃 种子")
-    val targetHit = hit("替换目标 写入 路径")
-    val archivedHit = hit("显示归档 归档 过期 吊销")
-    val greenHit = hit("三绿 标识 评级")
-    val keepHit = hit("保留 备份 清理")
-    val reminderHit = hit("到期提醒 提醒 通知 提前 天数")
-    val cacheHit = hit("离线缓存 缓存 清理")
-    val credentialHit = hit("设备凭据 凭据 锁屏 PIN 生物识别 校验")
-    val secureHit = hit("禁止截屏 截屏 录屏 截图")
-    val detailsHit = hit("证书链 明细 密钥检测")
-    val timeoutHit = hit("检测超时 超时")
-    val revocationHit = hit("吊销列表 吊销 Google 更新")
-    val autoRootHit = hit("启动时检测 自动检测 Root")
-    val accessibilityHit = hit("无障碍 保活 自动恢复 Root")
-    val aboutHit = hit("关于 版本 作者 许可 反馈 更新 欢迎页 欢迎 引导")
+    val appearanceHit = hit(T("外观 主题 风格 配色 材质 顶栏 玻璃 种子"))
+    val targetHit = hit(T("替换目标 写入 路径"))
+    val archivedHit = hit(T("显示归档 归档 过期 吊销"))
+    val greenHit = hit(T("三绿 标识 评级"))
+    val keepHit = hit(T("保留 备份 清理"))
+    val reminderHit = hit(T("到期提醒 提醒 通知 提前 天数"))
+    val cacheHit = hit(T("离线缓存 缓存 清理"))
+    val credentialHit = hit(T("设备凭据 凭据 锁屏 PIN 生物识别 校验"))
+    val secureHit = hit(T("禁止截屏 截屏 录屏 截图"))
+    val detailsHit = hit(T("证书链 明细 密钥检测"))
+    val timeoutHit = hit(T("检测超时 超时"))
+    val revocationHit = hit(T("吊销列表 吊销 Google 更新"))
+    val autoRootHit = hit(T("启动时检测 自动检测 Root"))
+    val accessibilityHit = hit(T("无障碍 保活 自动恢复 Root"))
+    val aboutHit = hit(T("关于 版本 作者 许可 反馈 更新 欢迎页 欢迎 引导"))
+    val languageHit = hit(T("语言 English 中文 language locale"))
     val keyboxGroupHit = targetHit || archivedHit || greenHit || keepHit || reminderHit || cacheHit
     val securityGroupHit = credentialHit || secureHit || detailsHit || timeoutHit
     val rootGroupHit = autoRootHit || accessibilityHit
-    val anyHit = appearanceHit || keyboxGroupHit || securityGroupHit || revocationHit || rootGroupHit || aboutHit
+    val anyHit = appearanceHit || keyboxGroupHit || securityGroupHit || revocationHit || rootGroupHit || languageHit || aboutHit
 
     MochiLazyLargeTitleScaffold(
         title = stringResource(R.string.settings_title),
@@ -434,12 +444,31 @@ fun SettingsScreen(
             }
         }
 
+        // ---- 语言 ----
+        if (languageHit) mochiListSection(key = "language", header = languageHeader) {
+            row(key = "language-entry") {
+                MochiListRow(
+                    title = stringResource(R.string.settings_language),
+                    subtitle = stringResource(R.string.settings_language_desc),
+                    value = stringResource(
+                        when (settings.appLanguage) {
+                            AppLanguage.SYSTEM -> R.string.settings_language_system
+                            AppLanguage.ZH -> R.string.settings_language_zh
+                            AppLanguage.EN -> R.string.settings_language_en
+                        },
+                    ),
+                    chevron = true,
+                    onClick = { showLanguageDialog = true },
+                )
+            }
+        }
+
         // ---- 关于 ----
         if (aboutHit) mochiListSection(key = "about", header = aboutHeader) {
             row(key = "welcome") {
                 MochiListRow(
-                    title = "重新查看欢迎页",
-                    subtitle = "重新播放引导：检测 su / 密钥模块 / 当前 keybox，并选择主题",
+                    title = T("重新查看欢迎页"),
+                    subtitle = T("重新播放引导：检测 su / 密钥模块 / 当前 keybox，并选择主题"),
                     leading = { MochiLucideIcon("rotate-cw") },
                     chevron = true,
                     onClick = { viewModel.setOnboardingDone(false) },
@@ -501,16 +530,50 @@ fun SettingsScreen(
             ),
         )
     }
+
+    if (showLanguageDialog) {
+        MochiDialog(
+            visible = true,
+            onDismissRequest = { showLanguageDialog = false },
+            title = stringResource(R.string.settings_language_dialog_title),
+            actions = persistentListOf(
+                MochiDialogAction(
+                    label = stringResource(R.string.settings_cancel),
+                    role = MochiDialogActionRole.Cancel,
+                ) { showLanguageDialog = false },
+            ),
+        ) {
+            AppLanguage.entries.forEach { option ->
+                MochiListRow(
+                    title = stringResource(
+                        when (option) {
+                            AppLanguage.SYSTEM -> R.string.settings_language_system
+                            AppLanguage.ZH -> R.string.settings_language_zh
+                            AppLanguage.EN -> R.string.settings_language_en
+                        },
+                    ),
+                    checked = settings.appLanguage == option,
+                    onClick = {
+                        showLanguageDialog = false
+                        if (settings.appLanguage != option) {
+                            viewModel.setAppLanguage(option)
+                            context.recreateForLocale()
+                        }
+                    },
+                )
+            }
+        }
+    }
 }
 
 /** 设置主页「外观与主题」入口右侧的当前配置摘要。 */
 private fun appearanceSummary(settings: AppSettings): String = when {
     settings.appearanceStyle == AppearanceStyle.IOS -> "iOS"
     settings.nothingPalette -> "Mochi · Nothing"
-    settings.monet -> "Mochi · 壁纸取色"
+    settings.monet -> T("Mochi · 壁纸取色")
     else -> {
         // 3.0 起种子色从色板任选（不再有固定命名列表）：默认仍是库的抹茶绿，其余统称自定义。
-        val seedName = if (settings.keyColor == null) "抹茶" else "自定义"
+        val seedName = if (settings.keyColor == null) T("抹茶") else T("自定义")
         "Mochi · $seedName"
     }
 }

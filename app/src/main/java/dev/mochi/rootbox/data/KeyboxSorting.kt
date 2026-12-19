@@ -1,14 +1,19 @@
 package dev.mochi.rootbox.data
 
+import dev.mochi.rootbox.i18n.T
+
 import java.util.Locale
 
 /** 密钥库列表排序方式。 */
-enum class KeySort(val label: String, val description: String) {
-    DEFAULT("默认排序", "收藏置顶，可用优先，最近更新在前"),
+enum class KeySort(private val labelZh: String, private val descriptionZh: String) {
+    DEFAULT(T("默认排序"), T("收藏置顶，可用优先，最近更新在前")),
     LATEST_EXPIRY("最晚到期", "到期时间越晚越靠前，无到期时间排最后"),
     UPDATED("最近更新", "按索引更新时间倒序"),
     NAME("名称", "按文件名 / 编号字母序"),
-    BRAND("品牌", "按 RKP 设备品牌字母序"),
+    BRAND("品牌", "按 RKP 设备品牌字母序");
+
+    val label: String get() = T(labelZh)
+    val description: String get() = T(descriptionZh)
 }
 
 /** 收藏永远置顶（各自来源分组内）；其余按所选排序方式。 */

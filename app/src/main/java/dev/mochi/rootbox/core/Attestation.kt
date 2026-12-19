@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.core
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -178,11 +181,11 @@ object AttestationChecker {
             future.cancel(true)
             DiagLog.warn(
                 "attest",
-                "检测未完成 ${System.currentTimeMillis() - started}ms: ${cause.javaClass.simpleName}",
+                tf("检测未完成 %sms: %s", System.currentTimeMillis() - started, cause.javaClass.simpleName),
             )
             errorResult(
-                "无法认证",
-                "密钥认证在 ${timeoutMs / 1000} 秒内没有返回。可能是系统 Keystore 无响应，可在设置里调大超时时间后重试。",
+                T("无法认证"),
+                tf("密钥认证在 %s 秒内没有返回。可能是系统 Keystore 无响应，可在设置里调大超时时间后重试。", timeoutMs / 1000),
             )
         }
     }
@@ -196,7 +199,7 @@ object AttestationChecker {
         val keyStore = runCatching {
             KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         }.getOrElse { t ->
-            return errorResult("无法认证", "无法打开 AndroidKeyStore：${brief(t)}")
+            return errorResult(T("无法认证"), tf("无法打开 AndroidKeyStore：%s", brief(t)))
         }
         val alias = "rootbox_attest_$checkedAt"
 
@@ -205,8 +208,8 @@ object AttestationChecker {
         } catch (t: Throwable) {
             DiagLog.error("attest", "生成认证密钥失败", t)
             return errorResult(
-                "无法认证",
-                "无法生成认证密钥：${brief(t)}。设备可能不支持密钥认证，或 Keystore 暂时不可用。",
+                T("无法认证"),
+                tf("无法生成认证密钥：%s。设备可能不支持密钥认证，或 Keystore 暂时不可用。", brief(t)),
             )
         } finally {
             val cleanup = runCatching { keyStore.deleteEntry(alias) }
@@ -216,7 +219,7 @@ object AttestationChecker {
         }
 
         if (chain.isEmpty()) {
-            return errorResult("无法认证", "系统没有返回证书链，设备可能不支持密钥认证。")
+            return errorResult(T("无法认证"), T("系统没有返回证书链，设备可能不支持密钥认证。"))
         }
 
         // 系统返回的是「叶 → 根」，参考实现会反转成「根 → 叶」展示。
@@ -234,35 +237,35 @@ object AttestationChecker {
         }
 
         val grade = when {
-            ordered.size < 3 -> "不完整的根证书"
-            rootKind == RootKind.GOOGLE -> "谷歌硬件认证根证书"
-            rootKind == RootKind.GOOGLE_RKP -> "谷歌远程密钥配置"
-            rootKind == RootKind.AOSP -> "AOSP软件认证根证书"
-            rootKind == RootKind.KNOX -> "三星Knox认证根证书"
-            rootKind == RootKind.OEM -> "OEM认证根证书"
-            else -> "未知根证书"
+            ordered.size < 3 -> T("不完整的根证书")
+            rootKind == RootKind.GOOGLE -> T("谷歌硬件认证根证书")
+            rootKind == RootKind.GOOGLE_RKP -> T("谷歌远程密钥配置")
+            rootKind == RootKind.AOSP -> T("AOSP软件认证根证书")
+            rootKind == RootKind.KNOX -> T("三星Knox认证根证书")
+            rootKind == RootKind.OEM -> T("OEM认证根证书")
+            else -> T("未知根证书")
         }
         val gradeSummary = when (grade) {
-            "谷歌硬件认证根证书" -> "兼容 GMS 的设备可以使用由 Google 签名的认证密钥。"
-            "谷歌远程密钥配置" -> "远程配置的认证密钥有更强的安全性和更高的可用性。"
-            "AOSP软件认证根证书" -> "认证密钥的私钥众所周知，证书链可以被篡改。"
-            "三星Knox认证根证书" -> "Knox 认证使用三星认证密钥（SAK）签名。"
-            "OEM认证根证书" -> "此设备信任该根证书，但它可能不被其它人信任。"
-            "未知根证书" -> "根证书不是已知可信的证书颁发机构"
+            T("谷歌硬件认证根证书") -> T("兼容 GMS 的设备可以使用由 Google 签名的认证密钥。")
+            T("谷歌远程密钥配置") -> T("远程配置的认证密钥有更强的安全性和更高的可用性。")
+            T("AOSP软件认证根证书") -> T("认证密钥的私钥众所周知，证书链可以被篡改。")
+            T("三星Knox认证根证书") -> T("Knox 认证使用三星认证密钥（SAK）签名。")
+            T("OEM认证根证书") -> T("此设备信任该根证书，但它可能不被其它人信任。")
+            T("未知根证书") -> T("根证书不是已知可信的证书颁发机构")
             else -> null
         }
 
         val boot = bootState(description)
         val softwareLevel = description?.securityLevel == 0
-        val bootSummary = if (softwareLevel) "该设备不支持硬件级别的密钥认证。" else null
+        val bootSummary = if (softwareLevel) T("该设备不支持硬件级别的密钥认证。") else null
 
         val revocation = if (description == null) null else checkRevocation(revocationSnapshot, ordered)
 
         // 参考应用的「可信执行环境」只给出「正常 / 异常」，判定依据是认证数据的标签顺序是否被改写。
         val teeStatus = when {
-            description == null -> "未知"
-            description.tampered -> "异常"
-            else -> "正常"
+            description == null -> T("未知")
+            description.tampered -> T("异常")
+            else -> T("正常")
         }
 
         val challengeOk = description?.challenge?.contentEquals(challenge.toByteArray()) == true
@@ -275,35 +278,35 @@ object AttestationChecker {
         when {
             description == null -> {
                 verdict = AttestationVerdict.INVALID
-                error = "证书里没有 KeyDescription 认证扩展：设备可能只提供软件证书。"
+                error = T("证书里没有 KeyDescription 认证扩展：设备可能只提供软件证书。")
             }
             !chainOk -> {
                 verdict = AttestationVerdict.INVALID
-                error = "证书链校验未通过：" + problems.flatten().distinct().joinToString("；")
+                error = T("证书链校验未通过：") + problems.flatten().distinct().joinToString(T("；"))
             }
             ordered.size < 3 -> {
                 verdict = AttestationVerdict.INVALID
-                error = "证书链只有 ${ordered.size} 张证书，不完整，无法确认根证书。"
+                error = tf("证书链只有 %s 张证书，不完整，无法确认根证书。", ordered.size)
             }
             !knownGoogleRoot -> {
                 verdict = AttestationVerdict.INVALID
-                error = "根证书不是 Google 认证根，无法确认这是设备的 Google 密钥。"
+                error = T("根证书不是 Google 认证根，无法确认这是设备的 Google 密钥。")
             }
             !challengeOk -> {
                 verdict = AttestationVerdict.INVALID
-                error = "认证质询与本次生成的字符串不一致，证书可能被重放。"
+                error = T("认证质询与本次生成的字符串不一致，证书可能被重放。")
             }
             revocation?.revoked == true -> {
                 verdict = AttestationVerdict.INVALID
-                error = "证书已被 Google 吊销：${revocation.reason}（${revocation.matched ?: "证书链"}）。"
+                error = tf("证书已被 Google 吊销：%s（%s）。", revocation.reason, revocation.matched ?: T("证书链"))
             }
             !hardware -> {
                 verdict = AttestationVerdict.INVALID
-                error = "密钥由软件层提供（SecurityLevel = Software），不属于硬件密钥认证。"
+                error = T("密钥由软件层提供（SecurityLevel = Software），不属于硬件密钥认证。")
             }
             revocation?.known == false -> {
                 verdict = AttestationVerdict.UNVERIFIED
-                error = "无法校验吊销状态：还没获取过 Google 吊销列表，请联网后重新检测。"
+                error = T("无法校验吊销状态：还没获取过 Google 吊销列表，请联网后重新检测。")
             }
             else -> {
                 verdict = AttestationVerdict.VALID
@@ -313,7 +316,7 @@ object AttestationChecker {
 
         DiagLog.info(
             "attest",
-            "等级=$grade 引导=${boot.title} 安全级别=${description?.securityLevel} 吊销=${revocation?.text}",
+            tf("等级=%s 引导=%s 安全级别=%s 吊销=%s", grade, boot.title, description?.securityLevel, revocation?.text),
         )
 
         return AttestationResult(
@@ -413,7 +416,7 @@ object AttestationChecker {
                     lastError = it
                     DiagLog.warn(
                         "attest",
-                        "生成失败 StrongBox=$strongBox 设备属性=$includeProps：${it.message}",
+                        tf("生成失败 StrongBox=%s 设备属性=%s：%s", strongBox, includeProps, it.message),
                     )
                 }
                 .getOrNull()
@@ -437,7 +440,7 @@ object AttestationChecker {
                 true
             }.getOrDefault(false)
             if (!ok) {
-                problems[index] += if (index == 0) "根证书无效" else "签名验证失败"
+                problems[index] += if (index == 0) T("根证书无效") else T("签名验证失败")
             }
         }
 
@@ -446,15 +449,15 @@ object AttestationChecker {
                 cert.checkValidity()
                 null
             }.getOrElse { t ->
-                if (t is java.security.cert.CertificateExpiredException) "证书已过期" else "证书未生效"
+                if (t is java.security.cert.CertificateExpiredException) T("证书已过期") else T("证书未生效")
             }
             if (validity != null) problems[index] += validity
 
             val isCa = cert.basicConstraints >= 0
             if (index == ordered.lastIndex) {
-                if (isCa) problems[index] += "终端证书不应有CA约束"
+                if (isCa) problems[index] += T("终端证书不应有CA约束")
             } else {
-                if (!isCa) problems[index] += "中间证书应有CA约束"
+                if (!isCa) problems[index] += T("中间证书应有CA约束")
             }
         }
         return problems
@@ -556,7 +559,7 @@ object AttestationChecker {
                 stale = true,
                 fetchedAt = null,
                 count = null,
-                text = "未校验：还没有获取过 Google 吊销列表，需要联网获取",
+                text = T("未校验：还没有获取过 Google 吊销列表，需要联网获取"),
             )
         }
         // 从叶到根找第一张命中的；命中的是哪一张要如实说出来。
@@ -575,12 +578,12 @@ object AttestationChecker {
         if (hitIndex >= 0) {
             val cert = chain[hitIndex]
             val role = when {
-                hitIndex == chain.lastIndex -> "叶证书"
-                hitIndex == 0 -> "根证书"
-                else -> "签发者证书"
+                hitIndex == chain.lastIndex -> T("叶证书")
+                hitIndex == 0 -> T("根证书")
+                else -> T("签发者证书")
             }
             val subject = cert.subjectX500Principal.name
-            val label = "$role（证书链第 ${hitIndex + 1}/${chain.size} 张 · $subject）"
+            val label = tf("%s（证书链第 %s/%s 张 · %s）", role, hitIndex + 1, chain.size, subject)
             val reason = hitReason.orEmpty().ifBlank { "REVOKED" }
             return Revocation(
                 revoked = true,
@@ -590,7 +593,7 @@ object AttestationChecker {
                 fetchedAt = snapshot.fetchedAt,
                 count = snapshot.count,
                 matched = label,
-                text = "已吊销：$reason —— 命中$label，列表更新于 ${formatTime(snapshot.fetchedAt)}",
+                text = tf("已吊销：%s —— 命中%s，列表更新于 %s", reason, label, formatTime(snapshot.fetchedAt)),
             )
         }
         return when {
@@ -601,7 +604,7 @@ object AttestationChecker {
                 stale = true,
                 fetchedAt = snapshot.fetchedAt,
                 count = snapshot.count,
-                text = "未命中吊销记录，但列表已过期（$days 天前更新），建议获取最新吊销列表",
+                text = tf("未命中吊销记录，但列表已过期（%s 天前更新），建议获取最新吊销列表", days),
             )
             else -> Revocation(
                 revoked = false,
@@ -610,7 +613,7 @@ object AttestationChecker {
                 stale = false,
                 fetchedAt = snapshot.fetchedAt,
                 count = snapshot.count,
-                text = "校验通过（列表更新于 ${formatTime(snapshot.fetchedAt)}，共 ${snapshot.count} 条）",
+                text = tf("校验通过（列表更新于 %s，共 %s 条）", formatTime(snapshot.fetchedAt), snapshot.count),
             )
         }
     }
@@ -634,10 +637,10 @@ object AttestationChecker {
         val locked = description?.deviceLocked
         val state = description?.verifiedBootState
         return when {
-            locked == null -> Boot("引导加载程序状态未知", BootTone.NEUTRAL)
-            !locked -> Boot("引导加载程序已解锁", BootTone.WARN)
-            state != "Verified" -> Boot("信任根由最终用户设置", BootTone.NEUTRAL)
-            else -> Boot("引导加载程序已锁定", BootTone.SAFE)
+            locked == null -> Boot(T("引导加载程序状态未知"), BootTone.NEUTRAL)
+            !locked -> Boot(T("引导加载程序已解锁"), BootTone.WARN)
+            state != "Verified" -> Boot(T("信任根由最终用户设置"), BootTone.NEUTRAL)
+            else -> Boot(T("引导加载程序已锁定"), BootTone.SAFE)
         }
     }
 
@@ -662,7 +665,7 @@ object AttestationChecker {
 
     private fun readDer(bytes: ByteArray, offset: Int, limit: Int): Pair<Der, Int> {
         var pos = offset
-        require(pos < limit) { "DER 越界" }
+        require(pos < limit) { T("DER 越界") }
         val first = bytes[pos].toInt() and 0xFF
         pos++
         val tagClass = first ushr 6
@@ -671,27 +674,27 @@ object AttestationChecker {
         if (tag == 0x1F) {
             tag = 0
             while (true) {
-                require(pos < limit) { "DER 标签越界" }
+                require(pos < limit) { T("DER 标签越界") }
                 val b = bytes[pos].toInt() and 0xFF
                 pos++
                 tag = (tag shl 7) or (b and 0x7F)
                 if (b and 0x80 == 0) break
             }
         }
-        require(pos < limit) { "DER 长度越界" }
+        require(pos < limit) { T("DER 长度越界") }
         var length = bytes[pos].toInt() and 0xFF
         pos++
         if (length and 0x80 != 0) {
             val count = length and 0x7F
             length = 0
             repeat(count) {
-                require(pos < limit) { "DER 长整型长度越界" }
+                require(pos < limit) { T("DER 长整型长度越界") }
                 length = (length shl 8) or (bytes[pos].toInt() and 0xFF)
                 pos++
             }
         }
         val end = pos + length
-        require(end <= limit) { "DER 内容越界" }
+        require(end <= limit) { T("DER 内容越界") }
         return Der(tagClass, constructed, tag, bytes.copyOfRange(pos, end)) to end
     }
 
@@ -758,7 +761,7 @@ object AttestationChecker {
         checkedAt = System.currentTimeMillis(),
         grade = grade,
         gradeSummary = message,
-        bootTitle = "引导加载程序状态未知",
+        bootTitle = T("引导加载程序状态未知"),
         bootTone = BootTone.NEUTRAL,
         fingerprint = Build.FINGERPRINT.orEmpty(),
         verdict = AttestationVerdict.UNSUPPORTED,

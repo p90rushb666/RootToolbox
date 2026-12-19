@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
@@ -71,7 +74,7 @@ fun InstallPreviewScreen(
         if (result.resultCode == Activity.RESULT_OK) {
             reallyInstall()
         } else {
-            showToast("未通过设备凭据校验，已取消写入")
+            showToast(T("未通过设备凭据校验，已取消写入"))
         }
     }
 
@@ -82,13 +85,13 @@ fun InstallPreviewScreen(
         }
         val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         if (keyguard == null || !keyguard.isDeviceSecure) {
-            showToast("设备未设置锁屏，已跳过凭据校验")
+            showToast(T("设备未设置锁屏，已跳过凭据校验"))
             reallyInstall()
             return
         }
         val intent = keyguard.createConfirmDeviceCredentialIntent(
-            "确认替换 keybox.xml",
-            "即将修改 /data/adb 下的文件",
+            T("确认替换 keybox.xml"),
+            T("即将修改 /data/adb 下的文件"),
         )
         if (intent == null) {
             reallyInstall()
@@ -96,21 +99,21 @@ fun InstallPreviewScreen(
             runCatching {
                 credentialLauncher.launch(intent)
             }.onFailure {
-                showToast("无法打开凭据校验，已取消")
+                showToast(T("无法打开凭据校验，已取消"))
             }
         }
     }
 
     MochiLazyCompactTitleScaffold(
-        title = "安装预览",
-        subtitle = if (preview?.canConfirm == true) "尚未写入，请确认后继续" else "仅供查看",
+        title = T("安装预览"),
+        subtitle = if (preview?.canConfirm == true) T("尚未写入，请确认后继续") else T("仅供查看"),
         navigationIcon = navigationIcon,
     ) {
         if (preview == null) {
             item(key = "empty") {
                 MochiEmptyState(
-                    title = "预览已失效",
-                    message = "返回列表重新选择一条密钥。",
+                    title = T("预览已失效"),
+                    message = T("返回列表重新选择一条密钥。"),
                 )
             }
             return@MochiLazyCompactTitleScaffold
@@ -130,25 +133,25 @@ fun InstallPreviewScreen(
                         style = MochiButtonStyle.Filled,
                         enabled = enabled,
                     ) {
-                        Text(if (enabled) "确认替换" else "校验未通过，无法替换")
+                        Text(if (enabled) T("确认替换") else T("校验未通过，无法替换"))
                     }
                     Spacer(Modifier.height(10.dp))
                     MochiButton(
                         onClick = {
                             viewModel.cancelPreview()
                             onDone()
-                            showToast("已取消，未修改设备")
+                            showToast(T("已取消，未修改设备"))
                         },
                         style = MochiButtonStyle.Tonal,
-                    ) { Text("仅查看，不写入") }
+                    ) { Text(T("仅查看，不写入")) }
                     Spacer(Modifier.height(10.dp))
                     MochiButton(
                         onClick = { viewModel.savePreviewToDownloads() },
                         style = MochiButtonStyle.Tonal,
-                    ) { Text("保存到 Download") }
+                    ) { Text(T("保存到 Download")) }
                     Text(
-                        "文件名 keyboxyyyyMMdd-HHmmss.xml，保存到公共 Download 目录。" +
-                            "文件包含私钥，仅建议自己备份，请勿分享给他人。",
+                        T("文件名 keyboxyyyyMMdd-HHmmss.xml，保存到公共 Download 目录。") +
+                            T("文件包含私钥，仅建议自己备份，请勿分享给他人。"),
                         style = MochiTheme.textStyles.footnote,
                         color = MochiTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 8.dp),
@@ -156,7 +159,7 @@ fun InstallPreviewScreen(
                     if (!enabled) {
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            "请返回列表换一个来源；结构无效或哈希不一致的内容不会写入设备。",
+                            T("请返回列表换一个来源；结构无效或哈希不一致的内容不会写入设备。"),
                             style = MochiTheme.textStyles.footnote,
                             color = MochiTheme.colorScheme.onSurfaceVariant,
                         )
@@ -167,47 +170,47 @@ fun InstallPreviewScreen(
 
         mochiListSection(
             key = "source",
-            header = "来源",
-            footer = "默认只保存在内存、不写入 /data/adb；点上方「保存到 Download」可另存一份到公共下载目录。",
+            header = T("来源"),
+            footer = T("默认只保存在内存、不写入 /data/adb；点上方「保存到 Download」可另存一份到公共下载目录。"),
         ) {
             row(key = "origin") {
-                MochiListRow(title = "来源", value = preview.origin, subtitle = preview.fileName)
+                MochiListRow(title = T("来源"), value = preview.origin, subtitle = preview.fileName)
             }
             row(key = "size") {
-                MochiListRow("文件大小", value = formatBytes(preview.meta.size.toLong()))
+                MochiListRow(T("文件大小"), value = formatBytes(preview.meta.size.toLong()))
             }
             row(key = "sha") {
                 MochiListRow(
                     title = "SHA-256",
                     subtitle = preview.meta.sha256,
-                    value = if (preview.expectedSha256 == null) "来源未提供" else "已比对",
+                    value = if (preview.expectedSha256 == null) T("来源未提供") else T("已比对"),
                 )
             }
         }
 
-        mochiListSection(key = "content", header = "内容") {
+        mochiListSection(key = "content", header = T("内容")) {
             row(key = "device") {
-                MochiListRow("DeviceID", value = preview.meta.deviceId ?: "未声明")
+                MochiListRow("DeviceID", value = preview.meta.deviceId ?: T("未声明"))
             }
             row(key = "algo") {
-                MochiListRow("算法", value = preview.meta.algorithm ?: "未声明")
+                MochiListRow(T("算法"), value = preview.meta.algorithm ?: T("未声明"))
             }
             row(key = "certs") {
                 MochiListRow(
-                    title = "证书",
-                    subtitle = preview.meta.declaredCertificates?.let { "声明 $it 张" },
-                    value = "${preview.meta.certificateCount} 张",
+                    title = T("证书"),
+                    subtitle = preview.meta.declaredCertificates?.let { tf("声明 %s 张", it) },
+                    value = tf("%s 张", preview.meta.certificateCount),
                 )
             }
             row(key = "expiry") {
-                MochiListRow("最早到期", value = preview.meta.expiryText())
+                MochiListRow(T("最早到期"), value = preview.meta.expiryText())
             }
             preview.indexItem?.let { item ->
                 row(key = "index") {
                     MochiListRow(
-                        title = "索引状态",
-                        subtitle = "三绿：${greenText(item.green, item.greenDetail)}",
-                        value = item.statusLabel,
+                        title = T("索引状态"),
+                        subtitle = tf("三绿：%s", greenText(item.green, item.displayGreenDetail())),
+                        value = item.displayStatusLabel(),
                         destructive = item.status == KeyboxStatus.REVOKED,
                     )
                 }
@@ -216,43 +219,43 @@ fun InstallPreviewScreen(
 
         mochiListSection(
             key = "device-now",
-            header = "写入位置与设备现状",
-            footer = "替换前会把当前文件备份为 keybox.xml.bak.<时间戳>，失败会自动回滚。目标位于 /data/adb，写入需要 Root 权限。",
+            header = T("写入位置与设备现状"),
+            footer = T("替换前会把当前文件备份为 keybox.xml.bak.<时间戳>，失败会自动回滚。目标位于 /data/adb，写入需要 Root 权限。"),
         ) {
             row(key = "current") {
                 MochiListRow(
-                    title = "当前文件",
-                    subtitle = preview.currentSha?.let { "SHA-256 ${it.take(16)}…" } ?: "读取不到（将新建）",
+                    title = T("当前文件"),
+                    subtitle = preview.currentSha?.let { "SHA-256 ${it.take(16)}…" } ?: T("读取不到（将新建）"),
                     value = preview.currentMeta?.deviceId ?: "—",
                 )
             }
             if (preview.currentMeta != null && preview.meta.valid) {
                 row(key = "diff") {
                     MochiListRow(
-                        title = "差异",
+                        title = T("差异"),
                         subtitle = buildString {
                             val currentDevice = preview.currentMeta.deviceId
                             val newDevice = preview.meta.deviceId
                             if (currentDevice != newDevice) {
-                                appendLine("DeviceID：${currentDevice ?: "未声明"} → ${newDevice ?: "未声明"}")
+                                appendLine(tf("DeviceID：%s → %s", currentDevice ?: T("未声明"), newDevice ?: T("未声明")))
                             }
                             appendLine(
-                                "证书数：${preview.currentMeta.certificateCount} → ${preview.meta.certificateCount}",
+                                tf("证书数：%s → %s", preview.currentMeta.certificateCount, preview.meta.certificateCount),
                             )
                             append(
-                                "最早到期：${preview.currentMeta.expiryText()} → ${preview.meta.expiryText()}",
+                                tf("最早到期：%s → %s", preview.currentMeta.expiryText(), preview.meta.expiryText()),
                             )
                         },
                     )
                 }
             }
             row(key = "path") {
-                MochiListRow(title = "完整目标路径", subtitle = preview.targetPath)
+                MochiListRow(title = T("完整目标路径"), subtitle = preview.targetPath)
             }
         }
 
         if (preview.issues.isNotEmpty() || preview.warnings.isNotEmpty()) {
-            mochiListSection(key = "findings", header = "校验提示") {
+            mochiListSection(key = "findings", header = T("校验提示")) {
                 preview.issues.forEachIndexed { index, issue ->
                     row(key = "issue-$index") {
                         Column(
@@ -261,7 +264,7 @@ fun InstallPreviewScreen(
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                         ) {
                             Text(
-                                "无法继续",
+                                T("无法继续"),
                                 style = MochiTheme.textStyles.bodyLarge,
                                 color = MochiTheme.colorScheme.error,
                             )
@@ -281,7 +284,7 @@ fun InstallPreviewScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                         ) {
-                            Text("提示", style = MochiTheme.textStyles.bodyLarge)
+                            Text(T("提示"), style = MochiTheme.textStyles.bodyLarge)
                             Text(
                                 warning,
                                 style = MochiTheme.textStyles.bodyMedium,
@@ -298,21 +301,21 @@ fun InstallPreviewScreen(
     MochiDialog(
         visible = confirmVisible,
         onDismissRequest = { confirmVisible = false },
-        title = "确认替换？",
+        title = T("确认替换？"),
         message = buildString {
-            appendLine("目标路径：")
+            appendLine(T("目标路径："))
             appendLine(preview?.targetPath ?: "—")
             appendLine()
-            appendLine("这会修改 /data/adb 下的系统级文件；应用会先备份当前文件，再写入并回读校验，失败自动回滚。")
+            appendLine(T("这会修改 /data/adb 下的系统级文件；应用会先备份当前文件，再写入并回读校验，失败自动回滚。"))
             if (settings.requireCredential) {
                 appendLine()
-                append("下一步需要验证设备凭据。")
+                append(T("下一步需要验证设备凭据。"))
             }
         },
         actions = persistentListOf(
-            MochiDialogAction("取消", MochiDialogActionRole.Cancel),
+            MochiDialogAction(T("取消"), MochiDialogActionRole.Cancel),
             MochiDialogAction(
-                label = "确认替换",
+                label = T("确认替换"),
                 role = MochiDialogActionRole.Primary,
                 onClick = {
                     confirmVisible = false
@@ -324,7 +327,7 @@ fun InstallPreviewScreen(
 }
 
 private fun greenText(rating: GreenRating, detail: String?): String = when (rating) {
-    GreenRating.THREE_GREEN -> "是（来源评级 3/3）"
-    GreenRating.NOT_THREE -> "否（${detail ?: "来源评级不足 3/3"}）"
-    GreenRating.UNVERIFIED -> "未验证（${detail ?: "来源未提供评级"}）"
+    GreenRating.THREE_GREEN -> T("是（来源评级 3/3）")
+    GreenRating.NOT_THREE -> tf("否（%s）", detail ?: T("来源评级不足 3/3"))
+    GreenRating.UNVERIFIED -> tf("未验证（%s）", detail ?: T("来源未提供评级"))
 }

@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
@@ -71,18 +74,18 @@ fun AboutScreen(
         val checkedAt = update.checkedAt ?: return@LaunchedEffect
         if (checkedAt > 0L) {
             when {
-                update.error != null -> showToast("检查更新失败")
+                update.error != null -> showToast(T("检查更新失败"))
                 update.hasUpdate -> {
-                    showToast("发现新版本 v${update.release?.version.orEmpty()}")
+                    showToast(tf("发现新版本 v%s", update.release?.version.orEmpty()))
                     showUpdateDialog = true
                 }
-                else -> showToast("已是最新版本")
+                else -> showToast(T("已是最新版本"))
             }
         }
     }
 
     MochiLazyCompactTitleScaffold(
-        title = "关于",
+        title = T("关于"),
         navigationIcon = navigationIcon,
     ) {
         item(key = "hero") {
@@ -95,16 +98,16 @@ fun AboutScreen(
                 ) {
                     Image(
                         painter = painterResource(R.drawable.logo),
-                        contentDescription = "Root 工具箱 logo",
+                        contentDescription = T("Root 工具箱 logo"),
                         modifier = Modifier.size(232.dp),
                         contentScale = ContentScale.Fit,
                     )
                     Spacer(Modifier.height(4.dp))
-                    Text("Root 工具箱", style = MochiTheme.textStyles.titleLarge)
+                    Text(T("Root 工具箱"), style = MochiTheme.textStyles.titleLarge)
                     Spacer(Modifier.height(4.dp))
                     // 与首页副标题保持一致：Tricky Store / OMK keybox 管理。
                     Text(
-                        "Tricky Store / OMK keybox 管理 · 版本 v${BuildConfig.VERSION_NAME}",
+                        tf("Tricky Store / OMK keybox 管理 · 版本 v%s", BuildConfig.VERSION_NAME),
                         style = MochiTheme.textStyles.bodyMedium.copy(textAlign = TextAlign.Center),
                         color = scheme.onSurfaceVariant,
                     )
@@ -124,21 +127,21 @@ fun AboutScreen(
                                 MochiLucideIcon("rotate-cw", size = 16.dp)
                             }
                             Spacer(Modifier.width(6.dp))
-                            Text(if (update.loading) "检查中…" else "检查更新")
+                            Text(if (update.loading) T("检查中…") else T("检查更新"))
                         }
                         if (!update.loading && update.hasUpdate && update.release != null) {
                             MochiButton(
                                 onClick = { showUpdateDialog = true },
                                 style = MochiButtonStyle.Filled,
-                            ) { Text("查看更新") }
+                            ) { Text(T("查看更新")) }
                         }
                     }
                     if (!update.loading && update.checkedAt != null) {
                         Spacer(Modifier.height(8.dp))
                         val (message, color) = when {
                             update.error != null -> update.error to scheme.error
-                            update.hasUpdate -> "发现新版本 v${update.release?.version.orEmpty()}" to scheme.primary
-                            else -> "已是最新版本" to scheme.onSurfaceVariant
+                            update.hasUpdate -> tf("发现新版本 v%s", update.release?.version.orEmpty()) to scheme.primary
+                            else -> T("已是最新版本") to scheme.onSurfaceVariant
                         }
                         Text(
                             message,
@@ -151,21 +154,21 @@ fun AboutScreen(
             }
         }
 
-        mochiListSection(key = "about", header = "关于") {
+        mochiListSection(key = "about", header = T("关于")) {
             row(key = "author") {
-                MochiListRow("作者", value = "Zyn")
+                MochiListRow(T("作者"), value = "Zyn")
             }
             row(key = "version") {
-                MochiListRow("版本", value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                MochiListRow(T("版本"), value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
             }
             row(key = "package") {
-                MochiListRow("包名", value = BuildConfig.APPLICATION_ID)
+                MochiListRow(T("包名"), value = BuildConfig.APPLICATION_ID)
             }
             row(key = "project") {
                 MochiListRow(
-                    title = "项目地址",
+                    title = T("项目地址"),
                     subtitle = "https://github.com/p90rushb666/RootToolbox",
-                    value = "打开",
+                    value = T("打开"),
                     chevron = true,
                     leading = { MochiLucideIcon("code-xml") },
                     onClick = { open("https://github.com/p90rushb666/RootToolbox") },
@@ -173,9 +176,9 @@ fun AboutScreen(
             }
             row(key = "feedback") {
                 MochiListRow(
-                    title = "问题反馈",
-                    subtitle = "在 GitHub Issues 提交问题或建议（可先到诊断页复制反馈模板）",
-                    value = "打开",
+                    title = T("问题反馈"),
+                    subtitle = T("在 GitHub Issues 提交问题或建议（可先到诊断页复制反馈模板）"),
+                    value = T("打开"),
                     chevron = true,
                     leading = { MochiLucideIcon("circle-exclamation-point") },
                     onClick = { open("https://github.com/p90rushb666/RootToolbox/issues") },
@@ -185,13 +188,13 @@ fun AboutScreen(
 
         mochiListSection(
             key = "thanks",
-            header = "鸣谢",
-            footer = "界面与主题由 mochi-compose 提供；密钥检测参考 KeyAttestation；完整许可信息见各开源项目仓库。",
+            header = T("鸣谢"),
+            footer = T("界面与主题由 mochi-compose 提供；密钥检测参考 KeyAttestation；完整许可信息见各开源项目仓库。"),
         ) {
             row(key = "keyattestation") {
                 MochiListRow(
                     title = "KeyAttestation",
-                    subtitle = "密钥认证的参考实现（Apache-2.0）",
+                    subtitle = T("密钥认证的参考实现（Apache-2.0）"),
                     leading = { MochiLucideIcon("shield-check") },
                     chevron = true,
                     onClick = { open("https://github.com/vvb2060/KeyAttestation") },
@@ -200,7 +203,7 @@ fun AboutScreen(
             row(key = "mochi") {
                 MochiListRow(
                     title = "mochi-compose",
-                    subtitle = "iOS 风格的 Compose 主题与组件库（Apache-2.0）",
+                    subtitle = T("iOS 风格的 Compose 主题与组件库（Apache-2.0）"),
                     leading = { MochiLucideIcon("palette") },
                     chevron = true,
                     onClick = { open("https://github.com/feice11/mochi-compose") },
@@ -212,22 +215,22 @@ fun AboutScreen(
     if (showUpdateDialog) {
         val release = update.release
         if (release != null) {
-            val notes = release.notes?.trim().orEmpty().ifBlank { "本次更新包含体验优化与问题修复。" }
+            val notes = release.notes?.trim().orEmpty().ifBlank { T("本次更新包含体验优化与问题修复。") }
             MochiDialog(
                 visible = true,
                 onDismissRequest = { showUpdateDialog = false },
-                title = "发现新版本 v${release.version}",
+                title = tf("发现新版本 v%s", release.version),
                 message = buildString {
                     if (release.publishedAt != null) {
-                        appendLine("发布时间：${release.publishedAt.take(10)}")
+                        appendLine(tf("发布时间：%s", release.publishedAt.take(10)))
                         appendLine()
                     }
                     append(notes.take(1800))
                 },
                 actions = persistentListOf(
-                    MochiDialogAction("稍后", MochiDialogActionRole.Cancel) { showUpdateDialog = false },
+                    MochiDialogAction(T("稍后"), MochiDialogActionRole.Cancel) { showUpdateDialog = false },
                     MochiDialogAction(
-                        label = "前往下载",
+                        label = T("前往下载"),
                         role = MochiDialogActionRole.Primary,
                         onClick = {
                             showUpdateDialog = false

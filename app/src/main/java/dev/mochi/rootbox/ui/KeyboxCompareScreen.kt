@@ -1,5 +1,8 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,19 +79,19 @@ fun KeyboxCompareScreen(
 
     // 错误信息优先展示（哪一侧失败就报哪一侧）。
     val errorMessage: String? = when {
-        !leftIsDevice && leftState is KeyboxDetailState.Error -> "左侧读取失败：${leftState.message}"
-        !leftIsDevice && leftState is KeyboxDetailState.Unavailable -> "左侧条目没有可下载文件，无法参与对比"
-        rightState is KeyboxDetailState.Error -> "右侧读取失败：${rightState.message}"
-        rightState is KeyboxDetailState.Unavailable -> "右侧条目没有可下载文件，无法参与对比"
+        !leftIsDevice && leftState is KeyboxDetailState.Error -> tf("左侧读取失败：%s", leftState.message)
+        !leftIsDevice && leftState is KeyboxDetailState.Unavailable -> T("左侧条目没有可下载文件，无法参与对比")
+        rightState is KeyboxDetailState.Error -> tf("右侧读取失败：%s", rightState.message)
+        rightState is KeyboxDetailState.Unavailable -> T("右侧条目没有可下载文件，无法参与对比")
         leftIsDevice && leftSide == null && !state.keyboxLoading ->
-            "无法读取当前设备 keybox：${state.currentError ?: "需要 Root 权限，或设备上还没有 keybox.xml"}"
+            tf("无法读取当前设备 keybox：%s", state.currentError ?: T("需要 Root 权限，或设备上还没有 keybox.xml"))
         else -> null
     }
     val loading = leftSide == null || rightSide == null
 
     MochiLazyCompactTitleScaffold(
-        title = "密钥对比",
-        subtitle = if (leftIsDevice) "左：当前设备 · 右：新密钥" else "两份 keybox 逐项对比",
+        title = T("密钥对比"),
+        subtitle = if (leftIsDevice) T("左：当前设备 · 右：新密钥") else T("两份 keybox 逐项对比"),
         navigationIcon = navigationIcon,
     ) {
         if (errorMessage != null) {
@@ -96,7 +99,7 @@ fun KeyboxCompareScreen(
                 MochiListCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         Text(
-                            "无法完成对比",
+                            T("无法完成对比"),
                             style = MochiTheme.textStyles.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                         )
                         Spacer(Modifier.height(4.dp))
@@ -108,7 +111,7 @@ fun KeyboxCompareScreen(
                                 viewModel.loadKeyboxDetail(rightItem, force = true)
                             },
                             style = MochiButtonStyle.Tonal,
-                        ) { Text("重试") }
+                        ) { Text(T("重试")) }
                     }
                 }
             }
@@ -122,12 +125,12 @@ fun KeyboxCompareScreen(
                         MochiActivityIndicator(size = 30.dp)
                         Spacer(Modifier.height(14.dp))
                         Text(
-                            if (leftIsDevice && state.keyboxLoading) "正在读取当前设备 keybox…" else "正在读取两份 keybox…",
+                            if (leftIsDevice && state.keyboxLoading) T("正在读取当前设备 keybox…") else T("正在读取两份 keybox…"),
                             style = MochiTheme.textStyles.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "解析证书链与 RKP 预配字段",
+                            T("解析证书链与 RKP 预配字段"),
                             style = MochiTheme.textStyles.footnote,
                             color = scheme.onSurfaceVariant,
                         )
@@ -143,19 +146,19 @@ fun KeyboxCompareScreen(
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             CompareSideHeader(
-                                tag = "左",
+                                tag = T("左"),
                                 side = leftSide,
                                 modifier = Modifier.weight(1f),
                             )
                             CompareSideHeader(
-                                tag = "右",
+                                tag = T("右"),
                                 side = rightSide,
                                 modifier = Modifier.weight(1f),
                             )
                         }
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            if (diffCount == 0) "两侧字段完全一致" else "共 ${rows.size} 项中有 $diffCount 项不同",
+                            if (diffCount == 0) T("两侧字段完全一致") else tf("共 %s 项中有 %s 项不同", rows.size, diffCount),
                             style = MochiTheme.textStyles.footnote.copy(fontWeight = FontWeight.SemiBold),
                             color = if (diffCount == 0) scheme.primary else scheme.tertiary,
                         )
@@ -165,10 +168,10 @@ fun KeyboxCompareScreen(
 
             mochiListSection(
                 key = "diff",
-                header = "字段对比",
-                footer = "高亮底色表示两侧不同；左列为" +
-                    (if (leftIsDevice) "当前设备" else "第一份密钥") + "，右列为" +
-                    (if (leftIsDevice) "新密钥" else "第二份密钥") + "。",
+                header = T("字段对比"),
+                footer = T("高亮底色表示两侧不同；左列为") +
+                    (if (leftIsDevice) T("当前设备") else T("第一份密钥")) + T("，右列为") +
+                    (if (leftIsDevice) T("新密钥") else T("第二份密钥")) + T("。"),
             ) {
                 rows.forEach { item ->
                     row(key = item.label) {
@@ -187,7 +190,7 @@ fun KeyboxCompareScreen(
                                 if (differs) {
                                     Spacer(Modifier.padding(start = 6.dp))
                                     StatusPill(
-                                        text = "不同",
+                                        text = T("不同"),
                                         containerColor = scheme.tertiaryContainer,
                                         contentColor = scheme.onTertiaryContainer,
                                         compact = true,
@@ -294,9 +297,9 @@ private fun sideOfEntry(item: KeyboxItem, detail: KeyboxDetail): CompareSide {
         certCount = detail.certs.size.takeIf { it > 0 } ?: meta.certificateCount.takeIf { it > 0 },
         earliestExpiry = meta.earliestExpiry ?: item.expiresAt,
         source = item.sourceTitle,
-        status = item.statusLabel,
+        status = item.displayStatusLabel(),
         green = greenCompareText(item.green),
-        issued = rkp?.certificatesIssued?.let { "约 $it 张" },
+        issued = rkp?.certificatesIssued?.let { tf("约 %s 张", it) },
         vbState = rkp?.vbStateLabel,
         patch = rkp?.patchLevelText,
         approval = (rkp?.deviceInfo?.approvalStatus ?: rkp?.deviceInfo?.buildApprovalStatus)?.let(::approvalCompareText),
@@ -307,16 +310,16 @@ private fun sideOfDevice(detail: KeyboxDetail, targetPath: String?): CompareSide
     val meta = detail.meta
     val rkp = detail.rkp
     return CompareSide(
-        name = "当前设备",
-        caption = targetPath ?: "/data/adb 当前 keybox",
+        name = T("当前设备"),
+        caption = targetPath ?: T("/data/adb 当前 keybox"),
         brand = meta.rkpBrand ?: RkpBrandCatalog.resolve(rkp?.manufacturer),
         deviceId = meta.deviceId,
         certCount = detail.certs.size.takeIf { it > 0 } ?: meta.certificateCount.takeIf { it > 0 },
         earliestExpiry = meta.earliestExpiry,
-        source = "设备上的现有文件",
-        status = "当前使用中",
+        source = T("设备上的现有文件"),
+        status = T("当前使用中"),
         green = "—",
-        issued = rkp?.certificatesIssued?.let { "约 $it 张" },
+        issued = rkp?.certificatesIssued?.let { tf("约 %s 张", it) },
         vbState = rkp?.vbStateLabel,
         patch = rkp?.patchLevelText,
         approval = (rkp?.deviceInfo?.approvalStatus ?: rkp?.deviceInfo?.buildApprovalStatus)?.let(::approvalCompareText),
@@ -324,29 +327,29 @@ private fun sideOfDevice(detail: KeyboxDetail, targetPath: String?): CompareSide
 }
 
 private fun buildCompareRows(left: CompareSide, right: CompareSide): List<CompareItem> = listOf(
-    CompareItem("DeviceID", left.deviceId ?: "未声明", right.deviceId ?: "未声明"),
-    CompareItem("证书数量", certText(left.certCount), certText(right.certCount)),
-    CompareItem("最早到期", formatDate(left.earliestExpiry), formatDate(right.earliestExpiry)),
-    CompareItem("来源", left.source ?: "—", right.source ?: "—"),
-    CompareItem("状态", left.status ?: "—", right.status ?: "—"),
-    CompareItem("能否过三绿", left.green ?: "—", right.green ?: "—"),
-    CompareItem("设备品牌", left.brand?.name ?: "—", right.brand?.name ?: "—"),
-    CompareItem("近 30 天签发次数", left.issued ?: "未记录", right.issued ?: "未记录"),
-    CompareItem("预配时解锁状态", left.vbState ?: "未记录", right.vbState ?: "未记录"),
-    CompareItem("补丁日期", left.patch ?: "未记录", right.patch ?: "未记录"),
-    CompareItem("签发服务", left.approval ?: "未记录", right.approval ?: "未记录"),
+    CompareItem("DeviceID", left.deviceId ?: T("未声明"), right.deviceId ?: T("未声明")),
+    CompareItem(T("证书数量"), certText(left.certCount), certText(right.certCount)),
+    CompareItem(T("最早到期"), formatDate(left.earliestExpiry), formatDate(right.earliestExpiry)),
+    CompareItem(T("来源"), left.source ?: "—", right.source ?: "—"),
+    CompareItem(T("状态"), left.status ?: "—", right.status ?: "—"),
+    CompareItem(T("能否过三绿"), left.green ?: "—", right.green ?: "—"),
+    CompareItem(T("设备品牌"), left.brand?.name ?: "—", right.brand?.name ?: "—"),
+    CompareItem(T("近 30 天签发次数"), left.issued ?: T("未记录"), right.issued ?: T("未记录")),
+    CompareItem(T("预配时解锁状态"), left.vbState ?: T("未记录"), right.vbState ?: T("未记录")),
+    CompareItem(T("补丁日期"), left.patch ?: T("未记录"), right.patch ?: T("未记录")),
+    CompareItem(T("签发服务"), left.approval ?: T("未记录"), right.approval ?: T("未记录")),
 )
 
-private fun certText(count: Int?): String = if (count != null && count > 0) "$count 张" else "未知"
+private fun certText(count: Int?): String = if (count != null && count > 0) tf("%s 张", count) else T("未知")
 
 private fun greenCompareText(rating: GreenRating): String = when (rating) {
-    GreenRating.THREE_GREEN -> "能（三绿）"
-    GreenRating.NOT_THREE -> "不能（非三绿）"
-    GreenRating.UNVERIFIED -> "来源未评级"
+    GreenRating.THREE_GREEN -> T("能（三绿）")
+    GreenRating.NOT_THREE -> T("不能（非三绿）")
+    GreenRating.UNVERIFIED -> T("来源未评级")
 }
 
 private fun approvalCompareText(raw: String): String = when (raw.uppercase(Locale.US)) {
-    "APPROVED" -> "APPROVED（已批准）"
-    "NOT_APPROVED" -> "NOT_APPROVED（未批准）"
+    "APPROVED" -> T("APPROVED（已批准）")
+    "NOT_APPROVED" -> T("NOT_APPROVED（未批准）")
     else -> raw
 }

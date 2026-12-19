@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Root Toolbox</string>
+    <string name="accessibility_keep_alive_desc">Used only to raise this app\'s process priority while dex2oat is compiling so the system does not reclaim it. It does not read screen content or perform any actions.</string>
+
+    <!-- Settings / Appearance -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_subtitle">Appearance, security &amp; general</string>
+
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_appearance_entry">Appearance &amp; theme</string>
+    <string name="settings_appearance_entry_desc">Style, colors, materials &amp; top bar</string>
+
+    <string name="settings_group_keybox">Keybox</string>
+    <string name="settings_target">Replace target</string>
+    <string name="settings_target_desc">Decide where keybox.xml is written</string>
+    <string name="settings_view">View</string>
+    <string name="settings_keep_backups">Keep recent backups</string>
+    <string name="settings_keep_backups_value">%1$d</string>
+    <string name="settings_keep_backups_desc">When pruning, keep the newest N .bak files in each directory</string>
+    <string name="settings_show_archived">Show archived by default</string>
+    <string name="settings_show_archived_desc">Show expired and revoked entries in the keybox list by default</string>
+    <string name="settings_green_badge">Show 3-green badge</string>
+    <string name="settings_green_badge_desc">Mark 3-green ratings in the keybox list</string>
+
+    <string name="settings_group_security">Security &amp; checks</string>
+    <string name="settings_group_security_footer">Credential before write: asks for your lock-screen PIN, pattern or biometrics before each write. Block screenshots: adds FLAG_SECURE to the window, so screenshots and recordings turn black. Check timeout: Keystore may hang on some devices; after the timeout the result shows \"Unable to check\".</string>
+    <string name="settings_require_credential">Verify device credential before writing</string>
+    <string name="settings_require_credential_desc">Use lock-screen PIN / pattern / biometrics</string>
+    <string name="settings_secure_screen">Block screenshots &amp; screen recording</string>
+    <string name="settings_secure_screen_desc">Keep keybox and certificate info from being captured</string>
+    <string name="settings_attestation_details">Show certificate chain &amp; details</string>
+    <string name="settings_attestation_details_desc">When off, only the valid / invalid verdict is shown</string>
+    <string name="settings_timeout">Check timeout</string>
+    <string name="settings_timeout_5">5 seconds</string>
+    <string name="settings_timeout_10">10 seconds</string>
+    <string name="settings_timeout_20">20 seconds</string>
+
+    <string name="settings_revocation_title">Revocation list</string>
+    <string name="settings_revocation_footer">Data comes from Google\'s official API and is cached locally. If older than 24 hours, the key attestation page suggests updating; accessing Google may require a VPN on some networks.</string>
+    <string name="settings_revocation_last_update">Last updated</string>
+    <string name="settings_revocation_count">%1$d entries</string>
+    <string name="settings_revocation_never">Not fetched yet; a check will try once automatically</string>
+    <string name="settings_revocation_fetch">Fetch latest revocation list</string>
+    <string name="settings_revocation_fetching">Fetching… (tap to cancel)</string>
+    <string name="settings_revocation_dialog_title">Fetch latest revocation list</string>
+    <string name="settings_revocation_dialog_message">Requires access to Google servers (android.googleapis.com/attestation/status).\n\nA VPN may be needed on some networks. If the fetch fails, the existing cache is kept and current verdicts are unaffected.</string>
+    <string name="settings_cancel">Cancel</string>
+    <string name="settings_fetch">Fetch</string>
+    <string name="revocation_never_updated">Never updated</string>
+    <string name="revocation_just_now">Just now</string>
+    <string name="revocation_minutes_ago">%1$d min ago</string>
+    <string name="revocation_hours_ago">%1$d hr ago</string>
+    <string name="revocation_days_ago">%1$d days ago</string>
+
+    <string name="settings_group_root">Root &amp; modules</string>
+    <string name="settings_auto_check_root">Check at launch</string>
+    <string name="settings_auto_check_root_desc">Checks Root and keys only when the app is reopened, not when returning from background</string>
+    <string name="settings_auto_accessibility">Auto-restore accessibility keep-alive</string>
+    <string name="settings_auto_accessibility_desc">Re-enable with Root if the system turns it off; when off, only your manual enabling takes effect</string>
+
+    <string name="settings_group_about">About</string>
+    <string name="settings_about_entry">About Root Toolbox</string>
+    <string name="settings_about_entry_desc">Version, author &amp; open-source licenses</string>
+
+    <string name="appearance_title">Appearance &amp; theme</string>
+    <string name="appearance_subtitle">Style, colors, materials &amp; top bar</string>
+    <string name="settings_style">Theme style</string>
+    <string name="settings_nothing_palette">Nothing palette</string>
+    <string name="settings_nothing_palette_desc">Neutral black, white and gray surfaces with a Nothing red accent</string>
+    <string name="settings_appearance_footer_ios">iOS style uses system semantic colors and controls; layout, gestures and motion still follow Mochi guidelines.</string>
+    <string name="settings_appearance_footer_monet">With wallpaper colors on, the seed color and palette algorithm are inactive.</string>
+    <string name="settings_appearance_footer_seed">Picking a seed color turns off wallpaper colors and builds a static palette for the same light/dark mode from that color.</string>
+    <string name="settings_serif_titles">Serif titles</string>
+    <string name="settings_serif_titles_desc">Use the system serif font for titles; body text is unchanged</string>
+    <string name="settings_predictive_back">Predictive back gesture</string>
+    <string name="settings_predictive_back_desc">The page scales with the gesture when going back</string>
+    <string name="settings_power_saver">Power saver mode</string>
+    <string name="settings_power_saver_desc">Turn off liquid glass, blur and extra motion for smoother, cooler operation</string>
+    <string name="settings_reduce_motion">Reduce motion</string>
+    <string name="settings_reduce_motion_desc">Skip or shorten transitions, springs and glass open/close animations</string>
+    <string name="settings_glass_disabled_power_saver">Disabled in power saver mode</string>
+    <string name="settings_topbar_power_saver">Solid fade (power saver)</string>
+
+    <string name="settings_search_placeholder">Search settings</string>
+    <string name="settings_search_empty_title">No matching settings</string>
+    <string name="settings_search_empty_message">Try another keyword, such as \"glass\", \"reminder\" or \"archive\".</string>
+
+    <string name="settings_colors">Colors</string>
+    <string name="settings_dark_mode">Dark mode</string>
+    <string name="settings_dark_system">Follow system</string>
+    <string name="settings_dark_light">Light</string>
+    <string name="settings_dark_dark">Dark</string>
+    <string name="settings_monet">Wallpaper colors</string>
+    <string name="settings_monet_desc">Generate colors from the system wallpaper automatically</string>
+    <string name="settings_palette_algorithm">Palette algorithm</string>
+    <string name="settings_palette_tonal">Tonal</string>
+    <string name="settings_palette_expressive">Expressive</string>
+    <string name="settings_palette_vibrant">Vibrant</string>
+    <string name="settings_palette_neutral">Neutral</string>
+    <string name="settings_seed_palette">Theme color</string>
+    <string name="settings_seed_palette_footer">Tapping a swatch turns off wallpaper colors and uses a static palette for the same light/dark mode.</string>
+    <string name="settings_reset_seed">Reset theme color</string>
+
+    <string name="settings_materials">Materials</string>
+    <string name="settings_liquid_glass">Liquid glass</string>
+    <string name="settings_liquid_glass_desc">Bars, menus, dialogs and panels refract or blur the background in real time</string>
+    <string name="settings_glass_optics">Glass optics</string>
+    <string name="settings_glass_refract">Refract</string>
+    <string name="settings_glass_frosted">Frosted</string>
+    <string name="settings_legacy_full_glass">Legacy full liquid glass</string>
+    <string name="settings_legacy_full_glass_desc">Uses GLSL refraction on Android 10–12; higher power use</string>
+    <string name="settings_materials_footer">Liquid glass samples and renders the background every frame, which uses more power than solid surfaces. With glass off, bars and overlays return to solid colors; the top bar still keeps the selected scroll-edge style.</string>
+
+    <string name="settings_topbar">Top bar</string>
+    <string name="settings_topbar_style">Top bar style</string>
+    <string name="settings_topbar_gradient_blur">Gradient blur</string>
+    <string name="settings_topbar_frosted">Frosted</string>
+    <string name="settings_topbar_solid_fade">Solid fade</string>
+    <string name="settings_topbar_translucent_fade">Translucent fade</string>
+    <string name="settings_topbar_footer">How the top bar looks when content scrolls to the edge. Defaults to gradient blur.</string>
+
+    <string name="settings_expiry_reminder">Expiry reminder</string>
+    <string name="settings_expiry_reminder_desc">Send a local notification before the current keybox expires</string>
+    <string name="settings_expiry_reminder_next">Next reminder: %1$s</string>
+    <string name="settings_expiry_reminder_no_keybox">Current keybox has not been read yet; cannot schedule a reminder</string>
+    <string name="settings_expiry_reminder_expired">Current keybox has expired; it will reset automatically after replacement</string>
+    <string name="settings_expiry_reminder_days">Days before expiry</string>
+    <string name="settings_expiry_reminder_day_chip">%1$d days early</string>
+    <string name="settings_expiry_reminder_days_desc">Remind at 09:00 N days before expiry. Also reminds once on the expiry day; resets after replacing or renewing the keybox.</string>
+    <string name="settings_expiry_reminder_permission_title">Notification permission not granted</string>
+    <string name="settings_expiry_reminder_permission_desc">Expiry reminders need notification permission</string>
+    <string name="settings_expiry_reminder_permission_grant">Allow</string>
+    <string name="settings_expiry_reminder_denied">Notification permission not granted; expiry reminder stays off</string>
+
+    <string name="settings_keybox_cache">Offline keybox cache</string>
+    <string name="settings_keybox_cache_desc">Opened keybox files are cached locally up to 16 MB; least recently used entries are removed automatically</string>
+    <string name="settings_keybox_cache_value">%1$d items · %2$s</string>
+    <string name="settings_keybox_cache_empty">No cache</string>
+    <string name="settings_keybox_cache_clear_title">Clear offline cache?</string>
+    <string name="settings_keybox_cache_clear_message">Deletes %1$d cached keybox files (about %2$s). Favorites are unaffected; viewing details afterwards will download again.</string>
+    <string name="settings_action_cancel">Cancel</string>
+    <string name="settings_action_clear">Clear</string>
+
+    <string name="settings_group_language">Language</string>
+    <string name="settings_language">Display language</string>
+    <string name="settings_language_desc">Follow system, or fix to Simplified Chinese / English</string>
+    <string name="settings_language_system">Follow system</string>
+    <string name="settings_language_zh">Simplified Chinese</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_language_dialog_title">Choose display language</string>
+</resources>
