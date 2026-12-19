@@ -6,4 +6,6 @@
     <files-path name="module-downloads" path="module-downloads/" />
     <!-- 密钥详情页「导出 keybox.xml」的临时导出文件，仅通过分享临时授权 -->
     <files-path name="keybox-exports" path="keybox-exports/" />
+    <!-- 诊断页「分享诊断包」的临时 zip，仅通过分享临时授权 -->
+    <files-path name="diagnostic-exports" path="diagnostic-exports/" />
 </paths>

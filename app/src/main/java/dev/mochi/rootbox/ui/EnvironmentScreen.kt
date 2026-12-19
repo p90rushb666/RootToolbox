@@ -1,91 +1,150 @@
 package dev.mochi.rootbox.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
+import dev.mochi.rootbox.core.DeviceEnvironment
+import dev.mochi.rootbox.core.DeviceEnvironmentCollector
+import dev.mochi.rootbox.core.EnvField
+import ui.feice.mochi.basic.MochiBarGroup
+import ui.feice.mochi.basic.MochiBarGroupItem
+import ui.feice.mochi.basic.MochiEmptyState
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListButton
+import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListRow
-import ui.feice.mochi.list.MochiListStatusChip
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
 import ui.feice.mochi.theme.MochiTheme
 
+/**
+ * 设备环境：系统、安全、Root 与密钥模块、应用信息；全部只读采集，可复制脱敏摘要。
+ */
 @Composable
 fun EnvironmentScreen(
     state: AppState,
     viewModel: AppViewModel,
     navigationIcon: @Composable () -> Unit,
+    showToast: (String) -> Unit,
 ) {
-    val root = state.root
-    val granted = root?.granted == true
+    val context = LocalContext.current
+    var env by remember { mutableStateOf<DeviceEnvironment?>(null) }
+
+    LaunchedEffect(state.root, state.scan, state.targetPath, state.currentMeta, state.backups) {
+        env = DeviceEnvironmentCollector.collect(
+            context = context,
+            root = state.root,
+            scan = state.scan,
+            targetPath = state.targetPath,
+            meta = state.currentMeta,
+            backupCount = state.backups?.entries?.size,
+        )
+    }
+
+    fun copySummary() {
+        val text = env?.toText() ?: return
+        val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        manager.setPrimaryClip(ClipData.newPlainText("RootToolbox", text))
+        showToast("已复制环境摘要")
+    }
 
     MochiLazyCompactTitleScaffold(
-        title = "运行环境",
-        subtitle = "Root 权限与设备信息",
+        title = "设备环境",
+        subtitle = "系统、安全与密钥模块信息",
         navigationIcon = navigationIcon,
+        actions = {
+            MochiBarGroup(navId = "env.actions") {
+                MochiBarGroupItem(
+                    onClick = { copySummary() },
+                    navId = "env.copy",
+                    contentKey = "copy",
+                ) { MochiLucideIcon("copy", contentDescription = "复制环境摘要") }
+            }
+        },
     ) {
-        mochiListSection(
-            key = "root",
-            header = "Root 权限",
-            footer = if (granted) null else "未授权时无法读取 /data/adb，也无法替换 keybox.xml。",
-        ) {
-            row(key = "status") {
-                MochiListRow(
-                    title = "授权状态",
-                    subtitle = root?.message,
-                    value = when {
-                        state.rootChecking -> "检测中"
-                        granted -> "已授权"
-                        else -> "未授权"
-                    },
-                    status = {
-                        if (!state.rootChecking) {
-                            MochiListStatusChip(
-                                text = if (granted) "可用" else "受限",
-                                containerColor = if (granted) {
-                                    MochiTheme.colorScheme.primaryContainer
-                                } else {
-                                    MochiTheme.colorScheme.errorContainer
-                                },
-                                contentColor = if (granted) {
-                                    MochiTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MochiTheme.colorScheme.onErrorContainer
-                                },
-                            )
-                        }
-                    },
-                )
+        val current = env
+        if (current == null) {
+            item(key = "loading") {
+                MochiListCard {
+                    MochiEmptyState(
+                        title = "正在读取设备信息…",
+                        message = "只读取本机公开属性，不会修改任何内容。",
+                        icon = { MochiLucideIcon("smartphone") },
+                    )
+                }
             }
-            row(key = "uid") {
-                MochiListRow("Shell 身份", value = root?.uid ?: "未知")
-            }
-            row(key = "su") {
-                MochiListRow("su 路径", value = root?.suPath ?: "未找到")
-            }
-            if (!granted && !state.rootChecking) {
-                row(key = "retry") {
-                    MochiListButton("重新请求 Root 授权", onClick = { viewModel.refreshRoot() })
+            return@MochiLazyCompactTitleScaffold
+        }
+        current.groups.forEach { group ->
+            mochiListSection(key = "group-${group.title}", header = group.title) {
+                group.fields.forEach { field ->
+                    row(key = "${group.title}-${field.label}") {
+                        EnvFieldRow(field)
+                    }
                 }
             }
         }
+        if (state.root?.granted != true && !state.rootChecking) {
+            item(key = "retry") {
+                MochiListCard {
+                    MochiListButton(
+                        text = "重新请求 Root 授权",
+                        onClick = { viewModel.refreshRoot() },
+                    )
+                }
+            }
+        }
+    }
+}
 
-        mochiListSection(key = "system", header = "系统") {
-            row(key = "manager") {
-                MochiListRow(
-                    title = "Root 管理方式",
-                    subtitle = root?.managerDetail,
-                    value = root?.manager ?: "未知",
-                )
-            }
-            row(key = "selinux") {
-                MochiListRow("SELinux", value = root?.selinux ?: "未知")
-            }
-            row(key = "device") {
-                MochiListRow(
-                    title = "设备",
-                    subtitle = root?.deviceModel,
-                    value = root?.androidVersion ?: "未知",
+/** 短值走标准行；长值（指纹、ABI、路径等）用可换行的块，避免右侧被截断。 */
+@Composable
+private fun EnvFieldRow(field: EnvField) {
+    val long = field.value.length > 22 || field.detail?.length?.let { it > 30 } == true
+    if (!long) {
+        MochiListRow(
+            title = field.label,
+            value = field.value,
+            subtitle = field.detail,
+        )
+    } else {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Text(field.label, style = MochiTheme.textStyles.bodyLarge)
+            Spacer(Modifier.height(3.dp))
+            Text(
+                field.value,
+                style = MochiTheme.textStyles.footnote,
+                color = MochiTheme.colorScheme.onSurfaceVariant,
+                softWrap = true,
+            )
+            field.detail?.takeIf { it.isNotBlank() }?.let { detail ->
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    detail,
+                    style = MochiTheme.textStyles.footnote,
+                    color = MochiTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                    softWrap = true,
                 )
             }
         }

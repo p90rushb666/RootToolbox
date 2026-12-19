@@ -73,6 +73,7 @@ import ui.feice.mochi.theme.MochiTheme
 
 // 与 RootToolboxApp 里的 nav.push(..., from = ...) 保持一致，用于打开式转场。
 private const val SourceEnvironment = "home/environment"
+private const val SourceHealth = "home/health"
 private const val SourceModule = "home/module"
 private const val SourceDiagnostics = "home/diagnostics"
 private const val SourceAttestation = "home/attestation"
@@ -103,6 +104,7 @@ fun HomeScreen(
     onOpenDexopt: () -> Unit,
     onOpenDexoptStatus: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenHealth: () -> Unit,
 ) {
     val root = state.root
     val module = state.scan?.module
@@ -354,6 +356,19 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // 一键体检：汇总当前环境的关键状态，点开看健康灯与待办。
+        item(key = "health-entry") {
+            MochiListCard(modifier = Modifier.mochiNavSource(SourceHealth, cardCorner, cardColor)) {
+                MochiListRow(
+                    title = "一键体检",
+                    subtitle = "Root、密钥模块、keybox、认证、备份与提醒状态汇总",
+                    leading = { MochiLucideIcon("stethoscope") },
+                    chevron = true,
+                    onClick = onOpenHealth,
+                )
             }
         }
 

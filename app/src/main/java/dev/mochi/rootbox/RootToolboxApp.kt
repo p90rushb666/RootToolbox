@@ -21,6 +21,7 @@ import dev.mochi.rootbox.ui.BackupScreen
 import dev.mochi.rootbox.ui.DexoptScreen
 import dev.mochi.rootbox.ui.DiagnosticsScreen
 import dev.mochi.rootbox.ui.EnvironmentScreen
+import dev.mochi.rootbox.ui.HealthScreen
 import dev.mochi.rootbox.ui.HomeScreen
 import dev.mochi.rootbox.ui.InstallPreviewScreen
 import dev.mochi.rootbox.ui.AttestationScreen
@@ -61,6 +62,7 @@ import ui.feice.mochi.theme.ThemeController
 
 private const val RouteHome = "home"
 private const val RouteEnvironment = "environment"
+private const val RouteHealth = "health"
 private const val RouteModule = "module"
 private const val RouteTarget = "target"
 private const val RouteDiagnostics = "diagnostics"
@@ -83,6 +85,7 @@ private const val RoutePreview = "preview"
 
 // 打开式转场（mochiNavSource）的 source key，需与 HomeScreen 卡片上的标记一致。
 private const val SourceEnvironment = "home/environment"
+private const val SourceHealth = "home/health"
 private const val SourceModule = "home/module"
 private const val SourceDiagnostics = "home/diagnostics"
 private const val SourceAttestation = "home/attestation"
@@ -202,7 +205,7 @@ fun RootToolboxApp(viewModel: AppViewModel, requestedTab: MutableIntState? = nul
                 behavior = barBehavior,
             ) { tab ->
                 when (tab) {
-                    0 -> HomeTab(state, settings, viewModel, showToast)
+                    0 -> HomeTab(state, settings, viewModel, showToast, onOpenTab = { tabState.select(it) })
                     1 -> KeysTab(settings, state, viewModel, showToast, openBrowser)
                     else -> SettingsTab(
                         settings, state, viewModel, settings.predictiveBack, showToast,
@@ -221,6 +224,7 @@ private fun HomeTab(
     settings: dev.mochi.rootbox.data.AppSettings,
     viewModel: AppViewModel,
     showToast: (String) -> Unit,
+    onOpenTab: (Int) -> Unit = {},
 ) {
     val nav = rememberMochiNavigator(RouteHome)
     MochiNavHost(nav, Modifier.fillMaxSize(), predictiveBack = settings.predictiveBack) { route ->
@@ -238,9 +242,28 @@ private fun HomeTab(
                 onOpenDexopt = { nav.push(RouteDexopt, from = SourceDexopt) },
                 onOpenDexoptStatus = { nav.push(RouteDexopt, from = SourceDexoptStatus) },
                 onOpenAbout = { nav.push(RouteAbout) },
+                onOpenHealth = { nav.push(RouteHealth, from = SourceHealth) },
             )
 
-            RouteEnvironment -> EnvironmentScreen(state, viewModel, back)
+            RouteEnvironment -> EnvironmentScreen(state, viewModel, back, showToast)
+            RouteHealth -> HealthScreen(
+                state = state,
+                settings = settings,
+                viewModel = viewModel,
+                navigationIcon = back,
+                showToast = showToast,
+                onAction = { action ->
+                    when (action) {
+                        dev.mochi.rootbox.core.HealthAction.ENVIRONMENT -> nav.push(RouteEnvironment)
+                        dev.mochi.rootbox.core.HealthAction.MODULE -> nav.push(RouteModule)
+                        dev.mochi.rootbox.core.HealthAction.BACKUP -> nav.push(RouteBackup)
+                        dev.mochi.rootbox.core.HealthAction.KEYS -> onOpenTab(1)
+                        dev.mochi.rootbox.core.HealthAction.ATTESTATION -> nav.push(RouteAttestation)
+                        dev.mochi.rootbox.core.HealthAction.DIAGNOSTICS -> nav.push(RouteDiagnostics)
+                        dev.mochi.rootbox.core.HealthAction.SETTINGS -> onOpenTab(2)
+                    }
+                },
+            )
             RouteModule -> ModuleScreen(
                 state = state,
                 viewModel = viewModel,
@@ -477,6 +500,7 @@ private fun SettingsTab(
 private fun titleFor(route: String): String = when (route) {
     RouteHome -> "Root 工具箱"
     RouteEnvironment -> "运行环境"
+    RouteHealth -> "一键体检"
     RouteModule -> "Tricky Store"
     RouteTarget -> "替换目标"
     RouteDiagnostics -> "诊断"
