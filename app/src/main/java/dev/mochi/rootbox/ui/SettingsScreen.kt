@@ -44,8 +44,11 @@ import ui.feice.mochi.basic.MochiChipGroup
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiEmptyState
+import ui.feice.mochi.basic.MochiSearchBar
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.Text
+import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.theme.MochiTheme
 import ui.feice.mochi.list.MochiListPickerRow
 import ui.feice.mochi.list.MochiListRow
@@ -69,6 +72,7 @@ fun SettingsScreen(
 ) {
     var showRevocationDialog by remember { mutableStateOf(false) }
     var showCacheDialog by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { viewModel.refreshKeyboxCacheStats() }
     // LazyListScope 的 DSL 不是 @Composable 上下文，分组标题/说明要在进入脚手架前用 context 取好。
     val context = LocalContext.current
@@ -102,13 +106,56 @@ fun SettingsScreen(
     val rootHeader = context.getString(R.string.settings_group_root)
     val aboutHeader = context.getString(R.string.settings_group_about)
 
+    // 设置项搜索：按关键词（空格分隔任一词命中即可）过滤分组与行；不区分大小写，支持部分匹配。
+    val q = query.trim()
+    fun hit(keys: String): Boolean {
+        if (q.isEmpty()) return true
+        return keys.split(' ').any { k -> k.isNotBlank() && (k.contains(q, ignoreCase = true) || q.contains(k, ignoreCase = true)) }
+    }
+    val appearanceHit = hit("外观 主题 风格 配色 材质 顶栏 玻璃 种子")
+    val targetHit = hit("替换目标 写入 路径")
+    val archivedHit = hit("显示归档 归档 过期 吊销")
+    val greenHit = hit("三绿 标识 评级")
+    val keepHit = hit("保留 备份 清理")
+    val reminderHit = hit("到期提醒 提醒 通知 提前 天数")
+    val cacheHit = hit("离线缓存 缓存 清理")
+    val credentialHit = hit("设备凭据 凭据 锁屏 PIN 生物识别 校验")
+    val secureHit = hit("禁止截屏 截屏 录屏 截图")
+    val detailsHit = hit("证书链 明细 密钥检测")
+    val timeoutHit = hit("检测超时 超时")
+    val revocationHit = hit("吊销列表 吊销 Google 更新")
+    val autoRootHit = hit("启动时检测 自动检测 Root")
+    val accessibilityHit = hit("无障碍 保活 自动恢复 Root")
+    val aboutHit = hit("关于 版本 作者 许可 反馈 更新")
+    val keyboxGroupHit = targetHit || archivedHit || greenHit || keepHit || reminderHit || cacheHit
+    val securityGroupHit = credentialHit || secureHit || detailsHit || timeoutHit
+    val rootGroupHit = autoRootHit || accessibilityHit
+    val anyHit = appearanceHit || keyboxGroupHit || securityGroupHit || revocationHit || rootGroupHit || aboutHit
+
     MochiLazyLargeTitleScaffold(
         title = stringResource(R.string.settings_title),
         subtitle = stringResource(R.string.settings_subtitle),
         navigationIcon = navigationIcon,
+        searchBar = {
+            MochiSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = stringResource(R.string.settings_search_placeholder),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
     ) {
+        if (!anyHit) {
+            item(key = "search-empty") {
+                MochiEmptyState(
+                    title = stringResource(R.string.settings_search_empty_title),
+                    message = stringResource(R.string.settings_search_empty_message),
+                    icon = { MochiLucideIcon("search") },
+                )
+            }
+        }
         // ---- 外观：单个入口行 + 当前配置摘要，完整选项在子页 ----
-        mochiListSection(key = "appearance", header = appearanceHeader) {
+        if (appearanceHit) mochiListSection(key = "appearance", header = appearanceHeader) {
             row(key = "appearance-entry") {
                 MochiListRow(
                     title = stringResource(R.string.settings_appearance_entry),
@@ -121,8 +168,8 @@ fun SettingsScreen(
         }
 
         // ---- 密钥库 ----
-        mochiListSection(key = "keybox", header = keyboxHeader) {
-            row(key = "target") {
+        if (keyboxGroupHit) mochiListSection(key = "keybox", header = keyboxHeader) {
+            if (targetHit) row(key = "target") {
                 MochiListRow(
                     title = stringResource(R.string.settings_target),
                     subtitle = stringResource(R.string.settings_target_desc),
@@ -131,7 +178,7 @@ fun SettingsScreen(
                     onClick = onOpenTargets,
                 )
             }
-            row(key = "archived") {
+            if (archivedHit) row(key = "archived") {
                 MochiListRow(
                     title = stringResource(R.string.settings_show_archived),
                     subtitle = stringResource(R.string.settings_show_archived_desc),
@@ -140,14 +187,14 @@ fun SettingsScreen(
                     },
                 )
             }
-            row(key = "green-badge") {
+            if (greenHit) row(key = "green-badge") {
                 MochiListRow(
                     title = stringResource(R.string.settings_green_badge),
                     subtitle = stringResource(R.string.settings_green_badge_desc),
                     trailing = { MochiSwitch(settings.showGreenBadge, { viewModel.setShowGreenBadge(it) }) },
                 )
             }
-            row(key = "keep-backups") {
+            if (keepHit) row(key = "keep-backups") {
                 MochiListSliderRow(
                     value = settings.keepBackups.toFloat(),
                     onValueChange = { viewModel.setKeepBackups(it.roundToInt()) },
@@ -158,7 +205,7 @@ fun SettingsScreen(
                     supportingText = stringResource(R.string.settings_keep_backups_desc),
                 )
             }
-            row(key = "expiry-reminder") {
+            if (reminderHit) row(key = "expiry-reminder") {
                 MochiListRow(
                     title = stringResource(R.string.settings_expiry_reminder),
                     subtitle = when {
@@ -192,7 +239,7 @@ fun SettingsScreen(
                     },
                 )
             }
-            if (settings.keyboxExpiryReminder) {
+            if (reminderHit) if (settings.keyboxExpiryReminder) {
                 if (!notifGranted) {
                     row(key = "expiry-reminder-permission") {
                         MochiListRow(
@@ -247,7 +294,7 @@ fun SettingsScreen(
                     }
                 }
             }
-            row(key = "keybox-cache") {
+            if (cacheHit) row(key = "keybox-cache") {
                 MochiListRow(
                     title = stringResource(R.string.settings_keybox_cache),
                     subtitle = stringResource(R.string.settings_keybox_cache_desc),
@@ -268,22 +315,22 @@ fun SettingsScreen(
         }
 
         // ---- 安全与检测 ----
-        mochiListSection(key = "security", header = securityHeader, footer = securityFooter) {
-            row(key = "credential") {
+        if (securityGroupHit) mochiListSection(key = "security", header = securityHeader, footer = securityFooter) {
+            if (credentialHit) row(key = "credential") {
                 MochiListRow(
                     title = stringResource(R.string.settings_require_credential),
                     subtitle = stringResource(R.string.settings_require_credential_desc),
                     trailing = { MochiSwitch(settings.requireCredential, { viewModel.setRequireCredential(it) }) },
                 )
             }
-            row(key = "secure-screen") {
+            if (secureHit) row(key = "secure-screen") {
                 MochiListRow(
                     title = stringResource(R.string.settings_secure_screen),
                     subtitle = stringResource(R.string.settings_secure_screen_desc),
                     trailing = { MochiSwitch(settings.secureScreen, { viewModel.setSecureScreen(it) }) },
                 )
             }
-            row(key = "details") {
+            if (detailsHit) row(key = "details") {
                 MochiListRow(
                     title = stringResource(R.string.settings_attestation_details),
                     subtitle = stringResource(R.string.settings_attestation_details_desc),
@@ -295,7 +342,7 @@ fun SettingsScreen(
                     },
                 )
             }
-            row(key = "timeout") {
+            if (timeoutHit) row(key = "timeout") {
                 MochiListPickerRow(
                     title = stringResource(R.string.settings_timeout),
                     options = persistentListOf(
@@ -322,7 +369,7 @@ fun SettingsScreen(
         }
 
         // ---- 吊销列表 ----
-        mochiListSection(key = "revocation", header = revocationHeader, footer = revocationFooter) {
+        if (revocationHit) mochiListSection(key = "revocation", header = revocationHeader, footer = revocationFooter) {
             row(key = "revocation-info") {
                 MochiListRow(
                     title = stringResource(R.string.settings_revocation_last_update),
@@ -365,15 +412,15 @@ fun SettingsScreen(
         }
 
         // ---- Root 与模块 ----
-        mochiListSection(key = "root", header = rootHeader) {
-            row(key = "auto-root") {
+        if (rootGroupHit) mochiListSection(key = "root", header = rootHeader) {
+            if (autoRootHit) row(key = "auto-root") {
                 MochiListRow(
                     title = stringResource(R.string.settings_auto_check_root),
                     subtitle = stringResource(R.string.settings_auto_check_root_desc),
                     trailing = { MochiSwitch(settings.autoCheckRoot, { viewModel.setAutoCheckRoot(it) }) },
                 )
             }
-            row(key = "auto-accessibility") {
+            if (accessibilityHit) row(key = "auto-accessibility") {
                 MochiListRow(
                     title = stringResource(R.string.settings_auto_accessibility),
                     subtitle = stringResource(R.string.settings_auto_accessibility_desc),
@@ -388,7 +435,7 @@ fun SettingsScreen(
         }
 
         // ---- 关于 ----
-        mochiListSection(key = "about", header = aboutHeader) {
+        if (aboutHit) mochiListSection(key = "about", header = aboutHeader) {
             row(key = "about-entry") {
                 MochiListRow(
                     title = stringResource(R.string.settings_about_entry),

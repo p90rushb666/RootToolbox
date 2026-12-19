@@ -63,6 +63,12 @@ data class AppSettings(
      * 默认开启（保持原有体验）；关闭后只在用户手动开启，尊重用户的显式关闭操作。
      */
     val autoRestoreAccessibility: Boolean = true,
+    /** 首次启动引导是否已经看过 / 跳过。 */
+    val onboardingDone: Boolean = false,
+    /** 减弱动效：跳过或缩短过渡、弹簧与玻璃开合动画。 */
+    val reduceMotion: Boolean = false,
+    /** 省电流畅模式：关闭液态玻璃、模糊与多余动效，优先流畅与省电。 */
+    val powerSaver: Boolean = false,
     /**
      * 用户是否曾经把「无障碍保活」手动开启过。
      * 只有为 true 时，[autoRestoreAccessibility] 才允许在被系统关闭后自动恢复 ——
@@ -115,6 +121,9 @@ class SettingsStore(context: Context) {
         attestationTimeoutSec = safe(10) { prefs.getInt(KEY_ATTEST_TIMEOUT, 10).coerceIn(5, 30) },
         secureScreen = safe(false) { prefs.getBoolean(KEY_SECURE_SCREEN, false) },
         autoRestoreAccessibility = safe(true) { prefs.getBoolean(KEY_AUTO_ACCESSIBILITY, true) },
+        onboardingDone = safe(false) { prefs.getBoolean(KEY_ONBOARDING_DONE, false) },
+        reduceMotion = safe(false) { prefs.getBoolean(KEY_REDUCE_MOTION, false) },
+        powerSaver = safe(false) { prefs.getBoolean(KEY_POWER_SAVER, false) },
         accessibilityEverEnabled = safe(false) { prefs.getBoolean(KEY_ACCESSIBILITY_EVER, false) },
     )
 
@@ -160,6 +169,9 @@ class SettingsStore(context: Context) {
             .putInt(KEY_ATTEST_TIMEOUT, settings.attestationTimeoutSec)
             .putBoolean(KEY_SECURE_SCREEN, settings.secureScreen)
             .putBoolean(KEY_AUTO_ACCESSIBILITY, settings.autoRestoreAccessibility)
+            .putBoolean(KEY_ONBOARDING_DONE, settings.onboardingDone)
+            .putBoolean(KEY_REDUCE_MOTION, settings.reduceMotion)
+            .putBoolean(KEY_POWER_SAVER, settings.powerSaver)
             .putBoolean(KEY_ACCESSIBILITY_EVER, settings.accessibilityEverEnabled)
             .apply()
     }
@@ -181,6 +193,9 @@ class SettingsStore(context: Context) {
         const val KEY_ATTEST_TIMEOUT = "attestation_timeout_sec"
         const val KEY_SECURE_SCREEN = "secure_screen"
         const val KEY_AUTO_ACCESSIBILITY = "auto_restore_accessibility"
+        const val KEY_ONBOARDING_DONE = "onboarding_done"
+        const val KEY_REDUCE_MOTION = "reduce_motion"
+        const val KEY_POWER_SAVER = "power_saver"
         const val KEY_ACCESSIBILITY_EVER = "accessibility_ever_enabled"
         const val KEY_APPEARANCE_STYLE = "appearance_style"
         const val KEY_NOTHING_PALETTE = "nothing_palette"

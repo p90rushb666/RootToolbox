@@ -49,6 +49,7 @@ import dev.mochi.rootbox.core.RevocationStore
 import dev.mochi.rootbox.core.RkpBrand
 import dev.mochi.rootbox.core.DownloadedModule
 import dev.mochi.rootbox.core.ModuleDownloadStore
+import dev.mochi.rootbox.core.AppUpdateChecker
 import dev.mochi.rootbox.core.AttestationAdvice
 import dev.mochi.rootbox.core.AttestationChecker
 import dev.mochi.rootbox.core.AttestationResult
@@ -232,6 +233,8 @@ data class AppState(
     val revocationAt: Long = 0L,
     val revocationCount: Int = 0,
     val revocationUpdating: Boolean = false,
+    /** 关于页「检查更新」状态。 */
+    val appUpdate: dev.mochi.rootbox.core.AppUpdateUi = dev.mochi.rootbox.core.AppUpdateUi(),
     val moduleUpdates: ModuleUpdateUi = ModuleUpdateUi(),
     val catalog: CatalogUi = CatalogUi(),
     val dexopt: DexoptUi = DexoptUi(),
@@ -2117,6 +2120,49 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAutoRestoreAccessibility(enabled: Boolean) =
         updateSettings { it.copy(autoRestoreAccessibility = enabled) }
+
+    fun setOnboardingDone(done: Boolean = true) = updateSettings { it.copy(onboardingDone = done) }
+
+    fun setReduceMotion(enabled: Boolean) = updateSettings { it.copy(reduceMotion = enabled) }
+
+    fun setPowerSaver(enabled: Boolean) = updateSettings { it.copy(powerSaver = enabled) }
+
+    /** 关于页「检查更新」：查询 GitHub 最新 Release 并与当前版本比较。 */
+    fun checkAppUpdate() {
+        if (_state.value.appUpdate.loading) return
+        _state.update { it.copy(appUpdate = it.appUpdate.copy(loading = true, error = null)) }
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            try {
+                val release = AppUpdateChecker.latest()
+                val hasUpdate = AppUpdateChecker.isNewer(BuildConfig.VERSION_NAME, release.version)
+                _state.update {
+                    it.copy(
+                        appUpdate = it.appUpdate.copy(
+                            loading = false,
+                            checkedAt = now,
+                            release = release,
+                            hasUpdate = hasUpdate,
+                            error = null,
+                        ),
+                    )
+                }
+            } catch (t: CancellationException) {
+                throw t
+            } catch (t: Throwable) {
+                DiagLog.warn("update", "检查应用更新失败：${t.message}")
+                _state.update {
+                    it.copy(
+                        appUpdate = it.appUpdate.copy(
+                            loading = false,
+                            checkedAt = now,
+                            error = AppUpdateChecker.friendlyError(t),
+                        ),
+                    )
+                }
+            }
+        }
+    }
 
     fun setShowArchivedDefault(enabled: Boolean) {
         updateSettings { it.copy(showArchivedByDefault = enabled) }

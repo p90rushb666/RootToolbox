@@ -76,6 +76,16 @@
     <string name="settings_serif_titles_desc">标题使用系统衬线体，正文不变</string>
     <string name="settings_predictive_back">预测性返回手势</string>
     <string name="settings_predictive_back_desc">返回时页面跟手缩放</string>
+    <string name="settings_power_saver">省电流畅模式</string>
+    <string name="settings_power_saver_desc">关闭液态玻璃、模糊与多余动效，优先流畅与省电</string>
+    <string name="settings_reduce_motion">减弱动效</string>
+    <string name="settings_reduce_motion_desc">跳过或缩短过渡、弹簧与玻璃开合动画</string>
+    <string name="settings_glass_disabled_power_saver">省电流畅模式下已关闭</string>
+    <string name="settings_topbar_power_saver">实色渐隐（省电模式）</string>
+
+    <string name="settings_search_placeholder">搜索设置项</string>
+    <string name="settings_search_empty_title">没有匹配的设置</string>
+    <string name="settings_search_empty_message">换个关键词试试，例如「玻璃」「提醒」「归档」</string>
 
     <string name="settings_colors">配色</string>
     <string name="settings_dark_mode">明暗模式</string>

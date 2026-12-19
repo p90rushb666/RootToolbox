@@ -13,6 +13,7 @@ import dev.mochi.rootbox.data.AppSettings
 import dev.mochi.rootbox.data.AppearanceStyle
 import dev.mochi.rootbox.data.PaletteAlgorithm
 import dev.mochi.rootbox.data.TopBarStyle
+import ui.feice.mochi.anim.LocalMochiReduceMotion
 import ui.feice.mochi.ios.IosPalette
 import ui.feice.mochi.ios.LocalIosPalette
 import ui.feice.mochi.ios.iosColorScheme
@@ -103,9 +104,11 @@ fun RootToolboxTheme(
         AppearanceStyle.MOCHI -> if (settings.nothingPalette) nothingControlPalette(dark) else null
     }
 
-    val materials = remember(settings.liquidGlass, settings.frostedGlass, settings.topBarStyle) {
-        val edge = MochiScrollEdge.of(settings.topBarStyle.toMochiTopBarStyle())
-        if (!settings.liquidGlass) {
+    val effectiveTopBar = if (settings.powerSaver) TopBarStyle.SOLID_FADE else settings.topBarStyle
+    val materials = remember(settings.liquidGlass, settings.frostedGlass, effectiveTopBar, settings.powerSaver) {
+        val edge = MochiScrollEdge.of(effectiveTopBar.toMochiTopBarStyle())
+        // 省电流畅模式强制关闭玻璃与模糊采样，只保留纯色表面。
+        if (!settings.liquidGlass || settings.powerSaver) {
             MochiMaterials(scrollEdge = edge)
         } else {
             val glass = if (settings.frostedGlass) {
@@ -117,9 +120,12 @@ fun RootToolboxTheme(
         }
     }
 
+    val reduceMotion = settings.reduceMotion || settings.powerSaver
     CompositionLocalProvider(
         LocalMochiControlPalette provides controlPalette,
         LocalIosPalette provides IosPalette.of(dark),
+        // true 强制关闭 Mochi 组件动效；未开启时传 null，继续跟随系统动画缩放开关。
+        LocalMochiReduceMotion provides if (reduceMotion) true else null,
     ) {
         MochiTheme(
             colors = colors,

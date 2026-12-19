@@ -2,6 +2,7 @@ package dev.mochi.rootbox
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -34,6 +35,7 @@ import dev.mochi.rootbox.ui.ModuleCategoryScreen
 import dev.mochi.rootbox.ui.ModuleDetailScreen
 import dev.mochi.rootbox.ui.ModuleDownloadsScreen
 import dev.mochi.rootbox.ui.ModuleUpdateScreen
+import dev.mochi.rootbox.ui.OnboardingScreen
 import dev.mochi.rootbox.ui.RootToolboxTheme
 import dev.mochi.rootbox.ui.SettingsScreen
 import dev.mochi.rootbox.ui.TargetScreen
@@ -197,23 +199,29 @@ fun RootToolboxApp(viewModel: AppViewModel, requestedTab: MutableIntState? = nul
             )
         }
 
-        ProvideMochiOverscroll {
-            MochiTabScaffold(
-                items = tabItems,
-                modifier = Modifier.fillMaxSize(),
-                state = tabState,
-                behavior = barBehavior,
-                collapseOnScroll = false,
-            ) { tab ->
-                when (tab) {
-                    0 -> HomeTab(state, settings, viewModel, showToast, onOpenTab = { tabState.select(it) })
-                    1 -> KeysTab(settings, state, viewModel, showToast, openBrowser)
-                    else -> SettingsTab(
-                        settings, state, viewModel, settings.predictiveBack, showToast,
-                    )
+        Box(Modifier.fillMaxSize()) {
+            ProvideMochiOverscroll {
+                MochiTabScaffold(
+                    items = tabItems,
+                    modifier = Modifier.fillMaxSize(),
+                    state = tabState,
+                    behavior = barBehavior,
+                    collapseOnScroll = false,
+                ) { tab ->
+                    when (tab) {
+                        0 -> HomeTab(state, settings, viewModel, showToast, onOpenTab = { tabState.select(it) })
+                        1 -> KeysTab(settings, state, viewModel, showToast, openBrowser)
+                        else -> SettingsTab(
+                            settings, state, viewModel, settings.predictiveBack, showToast,
+                        )
+                    }
                 }
+                MochiToastHost(toast)
             }
-            MochiToastHost(toast)
+            // 首次启动引导：覆盖在主界面之上，可跳过；完成后写入设置不再出现。
+            if (!settings.onboardingDone) {
+                OnboardingScreen(onDone = { viewModel.setOnboardingDone(true) })
+            }
         }
       }
     }
@@ -289,7 +297,7 @@ private fun HomeTab(
             RouteDexopt -> DexoptScreen(state, viewModel, back, showToast)
             RouteTarget -> TargetScreen(state, viewModel, back, showToast)
             RouteDiagnostics -> DiagnosticsScreen(state, viewModel, back, showToast)
-            RouteAbout -> AboutScreen(back)
+            RouteAbout -> AboutScreen(state, viewModel, back, showToast)
             else -> {
                 if (route.startsWith("$RouteModuleDetail:")) {
                     val id = route.substringAfter(":")
@@ -493,7 +501,7 @@ private fun SettingsTab(
             )
             RouteAppearance -> AppearanceScreen(settings, viewModel, back)
             RouteTarget -> TargetScreen(state, viewModel, back, showToast)
-            RouteAbout -> AboutScreen(back)
+            RouteAbout -> AboutScreen(state, viewModel, back, showToast)
         }
     }
 }

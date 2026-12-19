@@ -98,6 +98,20 @@ fun AppearanceScreen(
                     trailing = { MochiSwitch(settings.predictiveBack, { viewModel.setPredictiveBack(it) }) },
                 )
             }
+            row(key = "power-saver") {
+                MochiListRow(
+                    title = stringResource(R.string.settings_power_saver),
+                    subtitle = stringResource(R.string.settings_power_saver_desc),
+                    trailing = { MochiSwitch(settings.powerSaver, { viewModel.setPowerSaver(it) }) },
+                )
+            }
+            row(key = "reduce-motion") {
+                MochiListRow(
+                    title = stringResource(R.string.settings_reduce_motion),
+                    subtitle = stringResource(R.string.settings_reduce_motion_desc),
+                    trailing = { MochiSwitch(settings.reduceMotion, { viewModel.setReduceMotion(it) }) },
+                )
+            }
         }
 
         // ---- 配色：明暗模式常驻；壁纸取色与取色算法只对 Mochi 且非 Nothing 生效 ----
@@ -192,16 +206,27 @@ fun AppearanceScreen(
             }
         }
 
-        // ---- 材质：液态玻璃与玻璃光学（强制 GLSL 对照开关已去掉，默认关闭） ----
+        // ---- 材质：液态玻璃与玻璃光学（强制 GLSL 对照开关已去掉，默认关闭；省电流畅模式下强制关闭） ----
         mochiListSection(key = "materials", header = materialsHeader, footer = materialsFooter) {
+            val glassActive = settings.liquidGlass && !settings.powerSaver
             row(key = "liquid-glass") {
                 MochiListRow(
                     title = stringResource(R.string.settings_liquid_glass),
-                    subtitle = stringResource(R.string.settings_liquid_glass_desc),
-                    trailing = { MochiSwitch(settings.liquidGlass, { viewModel.setLiquidGlass(it) }) },
+                    subtitle = if (settings.powerSaver) {
+                        stringResource(R.string.settings_glass_disabled_power_saver)
+                    } else {
+                        stringResource(R.string.settings_liquid_glass_desc)
+                    },
+                    trailing = {
+                        MochiSwitch(
+                            checked = glassActive,
+                            onCheckedChange = { viewModel.setLiquidGlass(it) },
+                            enabled = !settings.powerSaver,
+                        )
+                    },
                 )
             }
-            if (settings.liquidGlass) {
+            if (glassActive) {
                 row(key = "glass-optics") {
                     MochiListPickerRow(
                         title = stringResource(R.string.settings_glass_optics),
@@ -230,20 +255,29 @@ fun AppearanceScreen(
             }
         }
 
-        // ---- 顶栏：滚动边缘样式 ----
+        // ---- 顶栏：滚动边缘样式（省电流畅模式固定实色渐隐，不做模糊采样） ----
         mochiListSection(key = "topbar", header = topbarHeader, footer = topbarFooter) {
-            row(key = "topbar") {
-                MochiListPickerRow(
-                    title = stringResource(R.string.settings_topbar_style),
-                    options = persistentListOf(
-                        stringResource(R.string.settings_topbar_gradient_blur),
-                        stringResource(R.string.settings_topbar_frosted),
-                        stringResource(R.string.settings_topbar_solid_fade),
-                        stringResource(R.string.settings_topbar_translucent_fade),
-                    ),
-                    selectedIndex = settings.topBarStyle.ordinal,
-                    onSelect = { index -> viewModel.setTopBarStyle(TopBarStyle.entries[index]) },
-                )
+            if (settings.powerSaver) {
+                row(key = "topbar-saver") {
+                    MochiListRow(
+                        title = stringResource(R.string.settings_topbar_style),
+                        value = stringResource(R.string.settings_topbar_power_saver),
+                    )
+                }
+            } else {
+                row(key = "topbar") {
+                    MochiListPickerRow(
+                        title = stringResource(R.string.settings_topbar_style),
+                        options = persistentListOf(
+                            stringResource(R.string.settings_topbar_gradient_blur),
+                            stringResource(R.string.settings_topbar_frosted),
+                            stringResource(R.string.settings_topbar_solid_fade),
+                            stringResource(R.string.settings_topbar_translucent_fade),
+                        ),
+                        selectedIndex = settings.topBarStyle.ordinal,
+                        onSelect = { index -> viewModel.setTopBarStyle(TopBarStyle.entries[index]) },
+                    )
+                }
             }
         }
     }
