@@ -15,6 +15,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -22,8 +23,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,8 +35,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -49,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
@@ -64,8 +72,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.R
+import dev.mochi.rootbox.core.KeyboxExpiryPlanner
+import dev.mochi.rootbox.core.OnboardingLogic
+import dev.mochi.rootbox.core.TrickyStoreScanner
 import dev.mochi.rootbox.data.AppSettings
 import dev.mochi.rootbox.data.AppearanceStyle
 import dev.mochi.rootbox.data.DarkMode
@@ -75,8 +87,12 @@ import kotlinx.coroutines.launch
 import ui.feice.mochi.anim.MochiMotionTokens
 import ui.feice.mochi.anim.MochiSpringState
 import ui.feice.mochi.anim.mochiReduceMotion
+import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.basic.MochiChipGroup
 import ui.feice.mochi.basic.MochiPageControl
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.Text
@@ -86,6 +102,7 @@ import ui.feice.mochi.effect.content.mochiBlurAlpha
 import ui.feice.mochi.effect.content.mochiBlurReveal
 import ui.feice.mochi.effect.overscroll.ProvideMochiOverscroll
 import ui.feice.mochi.icons.MochiLucideIcon
+import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSection
 import ui.feice.mochi.navigation.MochiBackButton
@@ -101,11 +118,12 @@ private const val WelcomeLeadMillis = 400L
 
 /**
  * 首次引导：参照 mochi-compose 官方 demo 的 iOS 26 式设置助理。
- * 第 1 页 APP 图标 + 手写「你好 → hello」；第 2 页运行环境与体检；第 3 页安全替换流程；
- * 第 4 页准备就绪，可顺手打开省电流畅模式 / 到期提醒。背景跟随应用主题。
+ * 1) APP 图标 + 手写「你好 → hello」；2) 实时检测 su、密钥模块（谁在工作）与当前 keybox 剩余时间；
+ * 3) 安全替换时间轴；4) 准备就绪，可选主题（Mochi / Nothing / iOS）与到期提醒。背景跟随应用主题。
  */
 @Composable
 fun OnboardingScreen(
+    state: AppState,
     settings: AppSettings,
     viewModel: AppViewModel,
     onDone: () -> Unit,
@@ -121,13 +139,13 @@ fun OnboardingScreen(
     LaunchedEffect(step, reduce) {
         if (step == 0 && firstWelcome && !reduce) delay(WelcomeLeadMillis)
         if (step > 0) firstWelcome = false
-        entrances[step].forEachIndexed { index, spring ->
+        entrances[step].forEachIndexed { index, springState ->
             launch {
                 if (reduce) {
-                    spring.snapTo(1f)
-                } else if (spring.value != 1f || spring.velocity != 0f) {
-                    if (spring.value == 0f) delay(index * 70L)
-                    spring.animateTo(1f, MochiMotionTokens.Pop)
+                    springState.snapTo(1f)
+                } else if (springState.value != 1f || springState.velocity != 0f) {
+                    if (springState.value == 0f) delay(index * 70L)
+                    springState.animateTo(1f, MochiMotionTokens.Pop)
                 }
             }
         }
@@ -196,7 +214,7 @@ fun OnboardingScreen(
                                 val t = entrances[i]
                                 when (i) {
                                     0 -> WelcomePage(t)
-                                    1 -> EnvironmentIntroPage(t)
+                                    1 -> EnvironmentIntroPage(state, viewModel, t, active = step == i)
                                     2 -> SafeSwapPage(t)
                                     else -> DonePage(
                                         settings = settings,
@@ -299,7 +317,7 @@ private fun CenteredPage(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun PageHeading(title: String, subtitle: String, t: List<MochiSpringState>) {
     val ts = MochiTheme.textStyles
-    Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(title, style = ts.largeTitle.copy(textAlign = TextAlign.Center), modifier = Modifier.rise(t, 0))
         Spacer(Modifier.height(8.dp))
         MochiBlurText(
@@ -325,11 +343,11 @@ private fun WelcomePage(t: List<MochiSpringState>) {
             contentDescription = "Root 工具箱",
             contentScale = ContentScale.Fit,
             modifier = Modifier
-                .size(168.dp)
+                .size(208.dp)
                 .pop(t, 0)
                 .clickable(interactionSource = haptic, indication = null) { replay += 1 },
         )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
         Box(
             Modifier
                 .fillMaxWidth()
@@ -343,7 +361,7 @@ private fun WelcomePage(t: List<MochiSpringState>) {
                 replayKey = replay,
             )
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
         Text("欢迎使用 Root 工具箱", style = ts.titleLarge.emphasized(), modifier = Modifier.rise(t, 2))
         Spacer(Modifier.height(8.dp))
         Text(
@@ -355,111 +373,342 @@ private fun WelcomePage(t: List<MochiSpringState>) {
     }
 }
 
-// ---------- 第 2 页：运行环境与一键体检 ----------
+// ---------- 第 2 页：实时检测 su / 密钥模块 / 当前 keybox ----------
 
 @Composable
-private fun EnvironmentIntroPage(t: List<MochiSpringState>) {
+private fun EnvironmentIntroPage(
+    state: AppState,
+    viewModel: AppViewModel,
+    t: List<MochiSpringState>,
+    active: Boolean,
+) {
     val ts = MochiTheme.textStyles
+    val scheme = MochiTheme.colorScheme
+
+    // 进入本页时主动跑一次检测（不依赖「启动时检测」开关）；只在本页真正展示时触发，且只自动触发一次。
+    var autoTried by remember { mutableStateOf(false) }
+    LaunchedEffect(active, state.rootChecking, state.scanning) {
+        if (!active || autoTried) return@LaunchedEffect
+        if (!state.rootChecking && !state.scanning) {
+            autoTried = true
+            if (state.root == null) viewModel.refreshRoot()
+        }
+    }
+
+    val scan = state.scan
+    val root = state.root
+    val granted = root?.granted == true
+    val detecting = state.rootChecking || state.scanning || state.keyboxLoading ||
+        (granted && scan == null)
+    val tsInstalled = scan?.module?.installed == true
+    val omk = scan?.omk
+    val omkInstalled = omk != null
+    val omkRunning = scan?.omkRunning == true
+    val moduleState = OnboardingLogic.moduleState(tsInstalled, omkInstalled, omkRunning)
+    val ambiguous = granted && scan != null && moduleState.needsChoice
+
+    // 根据实际在工作的模块自动设置替换目标；只有「两者并存且 OMK 未运行」时才留给用户选择。
+    LaunchedEffect(granted, scan, state.targetPath) {
+        if (!granted || scan == null) return@LaunchedEffect
+        val desired = moduleState.autoTarget ?: return@LaunchedEffect
+        if (state.targetPath != desired) viewModel.selectTarget(desired)
+    }
+
+    // 当前 keybox 剩余时间按秒刷新。
+    val expiry = state.currentMeta?.earliestExpiry
+    val now by produceState(System.currentTimeMillis(), expiry, active) {
+        if (!active || expiry == null) return@produceState
+        while (true) {
+            delay(1_000)
+            value = System.currentTimeMillis()
+        }
+    }
+
+    val rootValue = when {
+        state.rootChecking || (root == null && scan == null) -> "检测中…"
+        granted -> "已授权"
+        root == null -> "未检测"
+        else -> "未授权"
+    }
+    val rootSubtitle = when {
+        state.rootChecking -> "正在请求 su 授权…"
+        granted -> listOfNotNull(root?.uid, root?.suPath).joinToString(" · ").ifBlank { "已获得 root shell" }
+        root == null -> "尚未检测"
+        else -> root.message ?: "请在 Root 管理器中允许"
+    }
+
+    val moduleValue: String
+    val moduleSubtitle: String
+    val moduleBad = !detecting && granted && scan != null && (
+        ambiguous || (!tsInstalled && !omkInstalled)
+        )
+    when {
+        state.rootChecking || state.scanning || (root == null && scan == null) -> {
+            moduleValue = "检测中…"
+            moduleSubtitle = "正在扫描 Tricky Store / Oh My Keymint…"
+        }
+        !granted -> {
+            moduleValue = "等待 Root"
+            moduleSubtitle = "需要 Root 才能识别密钥模块与运行状态"
+        }
+        scan == null -> {
+            moduleValue = "未检测"
+            moduleSubtitle = "尚未扫描密钥模块"
+        }
+        omkInstalled && omkRunning -> {
+            moduleValue = "OMK 接管中"
+            moduleSubtitle = "Oh My Keymint${omk?.version?.let { " $it" } ?: ""} 正在运行并接管密钥服务，已自动写入它的 keybox.xml"
+        }
+        ambiguous -> {
+            moduleValue = "无法确认"
+            moduleSubtitle = "同时安装了 Tricky Store 与 Oh My Keymint，OMK daemon 未运行，无法确认当前由谁接管"
+        }
+        tsInstalled && !omkInstalled -> {
+            moduleValue = "TS 工作中"
+            moduleSubtitle = "Tricky Store${scan.module?.version?.let { " $it" } ?: ""} 已安装，已自动写入它的 keybox.xml"
+        }
+        omkInstalled -> {
+            moduleValue = "OMK 已安装"
+            moduleSubtitle = "Oh My Keymint${omk?.version?.let { " $it" } ?: ""} 已安装但 daemon 未运行（重启后生效），已自动写入它的 keybox.xml"
+        }
+        else -> {
+            moduleValue = "未检测到"
+            moduleSubtitle = "未发现 Tricky Store 或 Oh My Keymint，替换 keybox 可能不会生效"
+        }
+    }
+
+    val keyboxValue: String
+    val keyboxSubtitle: String
+    val keyboxBad: Boolean
+    when {
+        state.rootChecking || state.keyboxLoading || (granted && scan == null) -> {
+            keyboxValue = "检测中…"
+            keyboxSubtitle = "正在读取当前设备的 keybox.xml…"
+            keyboxBad = false
+        }
+        !granted -> {
+            keyboxValue = "未读取"
+            keyboxSubtitle = "需要 Root 权限才能读取当前 keybox"
+            keyboxBad = false
+        }
+        state.currentMeta == null -> {
+            keyboxValue = "未读取"
+            keyboxSubtitle = state.currentError ?: "未读取到当前 keybox.xml"
+            keyboxBad = true
+        }
+        expiry == null -> {
+            keyboxValue = "未知"
+            keyboxSubtitle = "已读取，但未找到到期时间"
+            keyboxBad = false
+        }
+        expiry <= now -> {
+            keyboxValue = "已过期"
+            keyboxSubtitle = "已于 ${KeyboxExpiryPlanner.formatDate(expiry)} 过期，建议尽快更换"
+            keyboxBad = true
+        }
+        else -> {
+            keyboxValue = OnboardingLogic.remainingText(expiry, now)
+            val brand = state.currentMeta?.rkpBrand?.name
+            keyboxSubtitle = "到期 ${KeyboxExpiryPlanner.formatDate(expiry)}" + (brand?.let { " · 设备来源 $it" } ?: "")
+            keyboxBad = false
+        }
+    }
+
     PageColumn {
-        PageHeading("先看清运行环境", "首页自动检测，不用手动配。", t)
-        Column(
-            Modifier.fillMaxWidth().pop(t, 2),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            MochiListSection(animateHeight = false) {
+        PageHeading("先看清运行环境", "直接检测 su、密钥模块与当前 keybox。", t)
+        if (detecting) {
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 10.dp).rise(t, 1),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                MochiActivityIndicator(size = 16.dp)
+                Spacer(Modifier.width(8.dp))
+                Text("正在检测 su、密钥模块与当前 keybox…", style = ts.footnote, color = scheme.onSurfaceVariant)
+            }
+        }
+        Column(Modifier.fillMaxWidth().pop(t, 2)) {
+            MochiListSection(
+                animateHeight = false,
+                footer = "替换目标：" + targetLabel(state.targetPath),
+            ) {
                 MochiListRow(
-                    title = "Root 授权",
-                    subtitle = "授权状态、SELinux 与 Root 管理方式",
-                    leading = { MochiLucideIcon("shield-check") },
+                    title = "su / Root 授权",
+                    subtitle = rootSubtitle,
+                    value = rootValue,
+                    leading = { MochiLucideIcon("terminal") },
+                    destructive = !granted && !detecting && root != null,
                 )
                 MochiListRow(
                     title = "密钥模块",
-                    subtitle = "Tricky Store / Oh My Keymint 识别与运行状态",
+                    subtitle = moduleSubtitle,
+                    value = moduleValue,
                     leading = { MochiLucideIcon("box") },
+                    destructive = moduleBad,
                 )
+                if (ambiguous) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        Text(
+                            "无法确认当前由谁接管，请选择要写入的替换目标：",
+                            style = ts.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        MochiChipGroup(
+                            wrap = true,
+                            contentPadding = PaddingValues(0.dp),
+                        ) {
+                            MochiChip(
+                                label = "写入 Tricky Store",
+                                selected = state.targetPath == TrickyStoreScanner.TS_TARGET,
+                                onClick = { viewModel.selectTarget(TrickyStoreScanner.TS_TARGET) },
+                            )
+                            MochiChip(
+                                label = "写入 Oh My Keymint",
+                                selected = state.targetPath == TrickyStoreScanner.OMK_TARGET,
+                                onClick = { viewModel.selectTarget(TrickyStoreScanner.OMK_TARGET) },
+                            )
+                        }
+                    }
+                }
                 MochiListRow(
                     title = "当前 keybox",
-                    subtitle = "设备来源、到期时间与剩余天数",
+                    subtitle = keyboxSubtitle,
+                    value = keyboxValue,
                     leading = { MochiLucideIcon("key") },
-                )
-            }
-            MochiListSection(animateHeight = false) {
-                MochiListRow(
-                    title = "一键体检",
-                    subtitle = "把以上状态汇总成健康灯与可操作建议",
-                    leading = { MochiLucideIcon("stethoscope") },
+                    destructive = keyboxBad,
                 )
             }
         }
-        Spacer(Modifier.height(16.dp))
-        Text(
-            "未授权时会说明原因；遇到异常，先到「一键体检」看该处理哪一项。",
-            style = ts.bodyMedium.copy(textAlign = TextAlign.Center),
-            color = MochiTheme.colorScheme.onSurfaceVariant,
+        Spacer(Modifier.height(14.dp))
+        MochiButton(
+            onClick = { viewModel.refreshRoot() },
+            style = MochiButtonStyle.Tonal,
+            enabled = !detecting,
             modifier = Modifier.rise(t, 3),
-        )
+        ) {
+            if (detecting) {
+                MochiActivityIndicator(size = 16.dp)
+                Spacer(Modifier.width(6.dp))
+            }
+            Text(if (detecting) "正在检测…" else "重新检测")
+        }
+        if (!detecting && root != null && !granted) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "请在 Root 管理器中允许 Root 工具箱，再点上方「重新检测」。",
+                style = ts.footnote.copy(textAlign = TextAlign.Center),
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+        }
     }
 }
 
-// ---------- 第 3 页：安全替换 keybox ----------
+private fun targetLabel(path: String?): String = when (path) {
+    TrickyStoreScanner.TS_TARGET -> "Tricky Store（${TrickyStoreScanner.TS_TARGET}）"
+    TrickyStoreScanner.OMK_TARGET -> "Oh My Keymint（${TrickyStoreScanner.OMK_TARGET}）"
+    null -> "尚未确定"
+    else -> path
+}
+
+// ---------- 第 3 页：安全替换 keybox（时间轴） ----------
+
+private data class SwapStep(val icon: String, val title: String, val detail: String)
+
+private val swapSteps = listOf(
+    SwapStep("search", "挑选新 keybox", "在线索引、收藏、排序筛选，还能逐项对比"),
+    SwapStep("download", "下载并校验", "校验 SHA-256、证书链与 RKP 字段，不通过不允许写入"),
+    SwapStep("archive", "自动备份原文件", "写入前先留 .bak 备份，替换失败自动回滚"),
+    SwapStep("shield-check", "替换并验证", "原子替换后回读校验，并自动跑一次密钥认证"),
+)
 
 @Composable
 private fun SafeSwapPage(t: List<MochiSpringState>) {
     val ts = MochiTheme.textStyles
+    val scheme = MochiTheme.colorScheme
+    val cardColor = MochiListDefaults.colors().container
     PageColumn {
         PageHeading("安全替换 keybox", "每一步都为失败留好退路。", t)
-        Column(Modifier.fillMaxWidth().pop(t, 2)) {
-            MochiListSection(animateHeight = false) {
-                MochiListRow(
-                    title = "挑选新 keybox",
-                    subtitle = "在线索引、收藏、筛选排序，还能逐项对比",
-                    leading = { StepBadge(1) },
-                )
-                MochiListRow(
-                    title = "下载并校验",
-                    subtitle = "SHA-256、证书链与 RKP 字段，不通过不允许写入",
-                    leading = { StepBadge(2) },
-                )
-                MochiListRow(
-                    title = "自动备份原文件",
-                    subtitle = "写入前先留 .bak；替换失败自动回滚",
-                    leading = { StepBadge(3) },
-                )
-                MochiListRow(
-                    title = "替换并验证",
-                    subtitle = "原子替换后回读校验，并自动跑一次密钥认证",
-                    leading = { StepBadge(4) },
-                )
+        Column(
+            Modifier.fillMaxWidth().pop(t, 2),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
+            swapSteps.forEachIndexed { index, step ->
+                val last = index == swapSteps.lastIndex
+                Row(
+                    Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(
+                        Modifier.width(40.dp).fillMaxHeight(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(if (last) scheme.primary else scheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            MochiLucideIcon(
+                                step.icon,
+                                tint = if (last) scheme.onPrimary else scheme.onPrimaryContainer,
+                                size = 19.dp,
+                            )
+                        }
+                        if (!last) {
+                            Box(
+                                Modifier
+                                    .width(2.dp)
+                                    .weight(1f)
+                                    .padding(vertical = 4.dp)
+                                    .clip(CircleShape)
+                                    .background(scheme.primary.copy(alpha = 0.28f)),
+                            )
+                        }
+                    }
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .padding(bottom = if (last) 0.dp else 14.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(if (last) scheme.primaryContainer else cardColor)
+                            .padding(horizontal = 14.dp, vertical = 13.dp),
+                    ) {
+                        Text(
+                            step.title,
+                            style = ts.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (last) scheme.onPrimaryContainer else scheme.onSurface,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            step.detail,
+                            style = ts.footnote,
+                            color = if (last) {
+                                scheme.onPrimaryContainer.copy(alpha = 0.85f)
+                            } else {
+                                scheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
         Text(
-            "所有写入都要先经过确认；替换后可在安装卡片直接看到认证结论与建议。",
+            "全部在应用内完成；任何写入前都会先确认。",
             style = ts.bodyMedium.copy(textAlign = TextAlign.Center),
-            color = MochiTheme.colorScheme.onSurfaceVariant,
+            color = scheme.onSurfaceVariant,
             modifier = Modifier.rise(t, 3),
         )
     }
 }
 
-@Composable
-private fun StepBadge(index: Int) {
-    Box(
-        Modifier
-            .size(28.dp)
-            .clip(CircleShape)
-            .background(MochiTheme.colorScheme.primaryContainer),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            index.toString(),
-            style = MochiTheme.textStyles.footnote.copy(fontWeight = FontWeight.Bold),
-            color = MochiTheme.colorScheme.onPrimaryContainer,
-        )
-    }
-}
-
-// ---------- 第 4 页：准备就绪 ----------
+// ---------- 第 4 页：准备就绪（主题选择 + 到期提醒） ----------
 
 @Composable
 private fun DonePage(
@@ -490,7 +739,7 @@ private fun DonePage(
                 .fillMaxSize()
                 .verticalScroll(scroll)
                 .heightIn(min = maxHeight)
-                .padding(horizontal = 24.dp, vertical = 8.dp),
+                .padding(horizontal = 24.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -499,7 +748,7 @@ private fun DonePage(
             val measure = remember { PathMeasure() }
             Canvas(
                 Modifier
-                    .size(104.dp)
+                    .size(92.dp)
                     .graphicsLayer {
                         scaleX = pop.value
                         scaleY = pop.value
@@ -529,9 +778,9 @@ private fun DonePage(
                     drawPath(part, cs.onPrimary, style = Stroke(stroke * 1.3f, cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
             }
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(14.dp))
             Text("准备就绪", style = ts.largeTitle, modifier = Modifier.rise(t, 1))
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             MochiBlurText(
                 onboardingSummary(settings),
                 style = ts.bodyLarge.emphasized().copy(textAlign = TextAlign.Center),
@@ -539,44 +788,179 @@ private fun DonePage(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.rise(t, 2),
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 "这些设置随时可以在「设置」里修改。",
                 style = ts.bodyMedium.copy(textAlign = TextAlign.Center),
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.rise(t, 3),
             )
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(12.dp))
             Column(Modifier.fillMaxWidth().pop(t, 3)) {
-                DoneQuickOptions(settings, viewModel)
+                Text(
+                    "选择主题",
+                    style = ts.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+                )
+                ThemePicker(settings, viewModel)
+                Spacer(Modifier.height(12.dp))
+                DoneReminderRow(settings, viewModel)
+            }
+        }
+    }
+}
+
+private enum class OnboardTheme(val label: String) {
+    MOCHI("Mochi"),
+    NOTHING("Nothing"),
+    IOS("iOS"),
+}
+
+@Composable
+private fun ThemePicker(settings: AppSettings, viewModel: AppViewModel) {
+    val cs = MochiTheme.colorScheme
+    val selected = when {
+        settings.appearanceStyle == AppearanceStyle.IOS -> OnboardTheme.IOS
+        settings.nothingPalette -> OnboardTheme.NOTHING
+        else -> OnboardTheme.MOCHI
+    }
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        OnboardTheme.entries.forEach { theme ->
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                ThemePreviewCard(theme, selected = theme == selected) { applyOnboardTheme(viewModel, theme) }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (theme == selected) {
+                        MochiLucideIcon("circle-check", tint = cs.primary, size = 14.dp)
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(
+                        theme.label,
+                        style = MochiTheme.textStyles.bodyMedium.emphasized(),
+                        color = if (theme == selected) cs.primary else cs.onSurface,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun DoneQuickOptions(settings: AppSettings, viewModel: AppViewModel) {
+private fun ThemePreviewCard(theme: OnboardTheme, selected: Boolean, onClick: () -> Unit) {
+    val cs = MochiTheme.colorScheme
+    val shape = RoundedCornerShape(18.dp)
+    val (bg, card, bar, line, accent) = when (theme) {
+        OnboardTheme.MOCHI -> PreviewPalette(
+            bg = Color(0xFFF2F0F9),
+            card = Color.White,
+            bar = Color(0xFFD9D5EA),
+            line = Color(0xFFD6D2E3),
+            accent = Color(0xFF4D628F),
+        )
+        OnboardTheme.NOTHING -> PreviewPalette(
+            bg = Color(0xFF101010),
+            card = Color(0xFF242424),
+            bar = Color(0xFF373737),
+            line = Color(0xFF5C5C5C),
+            accent = Color(0xFFD71920),
+        )
+        OnboardTheme.IOS -> PreviewPalette(
+            bg = Color(0xFFF2F2F7),
+            card = Color.White,
+            bar = Color(0xFFD1D1D6),
+            line = Color(0xFFC7C7CC),
+            accent = Color(0xFF007AFF),
+        )
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(0.8f)
+            .clip(shape)
+            .background(if (selected) cs.primary.copy(alpha = 0.10f) else Color.Transparent)
+            .border(if (selected) 2.dp else 1.dp, if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f), shape)
+            .padding(4.dp)
+            .clickable(onClick = onClick),
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(14.dp))
+                .background(bg)
+                .padding(9.dp),
+        ) {
+            Box(Modifier.fillMaxWidth(0.48f).height(5.dp).clip(CircleShape).background(bar))
+            Spacer(Modifier.height(7.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(card)
+                    .padding(7.dp),
+            ) {
+                Box(Modifier.fillMaxWidth(0.68f).height(4.dp).clip(CircleShape).background(line))
+                Spacer(Modifier.height(5.dp))
+                Box(Modifier.fillMaxWidth(0.42f).height(4.dp).clip(CircleShape).background(line.copy(alpha = 0.55f)))
+                Spacer(Modifier.weight(1f))
+                Box(Modifier.size(13.dp).clip(CircleShape).background(accent.copy(alpha = 0.85f)))
+            }
+            Spacer(Modifier.height(7.dp))
+            Box(
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .fillMaxWidth(0.55f)
+                    .height(13.dp)
+                    .clip(CircleShape)
+                    .background(accent),
+            )
+        }
+    }
+}
+
+private data class PreviewPalette(
+    val bg: Color,
+    val card: Color,
+    val bar: Color,
+    val line: Color,
+    val accent: Color,
+)
+
+private fun applyOnboardTheme(viewModel: AppViewModel, theme: OnboardTheme) {
+    when (theme) {
+        OnboardTheme.MOCHI -> {
+            viewModel.setAppearanceStyle(AppearanceStyle.MOCHI)
+            viewModel.setNothingPalette(false)
+        }
+        OnboardTheme.NOTHING -> {
+            viewModel.setAppearanceStyle(AppearanceStyle.MOCHI)
+            viewModel.setNothingPalette(true)
+        }
+        OnboardTheme.IOS -> viewModel.setAppearanceStyle(AppearanceStyle.IOS)
+    }
+}
+
+@Composable
+private fun DoneReminderRow(settings: AppSettings, viewModel: AppViewModel) {
     val context = LocalContext.current
-    var granted by remember { mutableStateOf(hasOnboardingNotificationPermission(context)) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { ok ->
-        granted = ok
         if (ok) {
             viewModel.setKeyboxExpiryReminder(true)
         } else {
             viewModel.showMessage("未授予通知权限，到期提醒未开启")
         }
     }
-    MochiListSection(header = "顺手设置", animateHeight = false) {
-        MochiListRow(
-            title = "省电流畅模式",
-            subtitle = "关闭液态玻璃、模糊与多余动效",
-            trailing = { MochiSwitch(settings.powerSaver, { viewModel.setPowerSaver(it) }) },
-        )
+    MochiListSection(animateHeight = false) {
         MochiListRow(
             title = "到期提醒",
-            subtitle = "当前 keybox 临期时本地通知",
+            subtitle = "当前 keybox 临期时本地通知，可在设置中调整提前天数",
+            leading = { MochiLucideIcon("bell") },
             trailing = {
                 MochiSwitch(
                     checked = settings.keyboxExpiryReminder,
@@ -607,14 +991,11 @@ private fun onboardingSummary(settings: AppSettings): String {
         DarkMode.LIGHT -> "浅色"
         DarkMode.DARK -> "深色"
     }
-    return when (settings.appearanceStyle) {
-        AppearanceStyle.IOS -> "iOS，$shade"
-        AppearanceStyle.MOCHI -> {
-            val palette = when {
-                settings.nothingPalette -> "Nothing 配色"
-                settings.monet -> "壁纸取色"
-                else -> "自选主题色"
-            }
+    return when {
+        settings.appearanceStyle == AppearanceStyle.IOS -> "iOS，$shade"
+        settings.nothingPalette -> "Nothing，$shade"
+        else -> {
+            val palette = if (settings.monet) "壁纸取色" else "自选主题色"
             "Mochi，$palette，$shade"
         }
     }

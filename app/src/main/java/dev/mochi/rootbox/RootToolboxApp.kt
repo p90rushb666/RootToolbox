@@ -221,6 +221,7 @@ fun RootToolboxApp(viewModel: AppViewModel, requestedTab: MutableIntState? = nul
             // 首次启动引导：覆盖在主界面之上，可跳过；完成后写入设置不再出现。
             if (!settings.onboardingDone) {
                 OnboardingScreen(
+                    state = state,
                     settings = settings,
                     viewModel = viewModel,
                     onDone = { viewModel.setOnboardingDone(true) },

@@ -126,7 +126,7 @@ fun SettingsScreen(
     val revocationHit = hit("吊销列表 吊销 Google 更新")
     val autoRootHit = hit("启动时检测 自动检测 Root")
     val accessibilityHit = hit("无障碍 保活 自动恢复 Root")
-    val aboutHit = hit("关于 版本 作者 许可 反馈 更新")
+    val aboutHit = hit("关于 版本 作者 许可 反馈 更新 欢迎页 欢迎 引导")
     val keyboxGroupHit = targetHit || archivedHit || greenHit || keepHit || reminderHit || cacheHit
     val securityGroupHit = credentialHit || secureHit || detailsHit || timeoutHit
     val rootGroupHit = autoRootHit || accessibilityHit
@@ -436,6 +436,15 @@ fun SettingsScreen(
 
         // ---- 关于 ----
         if (aboutHit) mochiListSection(key = "about", header = aboutHeader) {
+            row(key = "welcome") {
+                MochiListRow(
+                    title = "重新查看欢迎页",
+                    subtitle = "重新播放引导：检测 su / 密钥模块 / 当前 keybox，并选择主题",
+                    leading = { MochiLucideIcon("rotate-cw") },
+                    chevron = true,
+                    onClick = { viewModel.setOnboardingDone(false) },
+                )
+            }
             row(key = "about-entry") {
                 MochiListRow(
                     title = stringResource(R.string.settings_about_entry),
