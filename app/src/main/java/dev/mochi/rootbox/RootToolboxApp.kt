@@ -4,6 +4,8 @@ import dev.mochi.rootbox.i18n.T
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -12,9 +14,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
@@ -45,10 +52,14 @@ import dev.mochi.rootbox.ui.colorSchemeMode
 import dev.mochi.rootbox.ui.toMochiPaletteStyle
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.MochiTabBarDefaults
 import ui.feice.mochi.basic.MochiTabItem
 import ui.feice.mochi.basic.MochiToastHost
+import ui.feice.mochi.anim.mochiReduceMotion
+import ui.feice.mochi.effect.content.mochiBlur
+import ui.feice.mochi.effect.content.mochiBlurAlpha
 import ui.feice.mochi.basic.rememberMochiToastState
 import ui.feice.mochi.effect.overscroll.ProvideMochiOverscroll
 import ui.feice.mochi.icons.MochiIconStyle
@@ -60,6 +71,7 @@ import ui.feice.mochi.navigation.MochiNavHost
 import ui.feice.mochi.navigation.MochiTabScaffold
 import ui.feice.mochi.navigation.rememberMochiNavigator
 import ui.feice.mochi.navigation.rememberMochiTabScaffoldState
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import ui.feice.mochi.theme.DefaultKeyColor
 import ui.feice.mochi.theme.ProvideMochiIcons
 import ui.feice.mochi.theme.ThemeController
@@ -134,6 +146,40 @@ fun RootToolboxApp(viewModel: AppViewModel, requestedTab: MutableIntState? = nul
         val toast = rememberMochiToastState()
         val context = LocalContext.current
         val state by viewModel.state.collectAsState()
+
+        // 欢迎页揭开 / 退出转场：与官方 demo 的 OnboardingLayer 一致。
+        val reduceMotion = mochiReduceMotion()
+        val onboardingScope = rememberCoroutineScope()
+        val onboardingOpen = remember { Animatable(if (settings.onboardingDone) 0f else 0f) }
+        var onboardingPresent by remember { mutableStateOf(!settings.onboardingDone) }
+        var onboardingClosing by remember { mutableStateOf(false) }
+        LaunchedEffect(settings.onboardingDone) {
+            if (!settings.onboardingDone) {
+                onboardingClosing = false
+                if (!onboardingPresent) onboardingOpen.snapTo(0f)
+                onboardingPresent = true
+                if (reduceMotion) {
+                    onboardingOpen.snapTo(1f)
+                } else {
+                    onboardingOpen.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 230f))
+                }
+            }
+        }
+        val finishOnboarding: () -> Unit = {
+            if (!onboardingClosing) {
+                onboardingClosing = true
+                onboardingScope.launch {
+                    if (reduceMotion) {
+                        onboardingOpen.snapTo(0f)
+                    } else {
+                        onboardingOpen.animateTo(0f, spring(dampingRatio = 1f, stiffness = 240f))
+                    }
+                    onboardingPresent = false
+                    onboardingClosing = false
+                    viewModel.setOnboardingDone(true)
+                }
+            }
+        }
 
         // 可选：禁止截屏 / 录屏，避免 keybox 与证书信息被截走（默认关闭，设置里开启）。
         LaunchedEffect(settings.secureScreen) {
@@ -220,14 +266,39 @@ fun RootToolboxApp(viewModel: AppViewModel, requestedTab: MutableIntState? = nul
                 }
                 MochiToastHost(toast)
             }
-            // 首次启动引导：覆盖在主界面之上，可跳过；完成后写入设置不再出现。
-            if (!settings.onboardingDone) {
-                OnboardingScreen(
-                    state = state,
-                    settings = settings,
-                    viewModel = viewModel,
-                    onDone = { viewModel.setOnboardingDone(true) },
-                )
+            // 首次启动引导：覆盖在主界面之上（与官方 demo 相同的揭开转场）。
+            // 点「开始使用 / 关闭」时整层缩小 + 模糊 + 圆角收拢，渐进露出底下已经就绪的主界面，
+            // 动画结束后才写入 onboardingDone，避免重建瞬间硬切。
+            if (onboardingPresent) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val p = onboardingOpen.value
+                            val scale = 0.92f + 0.08f * p
+                            scaleX = scale
+                            scaleY = scale
+                            mochiBlurAlpha(p.coerceIn(0f, 1f), 24.dp * (1f - p), continuous = true)
+                        }
+                        .mochiBlur(continuous = true) { 24.dp * (1f - onboardingOpen.value) }
+                        .graphicsLayer {
+                            val p = onboardingOpen.value
+                            val moving = p < 0.999f
+                            clip = moving
+                            if (moving) shape = MochiRoundedRectangle(((1f - p).coerceIn(0f, 1f) * 44f).dp)
+                        }
+                        // 转场期间挡住底下的主界面，避免穿透点击。
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope { while (true) awaitPointerEvent() }
+                        },
+                ) {
+                    OnboardingScreen(
+                        state = state,
+                        settings = settings,
+                        viewModel = viewModel,
+                        onDone = finishOnboarding,
+                    )
+                }
             }
         }
       }

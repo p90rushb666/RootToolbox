@@ -149,69 +149,86 @@ object ModuleLoadChecker {
     }
 
     private fun script(): String = """
-        S=${TS_DIR}
-        U=${TS_UPDATE_DIR}
-        if [ -d "${'$'}S" ]; then echo "TS_INSTALLED|1"; else echo "TS_INSTALLED|0"; fi
+        S=/data/adb/modules/tricky_store
+        U=/data/adb/modules_update/tricky_store
+        if [ -d "§S" ]; then echo "TS_INSTALLED|1"; else echo "TS_INSTALLED|0"; fi
         if [ -d /data/adb/tricky_store ]; then echo "TS_CONFIG|1"; else echo "TS_CONFIG|0"; fi
-        [ -f "${'$'}S/disable" ] && echo "TS_DISABLED|1" || echo "TS_DISABLED|0"
-        [ -f "${'$'}S/remove" ] && echo "TS_REMOVE|1" || echo "TS_REMOVE|0"
-        [ -f "${'$'}U/module.prop" ] && echo "TS_UPDATE|1" || echo "TS_UPDATE|0"
-        [ -f "${'$'}S/update" ] && echo "TS_FLAG_UPDATE|1" || echo "TS_FLAG_UPDATE|0"
-        me=${'$'}${'$'}
+        if [ -f "§S/disable" ]; then echo "TS_DISABLED|1"; else echo "TS_DISABLED|0"; fi
+        if [ -f "§S/remove" ]; then echo "TS_REMOVE|1"; else echo "TS_REMOVE|0"; fi
+        if [ -f "§U/module.prop" ]; then echo "TS_UPDATE|1"; else echo "TS_UPDATE|0"; fi
+        if [ -f "§S/update" ]; then echo "TS_FLAG_UPDATE|1"; else echo "TS_FLAG_UPDATE|0"; fi
         TS_R=0
         if pidof TrickyStore >/dev/null 2>&1; then TS_R=1; fi
-        if [ "${'$'}TS_R" = 0 ]; then
+        if [ "§TS_R" = 0 ]; then
           for f in /proc/[0-9]*/comm; do
-            read c < "${'$'}f" 2>/dev/null || continue
-            if [ "${'$'}c" = "TrickyStore" ]; then TS_R=1; break; fi
+            IFS= read -r c < "§f" 2>/dev/null || continue
+            if [ "§c" = "TrickyStore" ]; then TS_R=1; break; fi
           done
         fi
-        if [ "${'$'}TS_R" = 0 ]; then
-          for f in /proc/[0-9]*/cmdline; do
-            pid=${'$'}{f#/proc/}; pid=${'$'}{pid%/cmdline}
-            [ "${'$'}pid" = "${'$'}me" ] && continue
-            c=${'$'}(cat "${'$'}f" 2>/dev/null | tr '\0' ' ')
-            case "${'$'}c" in *CHECK_END*) continue;; esac
-            case "${'$'}c" in *nice-name=TrickyStore*) TS_R=1; break;; esac
-          done
-        fi
-        echo "TS_RUNNING|${'$'}TS_R"
-        if [ -f "${'$'}S/module.prop" ]; then
-          sed -n 's/^version=//p' "${'$'}S/module.prop" | head -n 1 | sed 's/^/TS_VERSION|/'
-        else
-          echo "TS_VERSION|"
-        fi
-        O=${OMK_DIR}
-        W=${OMK_UPDATE_DIR}
-        if [ -d "${'$'}O" ]; then echo "OMK_INSTALLED|1"; else echo "OMK_INSTALLED|0"; fi
-        [ -f "${'$'}O/disable" ] && echo "OMK_DISABLED|1" || echo "OMK_DISABLED|0"
-        [ -f "${'$'}O/remove" ] && echo "OMK_REMOVE|1" || echo "OMK_REMOVE|0"
-        [ -f "${'$'}W/module.prop" ] && echo "OMK_UPDATE|1" || echo "OMK_UPDATE|0"
-        [ -f "${'$'}O/update" ] && echo "OMK_FLAG_UPDATE|1" || echo "OMK_FLAG_UPDATE|0"
-        OMK_R=0
-        if [ -f /data/adb/omk/keymint-daemon.pid ]; then
-          p=${'$'}(cat /data/adb/omk/keymint-daemon.pid 2>/dev/null)
-          case "${'$'}p" in ''|*[!0-9]*) p="";; esac
-          if [ -n "${'$'}p" ] && kill -0 "${'$'}p" 2>/dev/null; then
-            cmd=${'$'}(cat "/proc/${'$'}p/cmdline" 2>/dev/null | tr '\0' ' ')
-            case "${'$'}cmd" in *"oh_my_keymint/daemon "*) OMK_R=1;; esac
+        if [ "§TS_R" = 0 ]; then
+          if command -v pgrep >/dev/null 2>&1; then
+            for p in §(pgrep -f 'nice-name=TrickyStore' 2>/dev/null); do
+              [ "§p" = "§§" ] && continue
+              c=§(tr '\0' ' ' < "/proc/§p/cmdline" 2>/dev/null)
+              case "§c" in *CHECK_END*) continue;; *nice-name=TrickyStore*) TS_R=1; break;; esac
+            done
+          else
+            for f in /proc/[0-9]*/cmdline; do
+              pid=§{f#/proc/}; pid=§{pid%/cmdline}
+              [ "§pid" = "§§" ] && continue
+              c=§(cat "§f" 2>/dev/null | tr '\0' ' ')
+              case "§c" in *CHECK_END*) continue;; *nice-name=TrickyStore*) TS_R=1; break;; esac
+            done
           fi
         fi
-        if [ "${'$'}OMK_R" = 0 ]; then
-          for f in /proc/[0-9]*/cmdline; do
-            pid=${'$'}{f#/proc/}; pid=${'$'}{pid%/cmdline}
-            [ "${'$'}pid" = "${'$'}me" ] && continue
-            c=${'$'}(cat "${'$'}f" 2>/dev/null | tr '\0' ' ')
-            case "${'$'}c" in *CHECK_END*) continue;; esac
-            case "${'$'}c" in *"oh_my_keymint/daemon "*|*"oh_my_keymint/daemon") OMK_R=1; break;; esac
-          done
+        echo "TS_RUNNING|§TS_R"
+        VER=""
+        if [ -f "§S/module.prop" ]; then
+          while IFS='=' read -r k v; do
+            if [ "§k" = "version" ]; then VER="§v"; break; fi
+          done < "§S/module.prop"
         fi
-        echo "OMK_RUNNING|${'$'}OMK_R"
-        if [ -f "${'$'}O/module.prop" ]; then
-          sed -n 's/^version=//p' "${'$'}O/module.prop" | head -n 1 | sed 's/^/OMK_VERSION|/'
-        else
-          echo "OMK_VERSION|"
+        echo "TS_VERSION|§VER"
+        O=/data/adb/modules/oh_my_keymint
+        W=/data/adb/modules_update/oh_my_keymint
+        if [ -d "§O" ]; then echo "OMK_INSTALLED|1"; else echo "OMK_INSTALLED|0"; fi
+        if [ -f "§O/disable" ]; then echo "OMK_DISABLED|1"; else echo "OMK_DISABLED|0"; fi
+        if [ -f "§O/remove" ]; then echo "OMK_REMOVE|1"; else echo "OMK_REMOVE|0"; fi
+        if [ -f "§W/module.prop" ]; then echo "OMK_UPDATE|1"; else echo "OMK_UPDATE|0"; fi
+        if [ -f "§O/update" ]; then echo "OMK_FLAG_UPDATE|1"; else echo "OMK_FLAG_UPDATE|0"; fi
+        OMK_R=0
+        if [ -f /data/adb/omk/keymint-daemon.pid ]; then
+          p=§(cat /data/adb/omk/keymint-daemon.pid 2>/dev/null)
+          case "§p" in ''|*[!0-9]*) p="";; esac
+          if [ -n "§p" ] && kill -0 "§p" 2>/dev/null; then
+            c=§(tr '\0' ' ' < "/proc/§p/cmdline" 2>/dev/null)
+            case "§c" in *"oh_my_keymint/daemon "*) OMK_R=1;; esac
+          fi
         fi
+        if [ "§OMK_R" = 0 ]; then
+          if command -v pgrep >/dev/null 2>&1; then
+            for p in §(pgrep -f 'oh_my_keymint/daemon ' 2>/dev/null); do
+              [ "§p" = "§§" ] && continue
+              c=§(tr '\0' ' ' < "/proc/§p/cmdline" 2>/dev/null)
+              case "§c" in *CHECK_END*) continue;; *"oh_my_keymint/daemon "*) OMK_R=1; break;; esac
+            done
+          else
+            for f in /proc/[0-9]*/cmdline; do
+              pid=§{f#/proc/}; pid=§{pid%/cmdline}
+              [ "§pid" = "§§" ] && continue
+              c=§(cat "§f" 2>/dev/null | tr '\0' ' ')
+              case "§c" in *CHECK_END*) continue;; *"oh_my_keymint/daemon "*|*"oh_my_keymint/daemon") OMK_R=1; break;; esac
+            done
+          fi
+        fi
+        echo "OMK_RUNNING|§OMK_R"
+        VER=""
+        if [ -f "§O/module.prop" ]; then
+          while IFS='=' read -r k v; do
+            if [ "§k" = "version" ]; then VER="§v"; break; fi
+          done < "§O/module.prop"
+        fi
+        echo "OMK_VERSION|§VER"
         echo "CHECK_END|1"
-    """.trimIndent()
+    """.trimIndent().replace('§', '\u0024')
 }

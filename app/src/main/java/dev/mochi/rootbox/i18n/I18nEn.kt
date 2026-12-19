@@ -645,7 +645,7 @@ object I18nEn {
         "引导加载程序：%s → %s" to "Bootloader: %s → %s",
         "当前 %s" to "Current %s",
         "当前 keybox" to "Current keybox",
-        "当前 keybox 临期时本地通知，可在设置中调整提前天数" to "Local notification when the current keybox is near expiry; adjust lead days in Settings",
+        "当前 keybox 临期时本地通知，可在设置中调整提前天数" to "Local alert before keybox expiry; adjust days in Settings",
         "当前 keybox 即将到期时提醒更换" to "Remind you when the current keybox is about to expire",
         "当前 keybox 将于 %s 到期，记得及时更换新的 keybox。" to "The current keybox expires on %s. Remember to replace it in time.",
         "当前 keybox 路径" to "Current keybox path",

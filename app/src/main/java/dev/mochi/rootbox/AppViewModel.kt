@@ -433,8 +433,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         try {
-            loadCurrentKeybox(target)
+            // 模块运行状态与 keybox 读取互不依赖：先并发起检测（只发一个轻量 su），
+            // 与读取 keybox 并行，进入「模块」页时状态通常已经就绪。
             checkModuleLoad()
+            loadCurrentKeybox(target)
         } finally {
             _state.update { it.copy(scanning = false) }
         }
@@ -1345,8 +1347,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun checkModuleLoad() {
         if (_state.value.moduleLoadChecking) return
+        // 同步占位，避免扫描流程与进入页面同时触发两次 su 检测。
+        _state.update { it.copy(moduleLoadChecking = true) }
         viewModelScope.launch {
-            _state.update { it.copy(moduleLoadChecking = true) }
             val status = ModuleLoadChecker.check(_state.value.root)
             _state.update { it.copy(moduleLoad = status, moduleLoadChecking = false) }
         }
