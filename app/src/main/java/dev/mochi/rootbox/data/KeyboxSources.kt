@@ -4,6 +4,7 @@ import dev.mochi.rootbox.i18n.T
 import dev.mochi.rootbox.i18n.tf
 
 import android.content.Context
+import androidx.core.content.edit
 import android.content.SharedPreferences
 import dev.mochi.rootbox.core.DiagLog
 import dev.mochi.rootbox.core.KeyboxParser
@@ -140,7 +141,7 @@ object KeyboxRepository {
         synchronized(brandCache) {
             val obj = JSONObject()
             for ((key, mfr) in brandCache) obj.put(key, mfr)
-            prefs.edit().putString(BRAND_PREFS_KEY, obj.toString()).apply()
+            prefs.edit { putString(BRAND_PREFS_KEY, obj.toString()) }
         }
     }
 
@@ -326,14 +327,6 @@ object KeyboxRepository {
             )
         }
         return items
-    }
-
-    private fun friendlyNetworkError(t: Throwable): String = when (t) {
-        is java.net.UnknownHostException -> T("无法解析域名，请检查网络或 DNS 设置")
-        is java.net.ConnectException -> T("无法建立连接，请检查网络或该站点是否可访问")
-        is java.net.SocketTimeoutException -> T("连接超时，请稍后重试")
-        is Http.HttpException -> tf("接口返回异常：%s", t.message)
-        else -> "${t.javaClass.simpleName}: ${t.message}"
     }
 
     fun parseIso(raw: String?): Long? {

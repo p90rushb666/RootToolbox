@@ -1,6 +1,7 @@
 package dev.mochi.rootbox.data
 
 import android.content.Context
+import androidx.core.content.edit
 
 /** 设置里可选的提前提醒天数，与 core/KeyboxExpiryPlanner.ALLOWED_DAYS 保持一致。 */
 private val allowedReminderDays = setOf(30, 14, 7, 3, 1)
@@ -9,6 +10,10 @@ enum class DarkMode { SYSTEM, LIGHT, DARK }
 
 /** 应用内界面语言：跟随系统（仅 en 用英文，其余回退中文）、简体中文、English。 */
 enum class AppLanguage { SYSTEM, ZH, EN }
+
+/** 设置 SharedPreferences 文件名与语言键：SettingsStore 与 I18n 共用同一常量。 */
+internal const val SETTINGS_PREFS_NAME = "root_toolbox_settings"
+internal const val KEY_APP_LANGUAGE = "app_language"
 
 /** 3.0 外观风格：Mochi（Material 3 取色）或 iOS（iOS 系统语义色），布局与动效保持 Mochi 统一规范。 */
 enum class AppearanceStyle { MOCHI, IOS }
@@ -84,7 +89,7 @@ data class AppSettings(
 
 class SettingsStore(context: Context) {
 
-    private val prefs = context.getSharedPreferences("root_toolbox_settings", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE)
 
     fun load(): AppSettings = AppSettings(
         darkMode = safe(DarkMode.SYSTEM) {
@@ -152,37 +157,37 @@ class SettingsStore(context: Context) {
         }
 
     fun save(settings: AppSettings) {
-        prefs.edit()
-            .putString(KEY_DARK_MODE, settings.darkMode.name)
-            .putBoolean(KEY_MONET, settings.monet)
-            .putLong(KEY_COLOR, settings.keyColor ?: 0L)
-            .putString(KEY_APPEARANCE_STYLE, settings.appearanceStyle.name)
-            .putBoolean(KEY_NOTHING_PALETTE, settings.nothingPalette)
-            .putString(KEY_PALETTE_ALGORITHM, settings.paletteAlgorithm.name)
-            .putBoolean(KEY_LIQUID_GLASS, settings.liquidGlass)
-            .putBoolean(KEY_FROSTED_GLASS, settings.frostedGlass)
-            .putBoolean(KEY_LEGACY_FULL_GLASS, settings.legacyFullLiquidGlass)
-            .putString(KEY_TOP_BAR_STYLE, settings.topBarStyle.name)
-            .putBoolean(KEY_SERIF_TITLES, settings.serifTitles)
-            .putBoolean(KEY_PREDICTIVE, settings.predictiveBack)
-            .putBoolean(KEY_AUTO_ROOT, settings.autoCheckRoot)
-            .putBoolean(KEY_GREEN_BADGE, settings.showGreenBadge)
-            .putBoolean(KEY_ARCHIVED, settings.showArchivedByDefault)
-            .putString(KEY_TARGET, settings.savedTarget)
-            .putInt(KEY_KEEP_BACKUPS, settings.keepBackups)
-            .putBoolean(KEY_REQUIRE_CREDENTIAL, settings.requireCredential)
-            .putBoolean(KEY_ATTEST_DETAILS, settings.attestationShowDetails)
-            .putBoolean(KEY_EXPIRY_REMINDER, settings.keyboxExpiryReminder)
-            .putString(KEY_REMINDER_DAYS, settings.keyboxReminderDays.sorted().joinToString(","))
-            .putInt(KEY_ATTEST_TIMEOUT, settings.attestationTimeoutSec)
-            .putBoolean(KEY_SECURE_SCREEN, settings.secureScreen)
-            .putBoolean(KEY_AUTO_ACCESSIBILITY, settings.autoRestoreAccessibility)
-            .putBoolean(KEY_ONBOARDING_DONE, settings.onboardingDone)
-            .putString(KEY_APP_LANGUAGE, settings.appLanguage.name)
-            .putBoolean(KEY_REDUCE_MOTION, settings.reduceMotion)
-            .putBoolean(KEY_POWER_SAVER, settings.powerSaver)
-            .putBoolean(KEY_ACCESSIBILITY_EVER, settings.accessibilityEverEnabled)
-            .apply()
+        prefs.edit {
+            putString(KEY_DARK_MODE, settings.darkMode.name)
+            putBoolean(KEY_MONET, settings.monet)
+            putLong(KEY_COLOR, settings.keyColor ?: 0L)
+            putString(KEY_APPEARANCE_STYLE, settings.appearanceStyle.name)
+            putBoolean(KEY_NOTHING_PALETTE, settings.nothingPalette)
+            putString(KEY_PALETTE_ALGORITHM, settings.paletteAlgorithm.name)
+            putBoolean(KEY_LIQUID_GLASS, settings.liquidGlass)
+            putBoolean(KEY_FROSTED_GLASS, settings.frostedGlass)
+            putBoolean(KEY_LEGACY_FULL_GLASS, settings.legacyFullLiquidGlass)
+            putString(KEY_TOP_BAR_STYLE, settings.topBarStyle.name)
+            putBoolean(KEY_SERIF_TITLES, settings.serifTitles)
+            putBoolean(KEY_PREDICTIVE, settings.predictiveBack)
+            putBoolean(KEY_AUTO_ROOT, settings.autoCheckRoot)
+            putBoolean(KEY_GREEN_BADGE, settings.showGreenBadge)
+            putBoolean(KEY_ARCHIVED, settings.showArchivedByDefault)
+            putString(KEY_TARGET, settings.savedTarget)
+            putInt(KEY_KEEP_BACKUPS, settings.keepBackups)
+            putBoolean(KEY_REQUIRE_CREDENTIAL, settings.requireCredential)
+            putBoolean(KEY_ATTEST_DETAILS, settings.attestationShowDetails)
+            putBoolean(KEY_EXPIRY_REMINDER, settings.keyboxExpiryReminder)
+            putString(KEY_REMINDER_DAYS, settings.keyboxReminderDays.sorted().joinToString(","))
+            putInt(KEY_ATTEST_TIMEOUT, settings.attestationTimeoutSec)
+            putBoolean(KEY_SECURE_SCREEN, settings.secureScreen)
+            putBoolean(KEY_AUTO_ACCESSIBILITY, settings.autoRestoreAccessibility)
+            putBoolean(KEY_ONBOARDING_DONE, settings.onboardingDone)
+            putString(KEY_APP_LANGUAGE, settings.appLanguage.name)
+            putBoolean(KEY_REDUCE_MOTION, settings.reduceMotion)
+            putBoolean(KEY_POWER_SAVER, settings.powerSaver)
+            putBoolean(KEY_ACCESSIBILITY_EVER, settings.accessibilityEverEnabled)
+        }
     }
 
     private companion object {
@@ -203,7 +208,6 @@ class SettingsStore(context: Context) {
         const val KEY_SECURE_SCREEN = "secure_screen"
         const val KEY_AUTO_ACCESSIBILITY = "auto_restore_accessibility"
         const val KEY_ONBOARDING_DONE = "onboarding_done"
-        const val KEY_APP_LANGUAGE = "app_language"
         const val KEY_REDUCE_MOTION = "reduce_motion"
         const val KEY_POWER_SAVER = "power_saver"
         const val KEY_ACCESSIBILITY_EVER = "accessibility_ever_enabled"

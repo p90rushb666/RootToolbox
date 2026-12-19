@@ -62,11 +62,7 @@ fun AboutScreen(
     // 直接放透明底原图 PNG（drawable/logo.png，已抠掉白底与封闭空洞），不再通过 PackageManager
     // 读系统应用图标；大图直接摊在页面背景上，不套卡片、不加阴影，深色主题下也干净。
     fun open(url: String) {
-        runCatching {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }
+        if (!openExternalUrl(context, url)) showToast(T("没有可打开链接的应用"))
     }
 
     // 每次检查完成给一个轻提示；有新版本时自动弹出更新日志。

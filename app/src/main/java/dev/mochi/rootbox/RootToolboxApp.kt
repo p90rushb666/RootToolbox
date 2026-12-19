@@ -45,6 +45,7 @@ import dev.mochi.rootbox.ui.ModuleDetailScreen
 import dev.mochi.rootbox.ui.ModuleDownloadsScreen
 import dev.mochi.rootbox.ui.ModuleUpdateScreen
 import dev.mochi.rootbox.ui.OnboardingScreen
+import dev.mochi.rootbox.ui.openExternalUrl
 import dev.mochi.rootbox.ui.RootToolboxTheme
 import dev.mochi.rootbox.ui.SettingsScreen
 import dev.mochi.rootbox.ui.TargetScreen
@@ -213,14 +214,7 @@ fun RootToolboxApp(viewModel: AppViewModel, requestedTab: MutableIntState? = nul
         val showToast: (String) -> Unit = { message -> toast.show(message) }
         // 返回是否成功打开：没有浏览器时 startActivity 会抛 ActivityNotFoundException，
         // 旧实现吞掉异常后调用方仍提示「已打开浏览器」，用户点了没反应也不知道为什么。
-        val openBrowser: (String) -> Boolean = { url ->
-            runCatching {
-                context.startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-                true
-            }.getOrDefault(false)
-        }
+        val openBrowser: (String) -> Boolean = { url -> openExternalUrl(context, url) }
 
         // 官方根页标签脚手架：自动保留各标签页状态 / 滚动位置、重选回顶、底部留白，
         // 并在液态玻璃开启时只录制底栏条带作为背景采样源（关闭时不产生额外录制开销）。

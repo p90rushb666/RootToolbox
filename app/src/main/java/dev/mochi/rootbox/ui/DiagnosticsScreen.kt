@@ -32,6 +32,7 @@ import dev.mochi.rootbox.BuildConfig
 import dev.mochi.rootbox.core.CrashStore
 import dev.mochi.rootbox.core.DeviceEnvironmentCollector
 import dev.mochi.rootbox.core.DiagLog
+import dev.mochi.rootbox.core.Formats
 import dev.mochi.rootbox.core.LogEntry
 import dev.mochi.rootbox.core.LogLevel
 import kotlinx.coroutines.Dispatchers
@@ -49,8 +50,6 @@ import ui.feice.mochi.list.rows
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -113,8 +112,7 @@ fun DiagnosticsScreen(
     }
 
     fun copyToClipboard(text: String, label: String) {
-        val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        manager.setPrimaryClip(ClipData.newPlainText("RootToolbox", text))
+        copyPlainText(context, text)
         showToast(label)
     }
 
@@ -124,7 +122,7 @@ fun DiagnosticsScreen(
         scope.launch {
             val ok = runCatching {
                 withContext(Dispatchers.IO) {
-                    val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                    val stamp = Formats.fileStampSeconds()
                     val fileName = "rootbox-diag-$stamp.zip"
                     val bytes = buildZipBytes(
                         summary = buildReport(state, log, crashReport, T("全部"), envText),

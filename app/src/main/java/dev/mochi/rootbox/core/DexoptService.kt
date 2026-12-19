@@ -36,12 +36,7 @@ class DexoptService : Service() {
          * 调用方无从知道通知服务根本没起来。
          */
         fun start(context: Context): Result<Unit> = runCatching {
-            val intent = Intent(context, DexoptService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
+            context.startForegroundService(Intent(context, DexoptService::class.java))
         }
     }
 

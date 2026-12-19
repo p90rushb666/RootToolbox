@@ -1,5 +1,7 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.core.canPostNotifications
+
 import dev.mochi.rootbox.i18n.T
 import dev.mochi.rootbox.i18n.tf
 
@@ -87,7 +89,7 @@ fun HealthScreen(
     var manualRefreshing by remember { mutableStateOf(false) }
     var manualWaitAttestation by remember { mutableStateOf(false) }
     var envText by remember { mutableStateOf<String?>(null) }
-    val notifGranted = remember(refreshTick) { hasHealthNotificationPermission(context) }
+    val notifGranted = remember(refreshTick) { canPostNotifications(context) }
 
     // 进入体检页时自动扫描一次备份：冷启动后还没打开过备份中心，不能一直停在「尚未扫描」。
     LaunchedEffect(state.rootChecking, state.root?.granted, state.backups) {
@@ -154,8 +156,7 @@ fun HealthScreen(
     }
 
     fun copyReport() {
-        val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        manager.setPrimaryClip(ClipData.newPlainText("RootToolbox", reportText))
+        copyPlainText(context, reportText)
         showToast(T("已复制体检报告"))
     }
 
@@ -319,7 +320,7 @@ fun HealthScreen(
         } else {
             mochiListSection(key = "actionable", header = tf("需要处理（%s）", actionable.size)) {
                 actionable.forEach { item ->
-                    row(key = item.id) { healthRow(item, onAction) }
+                    row(key = item.id) { HealthRow(item, onAction) }
                 }
             }
         }
@@ -327,7 +328,7 @@ fun HealthScreen(
         if (others.isNotEmpty()) {
             mochiListSection(key = "others", header = tf("其他检查（%s）", others.size)) {
                 others.forEach { item ->
-                    row(key = item.id) { healthRow(item, onAction) }
+                    row(key = item.id) { HealthRow(item, onAction) }
                 }
             }
         }
@@ -335,7 +336,7 @@ fun HealthScreen(
 }
 
 @Composable
-private fun healthRow(item: HealthCheckItem, onAction: (HealthAction) -> Unit) {
+private fun HealthRow(item: HealthCheckItem, onAction: (HealthAction) -> Unit) {
     val tone = item.tone
     val color = toneColor(tone)
     MochiListRow(
@@ -376,7 +377,3 @@ private fun toneIcon(tone: CheckTone): String = when (tone) {
     CheckTone.BAD -> "circle-exclamation-point"
     CheckTone.UNKNOWN -> "info"
 }
-
-private fun hasHealthNotificationPermission(context: Context): Boolean =
-    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED

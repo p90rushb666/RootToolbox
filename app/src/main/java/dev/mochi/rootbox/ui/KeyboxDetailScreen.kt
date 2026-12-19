@@ -75,8 +75,6 @@ import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
 import ui.feice.mochi.theme.MochiTheme
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /**
@@ -144,8 +142,7 @@ fun KeyboxDetailScreen(
     }
 
     val copyText: (String, String) -> Unit = { text, label ->
-        val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        manager.setPrimaryClip(ClipData.newPlainText("RootToolbox", text))
+        copyPlainText(context, text)
         showToast(tf("已复制%s", label))
     }
 
@@ -360,7 +357,7 @@ fun KeyboxDetailScreen(
             row(key = "green") {
                 MochiListRow(
                     title = T("能否过三绿"),
-                    value = greenVerdict(item.green),
+                    value = greenVerdictText(item.green),
                     subtitle = item.displayGreenDetail(),
                 )
             }
@@ -592,12 +589,6 @@ private fun sanitizeShareName(raw: String): String {
     return if (base.endsWith(".xml", ignoreCase = true)) base else "$base.xml"
 }
 
-private fun greenVerdict(rating: GreenRating): String = when (rating) {
-    GreenRating.THREE_GREEN -> T("能（三绿）")
-    GreenRating.NOT_THREE -> T("不能（非三绿）")
-    GreenRating.UNVERIFIED -> T("来源未评级")
-}
-
 /** 安装确认弹窗的说明文字：文件信息 + 校验结果 + 风险提示。 */
 private fun previewDialogMessage(preview: InstallPreview): String = buildString {
     appendLine(tf("文件：%s", preview.fileName))
@@ -668,7 +659,7 @@ private fun LazyListScope.CertificateChainSections(
                                             compact = true,
                                         )
                                     }
-                                    certVerifyPill(cert)
+                                    CertVerifyPill(cert)
                                 }
                             },
                             trailing = {
@@ -693,7 +684,7 @@ private fun LazyListScope.CertificateChainSections(
 }
 
 @Composable
-private fun certVerifyPill(cert: KeyboxCertInfo) {
+private fun CertVerifyPill(cert: KeyboxCertInfo) {
     val scheme = MochiTheme.colorScheme
     when {
         cert.selfSigned -> StatusPill(T("自签名"), scheme.surfaceVariant, scheme.onSurfaceVariant, compact = true)
@@ -803,15 +794,7 @@ private fun expirySummary(expiresAt: Long?, nowMs: Long): String {
     if (expiresAt == null || expiresAt <= 0) return T("到期时间未知")
     val remaining = expiresAt - nowMs
     if (remaining <= 0) return tf("已过期（%s）", formatDate(expiresAt))
-    val days = remaining / 86_400_000L
-    val hours = (remaining % 86_400_000L) / 3_600_000L
-    val minutes = (remaining % 3_600_000L) / 60_000L
-    val seconds = (remaining % 60_000L) / 1_000L
-    return if (days > 0) {
-        tf("剩余 %sd %%02d:%%02d:%%02d", days).format(hours, minutes, seconds)
-    } else {
-        T("剩余 %02d:%02d:%02d").format(hours, minutes, seconds)
-    }
+    return countdownText(remaining)
 }
 
 /** 详情页「复制详情报告」的纯文本内容（脱敏：不含私钥，仅含公开信息与哈希）。 */
@@ -820,8 +803,8 @@ fun buildKeyboxReport(item: KeyboxItem, detail: KeyboxDetail): String = buildStr
     appendLine(T("Root 工具箱 · keybox 详情"))
     appendLine(tf("文件名：%s", item.name))
     appendLine(tf("来源：%s", item.sourceTitle))
-    appendLine(tf("状态：%s；三绿：%s（%s）", item.displayStatusLabel(), greenVerdict(item.green), item.displayGreenDetail() ?: T("无评级说明")))
-    appendLine(tf("更新：%s；到期：%s", fmtDateTime(item.updatedAt), fmtDate(item.expiresAt ?: meta.earliestExpiry)))
+    appendLine(tf("状态：%s；三绿：%s（%s）", item.displayStatusLabel(), greenVerdictText(item.green), item.displayGreenDetail() ?: T("无评级说明")))
+    appendLine(tf("更新：%s；到期：%s", formatDateTime(item.updatedAt), formatDate(item.expiresAt ?: meta.earliestExpiry)))
     appendLine(tf("SHA-256：%s", item.sha256 ?: meta.sha256))
     if (item.detail.isNotBlank()) appendLine(tf("特征：%s", item.detail))
     val rkp = detail.rkp
@@ -853,7 +836,7 @@ fun buildKeyboxReport(item: KeyboxItem, detail: KeyboxDetail): String = buildStr
             appendLine(tf("    主题：%s", cert.subject))
             appendLine(tf("    签发者：%s", cert.issuer))
             appendLine(tf("    序列号：%s", cert.serialHex))
-            appendLine(tf("    有效期：%s → %s", fmtDateTime(cert.notBefore), fmtDateTime(cert.notAfter)))
+            appendLine(tf("    有效期：%s → %s", formatDateTime(cert.notBefore), formatDateTime(cert.notAfter)))
             appendLine(tf("    签名算法：%s", cert.signatureAlgorithm))
             appendLine(tf("    公钥：%s", cert.publicKeyAlgorithm) + (cert.publicKeyBits?.let { tf("（%s 位）", it) } ?: ""))
             appendLine(
@@ -868,12 +851,3 @@ fun buildKeyboxReport(item: KeyboxItem, detail: KeyboxDetail): String = buildStr
         }
     }
 }
-
-private fun fmtDate(epoch: Long?): String =
-    if (epoch == null || epoch <= 0) T("未知") else synchronized(dateOnly) { dateOnly.format(Date(epoch)) }
-
-private fun fmtDateTime(epoch: Long?): String =
-    if (epoch == null || epoch <= 0) T("未知") else synchronized(dateTime) { dateTime.format(Date(epoch)) }
-
-private val dateOnly = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-private val dateTime = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)

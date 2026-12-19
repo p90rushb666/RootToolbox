@@ -1,5 +1,7 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.core.canPostNotifications
+
 import dev.mochi.rootbox.i18n.T
 
 import android.Manifest
@@ -81,15 +83,16 @@ fun SettingsScreen(
     LaunchedEffect(Unit) { viewModel.refreshKeyboxCacheStats() }
     // LazyListScope 的 DSL 不是 @Composable 上下文，分组标题/说明要在进入脚手架前用 context 取好。
     val context = LocalContext.current
-    var notifGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
+    var notifGranted by remember { mutableStateOf(canPostNotifications(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) notifGranted = hasNotificationPermission(context)
+            if (event == Lifecycle.Event.ON_RESUME) notifGranted = canPostNotifications(context)
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    val expiryDeniedMessage = stringResource(R.string.settings_expiry_reminder_denied)
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -97,20 +100,23 @@ fun SettingsScreen(
         if (granted) {
             viewModel.setKeyboxExpiryReminder(true)
         } else {
-            viewModel.showMessage(context.getString(R.string.settings_expiry_reminder_denied))
+            viewModel.showMessage(expiryDeniedMessage)
         }
     }
     val appearanceValue = remember(settings) { appearanceSummary(settings) }
-    val revocationAge = remember(state.revocationAt) { revocationAgeText(context, state.revocationAt) }
-    val appearanceHeader = context.getString(R.string.settings_appearance)
-    val keyboxHeader = context.getString(R.string.settings_group_keybox)
-    val securityHeader = context.getString(R.string.settings_group_security)
-    val securityFooter = context.getString(R.string.settings_group_security_footer)
-    val revocationHeader = context.getString(R.string.settings_revocation_title)
-    val revocationFooter = context.getString(R.string.settings_revocation_footer)
-    val rootHeader = context.getString(R.string.settings_group_root)
-    val languageHeader = context.getString(R.string.settings_group_language)
-    val aboutHeader = context.getString(R.string.settings_group_about)
+    val neverUpdatedLabel = stringResource(R.string.revocation_never_updated)
+    val revocationAge = remember(state.revocationAt, neverUpdatedLabel) {
+        relativeTime(state.revocationAt, neverLabel = neverUpdatedLabel)
+    }
+    val appearanceHeader = stringResource(R.string.settings_appearance)
+    val keyboxHeader = stringResource(R.string.settings_group_keybox)
+    val securityHeader = stringResource(R.string.settings_group_security)
+    val securityFooter = stringResource(R.string.settings_group_security_footer)
+    val revocationHeader = stringResource(R.string.settings_revocation_title)
+    val revocationFooter = stringResource(R.string.settings_revocation_footer)
+    val rootHeader = stringResource(R.string.settings_group_root)
+    val languageHeader = stringResource(R.string.settings_group_language)
+    val aboutHeader = stringResource(R.string.settings_group_about)
 
     // 设置项搜索：按关键词（空格分隔任一词命中即可）过滤分组与行；不区分大小写，支持部分匹配。
     val q = query.trim()
@@ -238,7 +244,7 @@ fun SettingsScreen(
                                 if (!want) {
                                     viewModel.setKeyboxExpiryReminder(false)
                                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                    !hasNotificationPermission(context)
+                                    !canPostNotifications(context)
                                 ) {
                                     notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 } else {
@@ -575,20 +581,5 @@ private fun appearanceSummary(settings: AppSettings): String = when {
         // 3.0 起种子色从色板任选（不再有固定命名列表）：默认仍是库的抹茶绿，其余统称自定义。
         val seedName = if (settings.keyColor == null) T("抹茶") else T("自定义")
         "Mochi · $seedName"
-    }
-}
-
-private fun hasNotificationPermission(context: android.content.Context): Boolean =
-    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-
-private fun revocationAgeText(context: android.content.Context, at: Long): String {
-    if (at <= 0L) return context.getString(R.string.revocation_never_updated)
-    val diff = (System.currentTimeMillis() - at).coerceAtLeast(0L)
-    return when {
-        diff < 60_000L -> context.getString(R.string.revocation_just_now)
-        diff < 3_600_000L -> context.getString(R.string.revocation_minutes_ago, (diff / 60_000L).toInt())
-        diff < 86_400_000L -> context.getString(R.string.revocation_hours_ago, (diff / 3_600_000L).toInt())
-        else -> context.getString(R.string.revocation_days_ago, (diff / 86_400_000L).toInt())
     }
 }

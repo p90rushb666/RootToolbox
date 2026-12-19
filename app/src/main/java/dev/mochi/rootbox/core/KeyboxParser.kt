@@ -9,8 +9,6 @@ import java.io.ByteArrayInputStream
 import java.security.MessageDigest
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 data class KeyboxMeta(
@@ -35,11 +33,7 @@ data class KeyboxMeta(
     fun expiryText(): String = earliestExpiry?.let { formatDate(it) } ?: T("未知")
 
     companion object {
-        private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-
-        fun formatDate(epochMillis: Long): String = synchronized(dateFormat) {
-            dateFormat.format(Date(epochMillis))
-        }
+        fun formatDate(epochMillis: Long): String = Formats.date(epochMillis)
 
         fun sha256Hex(bytes: ByteArray): String =
             MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

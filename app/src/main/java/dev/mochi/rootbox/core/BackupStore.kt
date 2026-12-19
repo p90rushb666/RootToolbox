@@ -6,8 +6,6 @@ import dev.mochi.rootbox.i18n.tf
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /** Where the displayed timestamp came from. */
@@ -50,8 +48,6 @@ data class BackupScan(
  */
 object BackupStore {
 
-    private val stampSeconds = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
-    private val stampMinutes = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US)
     // 允许 `-1` / `-2` 后缀：同一秒内多次安装时 [KeyboxInstaller.uniqueBackupPath] 会追加序号。
     private val nameStamp = Regex("""\.bak\.(\d{8}-\d{4,6})(?:-\d+)?$""")
 
@@ -264,8 +260,7 @@ object BackupStore {
         val value = match.groupValues[1]
         // yyyyMMdd-HHmmss 是 8+1+6=15 位；yyyyMMdd-HHmm 是 8+1+4=13 位。
         // 旧实现把 13 位当「秒格式」解析，长度判断写反了。
-        val format = if (value.length >= 15) stampSeconds else stampMinutes
-        return runCatching { synchronized(format) { format.parse(value)?.time } }.getOrNull()
+        return Formats.parseFileStamp(value)
     }
 
     /**
@@ -290,5 +285,5 @@ object BackupStore {
     }
 
     fun formatTimestamp(entry: BackupEntry): String =
-        synchronized(stampSeconds) { stampSeconds.format(Date(entry.timestamp)) }
+        Formats.fileStampSeconds(entry.timestamp)
 }

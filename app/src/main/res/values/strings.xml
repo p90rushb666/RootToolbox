@@ -48,10 +48,6 @@
     <string name="settings_cancel">取消</string>
     <string name="settings_fetch">获取</string>
     <string name="revocation_never_updated">从未更新</string>
-    <string name="revocation_just_now">刚刚</string>
-    <string name="revocation_minutes_ago">%1$d 分钟前</string>
-    <string name="revocation_hours_ago">%1$d 小时前</string>
-    <string name="revocation_days_ago">%1$d 天前</string>
 
     <string name="settings_group_root">Root 与模块</string>
     <string name="settings_auto_check_root">启动时检测</string>
@@ -88,7 +84,6 @@
     <string name="settings_search_empty_message">换个关键词试试，例如「玻璃」「提醒」「归档」</string>
 
     <string name="settings_colors">配色</string>
-    <string name="settings_dark_mode">明暗模式</string>
     <string name="settings_dark_system">跟随系统</string>
     <string name="settings_dark_light">浅色</string>
     <string name="settings_dark_dark">深色</string>

@@ -22,6 +22,7 @@ import dev.mochi.rootbox.core.DexoptPrefs
 import dev.mochi.rootbox.core.DexoptReport
 import dev.mochi.rootbox.core.DexoptReportStore
 import dev.mochi.rootbox.core.DexoptRunner
+import dev.mochi.rootbox.core.Formats
 import dev.mochi.rootbox.core.DexoptRuntime
 import dev.mochi.rootbox.core.DexoptScope
 import dev.mochi.rootbox.core.DexoptService
@@ -70,6 +71,7 @@ import dev.mochi.rootbox.data.PaletteAlgorithm
 import dev.mochi.rootbox.data.TopBarStyle
 import dev.mochi.rootbox.data.DownloadCancelledException
 import dev.mochi.rootbox.data.Http
+import dev.mochi.rootbox.data.friendlyNetworkError
 import dev.mochi.rootbox.data.InstallPreview
 import dev.mochi.rootbox.data.KeyboxCacheStore
 import dev.mochi.rootbox.data.KeyboxFavoritesStore
@@ -93,8 +95,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /** 密钥检测刷新按钮的最短旋转时间：缓存命中时也要转够这么久，避免「点了没刷新」的错觉。 */
@@ -642,7 +642,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _state.update {
                     it.copy(
                         keyboxDetails = it.keyboxDetails + (
-                            item.uid to KeyboxDetailState.Error(friendlyDetailError(t))
+                            item.uid to KeyboxDetailState.Error(friendlyNetworkError(t))
                             ),
                     )
                 }
@@ -669,18 +669,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     keyboxCacheCount = 0,
                     keyboxCacheBytes = 0L,
-                    message = if (count > 0) tf("已清理离线缓存：%s 个文件，释放 %s", count, formatByteSize(bytes)) else T("离线缓存已经是空的"),
+                    message = if (count > 0) tf("已清理离线缓存：%s 个文件，释放 %s", count, Formats.byteCount(bytes)) else T("离线缓存已经是空的"),
                 )
             }
             DiagLog.info("keybox", "清理离线缓存：$count 个文件 ${bytes}B")
         }
     }
 
-    private fun formatByteSize(bytes: Long): String = when {
-        bytes < 1024 -> "${bytes}B"
-        bytes < 1024 * 1024 -> String.format(Locale.US, "%.1fKB", bytes / 1024.0)
-        else -> String.format(Locale.US, "%.2fMB", bytes / (1024.0 * 1024.0))
-    }
 
     /** 刷新缓存统计（设置页进入时读取一次最新值）。 */
     fun refreshKeyboxCacheStats() {
@@ -691,13 +686,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun friendlyDetailError(t: Throwable): String = when (t) {
-        is java.net.UnknownHostException -> T("无法解析域名，请检查网络或 DNS 设置")
-        is java.net.ConnectException -> T("无法建立连接，请检查网络或该站点是否可访问")
-        is java.net.SocketTimeoutException -> T("连接超时，请稍后重试")
-        is Http.HttpException -> tf("下载失败：%s", t.message)
-        else -> tf("下载失败：%s: %s", t.javaClass.simpleName, t.message)
-    }
 
     // ---------------------------------------------------------------- 安装预览（阶段 A）
 
@@ -884,8 +872,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         DiagLog.info("preview", "用户取消了预览，未写入任何内容")
     }
 
-    /** 导出到 Download 用的时间戳格式：keybox20261203-231845.xml（精确到秒，避免同一分钟重名）。 */
-    private val exportStamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
 
     /**
      * 把当前预览的 keybox 另存到公共 `Download` 目录，默认文件名 `keybox<年月日-时分秒>.xml`。
@@ -901,7 +887,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             val app = getApplication<Application>()
-            val stamp = synchronized(exportStamp) { exportStamp.format(Date()) }
+            val stamp = Formats.fileStampSeconds()
             // 同一秒内多次导出仍可能撞名：查一下 Download 已有文件名，冲突时追加 -2 / -3 …
             val fileName = withContext(Dispatchers.IO) {
                 uniqueDownloadName(app.contentResolver, "keybox$stamp")

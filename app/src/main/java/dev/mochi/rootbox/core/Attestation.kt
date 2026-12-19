@@ -22,7 +22,6 @@ import java.security.KeyStore
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.security.spec.ECGenParameterSpec
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.concurrent.TimeUnit
 import java.util.Locale
@@ -360,8 +359,7 @@ object AttestationChecker {
         preferStrongBox: Boolean,
     ): List<X509Certificate> {
         val pm = context.packageManager
-        val hasStrongBox = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
-            pm.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)
+        val hasStrongBox = pm.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)
         val canAttestIds = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             runCatching {
                 pm.hasSystemFeature("android.software.device_id_attestation")
@@ -375,7 +373,7 @@ object AttestationChecker {
             .setDigests(KeyProperties.DIGEST_SHA256)
             .setAttestationChallenge(challenge.toByteArray())
             .apply {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && strongBox) {
+                if (strongBox) {
                     setIsStrongBoxBacked(true)
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && includeProps) {
@@ -774,7 +772,5 @@ object AttestationChecker {
     private fun hex(bytes: ByteArray): String =
         bytes.joinToString("") { "%02x".format(it) }
 
-    private val DATE = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
-
-    fun formatTime(millis: Long): String = synchronized(DATE) { DATE.format(Date(millis)) }
+    fun formatTime(millis: Long): String = Formats.dateTimeSeconds(millis)
 }

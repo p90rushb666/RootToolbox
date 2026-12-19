@@ -2,7 +2,6 @@ package dev.mochi.rootbox.core
 
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
 /**
@@ -75,13 +74,9 @@ object KeyboxExpiryPlanner {
         return ChronoUnit.DAYS.between(today, expiryDate)
     }
 
-    private val DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd")
-
     fun formatDate(expiryAt: Long, zone: ZoneId = ZoneId.systemDefault()): String =
-        Instant.ofEpochMilli(expiryAt).atZone(zone).toLocalDate().format(DATE)
+        Formats.date(expiryAt, zone)
 
-    fun formatDateTime(at: Long, zone: ZoneId = ZoneId.systemDefault()): String {
-        val t = Instant.ofEpochMilli(at).atZone(zone)
-        return "%04d-%02d-%02d %02d:%02d".format(t.year, t.monthValue, t.dayOfMonth, t.hour, t.minute)
-    }
+    fun formatDateTime(at: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+        Formats.dateTime(at, zone)
 }

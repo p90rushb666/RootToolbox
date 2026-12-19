@@ -1,6 +1,7 @@
 package dev.mochi.rootbox.data
 
 import android.content.Context
+import androidx.core.content.edit
 import dev.mochi.rootbox.core.KeyboxMeta
 import java.io.File
 
@@ -20,9 +21,7 @@ object KeyboxFavoritesStore {
     fun save(context: Context, keys: Set<String>) {
         runCatching {
             context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit()
-                .putStringSet(KEY_KEYS, keys)
-                .apply()
+                .edit { putStringSet(KEY_KEYS, keys) }
         }
     }
 }

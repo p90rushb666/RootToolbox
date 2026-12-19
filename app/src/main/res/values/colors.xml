@@ -2,5 +2,4 @@
 <resources>
     <!-- 启动器图标背景色：新徽章图标为纯白底（自适应图标的背景层用 mipmap/ic_launcher_background.png），
          这个颜色值仅作为旧引用/兜底，与白色背景保持一致。 -->
-    <color name="ic_launcher_background">#FFFFFF</color>
 </resources>

@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.mochi.rootbox.AppViewModel
@@ -38,23 +37,23 @@ fun AppearanceScreen(
     viewModel: AppViewModel,
     navigationIcon: @Composable () -> Unit,
 ) {
-    // LazyListScope 的 DSL 不是 @Composable 上下文，分组标题/说明要在进入脚手架前用 context 取好。
-    val context = LocalContext.current
-    val appearanceHeader = context.getString(R.string.settings_appearance)
-    val appearanceFooter = context.getString(
+    // LazyListScope 的 DSL 不是 @Composable 上下文：分组标题/说明先在组合期用 stringResource 取好，
+    // 这样切语言/系统配置变化时能随 Composition 正确更新（也符合 Compose lint 要求）。
+    val appearanceHeader = stringResource(R.string.settings_appearance)
+    val appearanceFooter = stringResource(
         when {
             settings.appearanceStyle == AppearanceStyle.IOS -> R.string.settings_appearance_footer_ios
             settings.monet -> R.string.settings_appearance_footer_monet
             else -> R.string.settings_appearance_footer_seed
         },
     )
-    val colorsHeader = context.getString(R.string.settings_colors)
-    val seedHeader = context.getString(R.string.settings_seed_palette)
-    val seedFooter = context.getString(R.string.settings_seed_palette_footer)
-    val materialsHeader = context.getString(R.string.settings_materials)
-    val materialsFooter = context.getString(R.string.settings_materials_footer)
-    val topbarHeader = context.getString(R.string.settings_topbar)
-    val topbarFooter = context.getString(R.string.settings_topbar_footer)
+    val colorsHeader = stringResource(R.string.settings_colors)
+    val seedHeader = stringResource(R.string.settings_seed_palette)
+    val seedFooter = stringResource(R.string.settings_seed_palette_footer)
+    val materialsHeader = stringResource(R.string.settings_materials)
+    val materialsFooter = stringResource(R.string.settings_materials_footer)
+    val topbarHeader = stringResource(R.string.settings_topbar)
+    val topbarFooter = stringResource(R.string.settings_topbar_footer)
 
     MochiLazyLargeTitleScaffold(
         title = stringResource(R.string.appearance_title),

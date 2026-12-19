@@ -214,7 +214,7 @@ fun HomeScreen(
                 !granted -> T("需要 Root 权限")
                 expiry == null -> state.currentError ?: T("未读取到当前 keybox")
                 expired -> tf("已于 %s 过期", formatDate(expiry))
-                else -> tf("到期 %s · 剩 %s", formatDate(expiry), formatCountdown(remaining))
+                else -> tf("到期 %s · 剩 %s", formatDate(expiry), countdownText(remaining))
             }
 
             MochiListCard(
@@ -728,14 +728,4 @@ private fun SkeletonBar(width: Dp, height: Dp) {
             .clip(RoundedCornerShape(6.dp))
             .background(MochiTheme.colorScheme.surfaceVariant),
     )
-}
-
-private fun formatCountdown(remainingMs: Long): String {
-    val totalSec = (remainingMs / 1000L).coerceAtLeast(0L)
-    val days = totalSec / 86_400L
-    val hours = (totalSec % 86_400L) / 3_600L
-    val minutes = (totalSec % 3_600L) / 60L
-    val seconds = totalSec % 60L
-    fun pad(v: Long): String = if (v < 10) "0$v" else "$v"
-    return tf("%s 天 %s:%s:%s", pad(days), pad(hours), pad(minutes), pad(seconds))
 }

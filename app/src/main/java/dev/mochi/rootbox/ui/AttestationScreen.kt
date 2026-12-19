@@ -351,12 +351,9 @@ fun AttestationScreen(
                     chevron = true,
                     leading = { MochiLucideIcon("shield-check") },
                     onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Intent.ACTION_VIEW, Uri.parse(KEY_ATTESTATION_PROJECT))
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                            )
-                        }.onFailure { showToast(T("没有可打开链接的应用")) }
+                        if (!openExternalUrl(context, KEY_ATTESTATION_PROJECT)) {
+                            showToast(T("没有可打开链接的应用"))
+                        }
                     },
                 )
             }

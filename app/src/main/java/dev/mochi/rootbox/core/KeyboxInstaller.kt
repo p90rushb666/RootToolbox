@@ -4,8 +4,6 @@ import dev.mochi.rootbox.i18n.T
 import dev.mochi.rootbox.i18n.tf
 
 import java.security.MessageDigest
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 data class InstallProgress(val phase: String, val fraction: Float)
@@ -49,8 +47,6 @@ private sealed interface TargetState {
  * backup keeps the backup and (when possible) restores the original file.
  */
 object KeyboxInstaller {
-
-    private val stampFormat = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
 
     /**
      * 不同模块对 keybox 的属主 / 权限要求不同，写错就会「装了不生效」：
@@ -228,7 +224,7 @@ object KeyboxInstaller {
 
         if (exists) {
             onProgress(InstallProgress(T("备份原文件"), 0.25f))
-            val stamp = synchronized(stampFormat) { stampFormat.format(Date()) }
+            val stamp = Formats.fileStampSeconds()
             // 同一秒内多次操作会撞名：已存在同名备份时追加 -1 / -2 …
             val backup = uniqueBackupPath(actual, stamp)
             if (backup == null) {

@@ -36,7 +36,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import dev.mochi.rootbox.core.Formats
 import dev.mochi.rootbox.core.RkpBrand
 import dev.mochi.rootbox.data.AppSettings
 import dev.mochi.rootbox.data.DarkMode
@@ -59,8 +65,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /** Maps the stored preference onto the library's theme mode. */
@@ -70,23 +74,19 @@ fun AppSettings.colorSchemeMode(): ColorSchemeMode = when (darkMode) {
     DarkMode.DARK -> if (monet) ColorSchemeMode.MonetDark else ColorSchemeMode.Dark
 }
 
-private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-private val dateTimeFormat = SimpleDateFormat("MM-dd HH:mm", Locale.US)
-
 fun formatDate(epochMillis: Long?): String {
     if (epochMillis == null || epochMillis <= 0) return T("未知")
-    return synchronized(dateFormat) { dateFormat.format(Date(epochMillis)) }
+    return Formats.date(epochMillis)
 }
 
 fun formatDateTime(epochMillis: Long?): String {
     if (epochMillis == null || epochMillis <= 0) return T("未知")
-    return synchronized(dateTimeFormat) { dateTimeFormat.format(Date(epochMillis)) }
+    return Formats.dateTime(epochMillis)
 }
 
-fun relativeTime(epochMillis: Long?): String {
-    if (epochMillis == null || epochMillis <= 0) return T("未知")
-    val diff = System.currentTimeMillis() - epochMillis
-    val minutes = diff / 60_000
+fun relativeTime(epochMillis: Long?, neverLabel: String = T("未知")): String {
+    if (epochMillis == null || epochMillis <= 0) return neverLabel
+    val minutes = ((System.currentTimeMillis() - epochMillis) / 60_000L).coerceAtLeast(0L)
     return when {
         minutes < 1 -> T("刚刚")
         minutes < 60 -> tf("%s 分钟前", minutes)
@@ -95,6 +95,33 @@ fun relativeTime(epochMillis: Long?): String {
         else -> formatDate(epochMillis)
     }
 }
+
+/** 距到期剩余时间的统一文案：≥1 天显示「N 天 HH:mm:ss」，不足一天显示「剩余 HH:mm:ss」。 */
+fun countdownText(remainingMs: Long): String {
+    if (remainingMs <= 0L) return T("已过期")
+    val totalSec = remainingMs / 1000L
+    val days = totalSec / 86_400L
+    val hours = (totalSec % 86_400L) / 3_600L
+    val minutes = (totalSec % 3_600L) / 60L
+    val seconds = totalSec % 60L
+    val clock = String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
+    return if (days > 0L) tf("%s 天 %s", days, clock) else tf("剩余 %s", clock)
+}
+
+/** 用系统浏览器 / 对应 App 打开外部 URL；没有可处理的应用时返回 false。 */
+fun openExternalUrl(context: Context, url: String): Boolean = runCatching {
+    context.startActivity(
+        Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+    true
+}.getOrDefault(false)
+
+/** 复制纯文本到剪贴板（统一 ClipData 标签，失败不崩溃）。 */
+fun copyPlainText(context: Context, text: String): Boolean = runCatching {
+    val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    manager.setPrimaryClip(ClipData.newPlainText("RootToolbox", text))
+    true
+}.getOrDefault(false)
 
 /**
  * Pull-to-refresh for pages whose content is shorter than the screen: Mochi's own refresh reads the
@@ -286,6 +313,20 @@ fun GreenChip(rating: GreenRating) {
     }
 }
 
+/** 三绿评级的简短结论（对比页 / 详情报告共用）。 */
+fun greenVerdictText(rating: GreenRating): String = when (rating) {
+    GreenRating.THREE_GREEN -> T("能（三绿）")
+    GreenRating.NOT_THREE -> T("不能（非三绿）")
+    GreenRating.UNVERIFIED -> T("来源未评级")
+}
+
+/** 安装预览里的三绿结论：带来源评级缺省说明。 */
+fun greenPreviewText(rating: GreenRating, detail: String?): String = when (rating) {
+    GreenRating.THREE_GREEN -> T("是（来源评级 3/3）")
+    GreenRating.NOT_THREE -> tf("否（%s）", detail ?: T("来源评级不足 3/3"))
+    GreenRating.UNVERIFIED -> tf("未验证（%s）", detail ?: T("来源未提供评级"))
+}
+
 @Composable
 fun StatusChip(item: KeyboxItem) {
     val scheme = MochiTheme.colorScheme
@@ -302,11 +343,7 @@ fun shortPath(path: String, max: Int = 38): String =
 
 fun formatBytes(bytes: Long?): String {
     if (bytes == null || bytes <= 0) return "—"
-    return when {
-        bytes < 1024 -> "${bytes}B"
-        bytes < 1024 * 1024 -> String.format(Locale.US, "%.1fKB", bytes / 1024.0)
-        else -> String.format(Locale.US, "%.1fMB", bytes / (1024.0 * 1024.0))
-    }
+    return Formats.byteCount(bytes)
 }
 
 /**
@@ -319,10 +356,6 @@ fun formatBytes(bytes: Long?): String {
 fun ExpiryGauge(expiresAt: Long, nowMs: Long, modifier: Modifier = Modifier) {
     val remaining = expiresAt - nowMs
     val expired = remaining <= 0
-    val days = (remaining / 86_400_000L).coerceAtLeast(0)
-    val hours = ((remaining % 86_400_000L) / 3_600_000L).coerceAtLeast(0)
-    val minutes = ((remaining % 3_600_000L) / 60_000L).coerceAtLeast(0)
-    val seconds = ((remaining % 60_000L) / 1_000L).coerceAtLeast(0)
     val fraction = (remaining.toFloat() / (30f * 86_400_000f)).coerceIn(0f, 1f)
     val scheme = MochiTheme.colorScheme
     // 「即将到期」用主题的 tertiary 色，不再硬编码 0xFFE8A33D（浅色/深色主题下都协调）。
@@ -355,7 +388,7 @@ fun ExpiryGauge(expiresAt: Long, nowMs: Long, modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.width(10.dp))
         Text(
-            text = if (expired) T("已过期") else tf("剩余 %sd %%02d:%%02d:%%02d", days).format(hours, minutes, seconds),
+            text = countdownText(remaining),
             style = MochiTheme.textStyles.footnote,
             color = color,
         )

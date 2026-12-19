@@ -117,11 +117,7 @@ object KeyboxExpiryReminder {
     }
 
     internal fun notifyExpiry(context: Context, expiryAt: Long, now: Long = System.currentTimeMillis()) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
+        if (!canPostNotifications(context)) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         ensureChannel(manager)
         val daysLeft = KeyboxExpiryPlanner.daysLeft(expiryAt, now)
@@ -194,11 +190,23 @@ class KeyboxExpiryReceiver : BroadcastReceiver() {
 /** 重启 / 应用更新 / 时区变化后按已保存状态重新安排下一次提醒。 */
 class KeyboxExpiryBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // 只处理清单里声明的系统广播，忽略伪造 / 空 action。
+        val action = intent.action ?: return
+        if (action !in ALLOWED_ACTIONS) return
         val settings = SettingsStore(context).load()
         KeyboxExpiryReminder.rescheduleFromStore(
             context,
             settings.keyboxExpiryReminder,
             settings.keyboxReminderDays,
+        )
+    }
+
+    private companion object {
+        val ALLOWED_ACTIONS = setOf(
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
         )
     }
 }

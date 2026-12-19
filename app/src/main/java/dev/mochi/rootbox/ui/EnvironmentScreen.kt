@@ -62,8 +62,7 @@ fun EnvironmentScreen(
 
     fun copySummary() {
         val text = env?.toText() ?: return
-        val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        manager.setPrimaryClip(ClipData.newPlainText("RootToolbox", text))
+        copyPlainText(context, text)
         showToast(T("已复制环境摘要"))
     }
 

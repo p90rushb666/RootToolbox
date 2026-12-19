@@ -1,5 +1,7 @@
 package dev.mochi.rootbox.ui
 
+import dev.mochi.rootbox.core.canPostNotifications
+
 import dev.mochi.rootbox.i18n.tf
 
 import android.Manifest
@@ -1060,7 +1062,7 @@ private fun DoneReminderRow(settings: AppSettings, viewModel: AppViewModel) {
                         if (!want) {
                             viewModel.setKeyboxExpiryReminder(false)
                         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                            !hasOnboardingNotificationPermission(context)
+                            !canPostNotifications(context)
                         ) {
                             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else {
@@ -1072,10 +1074,6 @@ private fun DoneReminderRow(settings: AppSettings, viewModel: AppViewModel) {
         )
     }
 }
-
-private fun hasOnboardingNotificationPermission(context: Context): Boolean =
-    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
 private fun onboardingSummary(settings: AppSettings): String {
     val shade = when (settings.darkMode) {

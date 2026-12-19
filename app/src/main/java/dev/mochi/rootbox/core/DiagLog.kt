@@ -5,8 +5,6 @@ import dev.mochi.rootbox.i18n.T
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 enum class LogLevel { INFO, WARN, ERROR }
@@ -58,9 +56,7 @@ object DiagLog {
     private val _entries = MutableStateFlow<List<LogEntry>>(emptyList())
     val entries: StateFlow<List<LogEntry>> = _entries.asStateFlow()
 
-    private val clockFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
-
-    fun clock(time: Long): String = synchronized(clockFormat) { clockFormat.format(Date(time)) }
+    fun clock(time: Long): String = Formats.clockTime(time)
 
     fun info(scope: String, message: String) = append(LogLevel.INFO, scope, message)
 

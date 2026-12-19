@@ -48,7 +48,7 @@ object I18nEn {
         "%s 位" to "%s bits",
         "%s 分钟前" to "%s min ago",
         "%s 到期" to "Expires %s",
-        "%s 天 %s:%s:%s" to "%s d %s:%s:%s",
+        "%s 天 %s" to "%s days %s",
         "%s 天前" to "%s days ago",
         "%s 天未更新（上次 %s）" to "Not updated for %s days (last %s)",
         "%s 存在待重启生效的文件，重启后才会加载。" to "%s has files waiting for a reboot to take effect.",
@@ -231,7 +231,6 @@ object I18nEn {
         "下载前建议先手动刷新一次，获取最新版本与安装包" to "Refresh manually once before downloading to get the latest version and package",
         "下载前建议再手动刷新一次，确保拿到最新版本" to "Refresh manually once before downloading to ensure the latest version",
         "下载失败，点此重试" to "Download failed; tap to retry",
-        "下载失败：%s" to "Download failed: %s",
         "下载失败：%s: %s" to "Download failed: %s: %s",
         "下载完成的模块 zip 会出现在这里" to "Downloaded module zips will appear here",
         "下载已取消" to "Download cancelled",
@@ -311,10 +310,10 @@ object I18nEn {
         "其余关键项与替换前一致" to "Other key items match the pre-replacement state",
         "兼容 GMS 的设备可以使用由 Google 签名的认证密钥。" to "GMS-compatible devices can use attestation keys signed by Google.",
         "内容" to "Content",
+        "内容与设备上现有文件完全一致，替换不会改变任何东西。" to "The content is identical to the file already on the device; replacing will not change anything.",
     )
 
     private fun part2(): Map<String, String> = mapOf(
-        "内容与设备上现有文件完全一致，替换不会改变任何东西。" to "The content is identical to the file already on the device; replacing will not change anything.",
         "内核" to "Kernel",
         "内置" to "Built-in",
         "写入 Oh My Keymint" to "Write to Oh My Keymint",
@@ -372,8 +371,7 @@ object I18nEn {
         "剩 %s 分钟" to "%s minutes left",
         "剩 %s 天 %s 小时" to "%s days %s hours left",
         "剩 %s 小时 %s 分钟" to "%s hours %s minutes left",
-        "剩余 %02d:%02d:%02d" to "Left %02d:%02d:%02d",
-        "剩余 %sd %%02d:%%02d:%%02d" to "%sd left %%02d:%%02d:%%02d",
+        "剩余 %s" to "Left %s",
         "加入电池优化白名单，避免编译被中断" to "Add to battery optimization allowlist to avoid interruptions",
         "包名" to "Package name",
         "包名：%s" to "Package: %s",
@@ -614,11 +612,11 @@ object I18nEn {
         "已被 Google 吊销" to "Revoked by Google",
         "已解锁" to "Unlocked",
         "已识别" to "Detected",
+        "已读取，但未找到到期时间" to "Read, but no expiry time found",
+        "已读取，未找到到期时间" to "Read; no expiry time found",
     )
 
     private fun part3(): Map<String, String> = mapOf(
-        "已读取，但未找到到期时间" to "Read, but no expiry time found",
-        "已读取，未找到到期时间" to "Read; no expiry time found",
         "已过期" to "Expired",
         "已过期（%s）" to "Expired (%s)",
         "已锁定" to "Locked",
@@ -703,11 +701,12 @@ object I18nEn {
         "授予" to "Grant",
         "授权超时，请在 Root 管理器中允许后重新检测" to "Authorization timed out; allow access in your Root manager and check again",
         "接口返回异常：%s" to "API returned an error: %s",
+        "接口返回异常：%s: %s" to "API error: %s: %s",
         "提示" to "Tip",
         "搜索文件名、品牌、SHA-256 或特征" to "Search name, brand, SHA-256 or traits",
         "搜索结果" to "Search results",
         "搜索结果 · %s" to "Search results · %s",
-        "搜索软件、模块、仓库或分类" to "Search apps, modules, repos or categories",
+        "搜索软件、模块、仓库或分类" to "Search name, repo or category",
         "操作之后会在这里留下记录" to "Actions will be recorded here",
         "支持 ABI" to "Supported ABIs",
         "收藏" to "Favorite",
@@ -917,10 +916,10 @@ object I18nEn {
         "校验未通过，无法写入：" to "Validation failed; cannot write: ",
         "校验未通过，无法替换" to "Validation failed; cannot replace",
         "校验通过" to "Verified",
+        "校验通过（列表更新于 %s，共 %s 条）" to "Verified (list updated at %s, %s entries)",
     )
 
     private fun part4(): Map<String, String> = mapOf(
-        "校验通过（列表更新于 %s，共 %s 条）" to "Verified (list updated at %s, %s entries)",
         "校验通过：结构与证书解析正常，SHA-256 %s。" to "Validation passed: structure and certificates parsed correctly, SHA-256 %s.",
         "根证书" to "Root certificate",
         "根证书不是 Google 认证根，无法确认这是设备的 Google 密钥。" to "The root is not a Google attestation root; cannot confirm this is the device's Google key.",
@@ -1220,10 +1219,10 @@ object I18nEn {
         "证书数量" to "Certificates",
         "证书数：%s → %s" to "Certificates: %s → %s",
         "证书未生效" to "Certificate not yet valid",
+        "证书签发时设备上报的 Verified Boot 状态；orange 表示 Bootloader 已解锁" to "Verified Boot state reported by the device when the certificate was issued; orange means bootloader unlocked",
     )
 
     private fun part5(): Map<String, String> = mapOf(
-        "证书签发时设备上报的 Verified Boot 状态；orange 表示 Bootloader 已解锁" to "Verified Boot state reported by the device when the certificate was issued; orange means bootloader unlocked",
         "证书里没有 KeyDescription 认证扩展：设备可能只提供软件证书。" to "The certificate has no KeyDescription attestation extension; the device may only provide a software certificate.",
         "证书里没有找到 RKP Provisioning Information 扩展，可能是传统 Hardware keybox。" to "No RKP Provisioning Information extension found in the certificate; this may be a legacy Hardware keybox.",
         "证书链" to "Certificate chain",

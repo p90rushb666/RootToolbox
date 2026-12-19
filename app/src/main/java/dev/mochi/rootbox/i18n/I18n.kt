@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
 import dev.mochi.rootbox.data.AppLanguage
+import dev.mochi.rootbox.data.KEY_APP_LANGUAGE
+import dev.mochi.rootbox.data.SETTINGS_PREFS_NAME
 import java.util.Locale
 
 /**
@@ -49,7 +51,7 @@ object I18n {
      * 在 Application / Activity 的 attachBaseContext 中调用。
      */
     fun wrap(base: Context): Context {
-        val prefs = base.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
+        val prefs = base.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE)
         val raw = prefs.getString(KEY_APP_LANGUAGE, null)
         val pref = AppLanguage.entries.firstOrNull { it.name == raw } ?: AppLanguage.SYSTEM
         val system = base.resources.configuration.locales[0] ?: Locale.getDefault()
@@ -63,8 +65,6 @@ object I18n {
         return base.createConfigurationContext(config)
     }
 
-    const val SETTINGS_PREFS = "root_toolbox_settings"
-    const val KEY_APP_LANGUAGE = "app_language"
 }
 
 /** 静态文案翻译：英文缺失时回退中文原文。 */

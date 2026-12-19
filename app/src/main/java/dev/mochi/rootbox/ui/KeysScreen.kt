@@ -578,7 +578,8 @@ fun KeysScreen(
 private fun subtitleOf(item: KeyboxItem): String {
     val updated = item.updatedAt?.let { tf("%s 更新", formatDateTime(it)) } ?: T("更新时间未知")
     val expires = item.expiresAt?.let { tf("%s 到期", formatDate(it)) }
-    return if (expires != null) tf("%s，%s", updated, expires) else updated
+    // 日期文案较长（尤其英文）：拆成两行，避免在中文「更新」/英文 Expires 中间被截断。
+    return if (expires != null) "$updated\n$expires" else updated
 }
 
 /** 状态色条颜色：吊销/过期用错误色，可用用主题色，未知用描边色。 */

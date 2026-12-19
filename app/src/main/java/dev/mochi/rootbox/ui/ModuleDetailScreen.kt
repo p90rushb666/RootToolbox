@@ -61,12 +61,7 @@ fun ModuleDetailScreen(
     val refresh: () -> Unit = { viewModel.loadCatalog(force = true) }
 
     val openUrl: (String) -> Unit = { url ->
-        val ok = runCatching {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }.isSuccess
-        if (!ok) showToast(T("没有可打开链接的应用"))
+        if (!openExternalUrl(context, url)) showToast(T("没有可打开链接的应用"))
     }
     val openFile: (CatalogDownload) -> Unit = { f ->
         if (!openCatalogFile(context, f.path)) {

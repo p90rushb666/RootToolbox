@@ -1,6 +1,7 @@
 package dev.mochi.rootbox.core
 
 import android.content.Context
+import androidx.core.content.edit
 
 /** 到期提醒的持久化状态（仅本机；与 keybox 本身无关的调度信息）。 */
 data class ReminderState(
@@ -32,10 +33,10 @@ object KeyboxReminderStore {
     }
 
     fun save(context: Context, state: ReminderState) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putLong(KEY_EXPIRY, state.expiryAt)
-            .putString(KEY_FINGERPRINT, state.fingerprint)
-            .putString(KEY_NOTIFIED, state.notifiedDays.sorted().joinToString(","))
-            .apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putLong(KEY_EXPIRY, state.expiryAt)
+            putString(KEY_FINGERPRINT, state.fingerprint)
+            putString(KEY_NOTIFIED, state.notifiedDays.sorted().joinToString(","))
+        }
     }
 }

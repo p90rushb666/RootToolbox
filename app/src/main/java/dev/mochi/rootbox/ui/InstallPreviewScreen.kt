@@ -209,7 +209,7 @@ fun InstallPreviewScreen(
                 row(key = "index") {
                     MochiListRow(
                         title = T("索引状态"),
-                        subtitle = tf("三绿：%s", greenText(item.green, item.displayGreenDetail())),
+                        subtitle = tf("三绿：%s", greenPreviewText(item.green, item.displayGreenDetail())),
                         value = item.displayStatusLabel(),
                         destructive = item.status == KeyboxStatus.REVOKED,
                     )
@@ -324,10 +324,4 @@ fun InstallPreviewScreen(
             ),
         ),
     )
-}
-
-private fun greenText(rating: GreenRating, detail: String?): String = when (rating) {
-    GreenRating.THREE_GREEN -> T("是（来源评级 3/3）")
-    GreenRating.NOT_THREE -> tf("否（%s）", detail ?: T("来源评级不足 3/3"))
-    GreenRating.UNVERIFIED -> tf("未验证（%s）", detail ?: T("来源未提供评级"))
 }

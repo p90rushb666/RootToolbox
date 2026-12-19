@@ -72,13 +72,21 @@ object ModuleLoadChecker {
             )
         }
 
-        val body = result.out
-        fun flag(name: String): Boolean =
-            body.lineSequence().firstOrNull { it.startsWith("$name|") }?.substringAfter("|")?.trim() == "1"
+        return parseStatus(result.out, now)
+    }
 
-        fun text(name: String): String? =
-            body.lineSequence().firstOrNull { it.startsWith("$name|") }
-                ?.substringAfter("|")?.trim()?.takeIf { it.isNotEmpty() }
+    /** 纯解析：把脚本输出的 `KEY|value` 行转成状态（便于单元测试，不依赖 Root / Shell）。 */
+    internal fun parseStatus(body: String, now: Long = System.currentTimeMillis()): ModuleLoadStatus {
+        val lines = body.lineSequence()
+            .map { it.trimEnd('\r') }
+            .filter { it.contains('|') }
+            .associate { line ->
+                val name = line.substringBefore('|')
+                name to line.substringAfter('|').trim()
+            }
+
+        fun flag(name: String): Boolean = lines[name] == "1"
+        fun text(name: String): String? = lines[name]?.takeIf { it.isNotEmpty() }
 
         val tsInstalled = flag("TS_INSTALLED")
         val tsResidualConfig = !tsInstalled && flag("TS_CONFIG")

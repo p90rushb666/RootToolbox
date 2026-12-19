@@ -51,8 +51,7 @@ fun ModuleScreen(
             showToast(T("没有可复制的内容"))
             return
         }
-        val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        manager.setPrimaryClip(ClipData.newPlainText("RootToolbox", value))
+        copyPlainText(context, value)
         showToast(label)
     }
 

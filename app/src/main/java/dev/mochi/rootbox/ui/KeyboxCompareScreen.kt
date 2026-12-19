@@ -298,7 +298,7 @@ private fun sideOfEntry(item: KeyboxItem, detail: KeyboxDetail): CompareSide {
         earliestExpiry = meta.earliestExpiry ?: item.expiresAt,
         source = item.sourceTitle,
         status = item.displayStatusLabel(),
-        green = greenCompareText(item.green),
+        green = greenVerdictText(item.green),
         issued = rkp?.certificatesIssued?.let { tf("约 %s 张", it) },
         vbState = rkp?.vbStateLabel,
         patch = rkp?.patchLevelText,
@@ -341,12 +341,6 @@ private fun buildCompareRows(left: CompareSide, right: CompareSide): List<Compar
 )
 
 private fun certText(count: Int?): String = if (count != null && count > 0) tf("%s 张", count) else T("未知")
-
-private fun greenCompareText(rating: GreenRating): String = when (rating) {
-    GreenRating.THREE_GREEN -> T("能（三绿）")
-    GreenRating.NOT_THREE -> T("不能（非三绿）")
-    GreenRating.UNVERIFIED -> T("来源未评级")
-}
 
 private fun approvalCompareText(raw: String): String = when (raw.uppercase(Locale.US)) {
     "APPROVED" -> T("APPROVED（已批准）")

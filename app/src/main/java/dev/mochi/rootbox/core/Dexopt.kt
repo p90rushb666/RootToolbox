@@ -4,6 +4,7 @@ import dev.mochi.rootbox.i18n.T
 import dev.mochi.rootbox.i18n.tf
 
 import android.content.Context
+import androidx.core.content.edit
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import kotlinx.coroutines.CoroutineScope
@@ -366,11 +367,11 @@ object DexoptRunner {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private fun savePendingThreadsRestore(context: Context, original: String) {
-        pendingPrefs(context).edit().putString(KEY_PENDING_THREADS, original).apply()
+        pendingPrefs(context).edit { putString(KEY_PENDING_THREADS, original) }
     }
 
     private fun clearPendingThreadsRestore(context: Context) {
-        pendingPrefs(context).edit().remove(KEY_PENDING_THREADS).apply()
+        pendingPrefs(context).edit { remove(KEY_PENDING_THREADS) }
     }
 
     /**
@@ -429,11 +430,11 @@ object DexoptPrefs {
             ?: DexoptThreads.SYSTEM
 
     fun save(context: Context, scope: DexoptScope, mode: DexoptMode, threads: DexoptThreads) {
-        prefs(context).edit()
-            .putString("scope", scope.name)
-            .putString("mode", mode.name)
-            .putInt("threads", threads.value)
-            .apply()
+        prefs(context).edit {
+            putString("scope", scope.name)
+            putString("mode", mode.name)
+            putInt("threads", threads.value)
+        }
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
