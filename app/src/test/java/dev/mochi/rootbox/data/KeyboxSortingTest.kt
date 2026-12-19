@@ -56,12 +56,13 @@ class KeyboxSortingTest {
     }
 
     @Test
-    fun expirySortIsAscendingWithUnknownLast() {
+    fun latestExpirySortIsDescendingWithUnknownLast() {
         val noExpiry = item("zzz-none", expiresAt = null)
         val late = item("late", expiresAt = 5000L)
         val soon = item("soon", expiresAt = 1000L)
-        val sorted = listOf(noExpiry, late, soon).sortedWith(keyboxComparator(KeySort.EXPIRY, emptySet()))
-        assertEquals(listOf("soon", "late", "zzz-none"), sorted.map { it.name })
+        val sorted = listOf(noExpiry, late, soon)
+            .sortedWith(keyboxComparator(KeySort.LATEST_EXPIRY, emptySet()))
+        assertEquals(listOf("late", "soon", "zzz-none"), sorted.map { it.name })
     }
 
     @Test

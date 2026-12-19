@@ -2,16 +2,16 @@ package dev.mochi.rootbox.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -29,13 +30,13 @@ import androidx.compose.ui.unit.dp
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.KeyboxDetailState
-import dev.mochi.rootbox.data.GreenRating
 import dev.mochi.rootbox.data.KeyboxItem
 import dev.mochi.rootbox.data.KeyboxRepository
 import dev.mochi.rootbox.data.KeySort
 import dev.mochi.rootbox.data.KeyboxStatus
 import dev.mochi.rootbox.data.keyboxComparator
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toPersistentList
 import kotlinx.coroutines.delay
 import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiBarGroup
@@ -43,10 +44,12 @@ import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiChip
-import ui.feice.mochi.basic.MochiDialog
-import ui.feice.mochi.basic.MochiDialogAction
-import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiChipDefaults
+import ui.feice.mochi.basic.MochiChipGroup
+import ui.feice.mochi.basic.MochiDropdown
+import ui.feice.mochi.basic.MochiDropdownDefaults
 import ui.feice.mochi.basic.MochiEmptyState
+import ui.feice.mochi.basic.MochiItem
 import ui.feice.mochi.basic.MochiProgressBar
 import ui.feice.mochi.basic.MochiSearchBar
 import ui.feice.mochi.basic.MochiSegmentedControl
@@ -80,10 +83,9 @@ fun KeysScreen(
     var query by remember { mutableStateOf("") }
     // 筛选与排序（4B）：默认排序 = 收藏置顶 + 可用优先 + 最近更新在前。
     var sortMode by remember { mutableStateOf(KeySort.DEFAULT) }
+    var sortExpanded by remember { mutableStateOf(false) }
     var filterFavorite by remember { mutableStateOf(false) }
-    var filterThreeGreen by remember { mutableStateOf(false) }
     var filterRkp by remember { mutableStateOf(false) }
-    var showSortDialog by remember { mutableStateOf(false) }
     // 对比模式：在列表里勾选两条有下载来源的密钥后进入对比页。
     var compareMode by remember { mutableStateOf(false) }
     var compareSelected by remember { mutableStateOf(listOf<String>()) }
@@ -118,10 +120,9 @@ fun KeysScreen(
     val allItems = state.allItems
     val usableCount = allItems.count { it.usable }
     val favorites = state.keyboxFavorites
-    val hasActiveFilter = filterFavorite || filterThreeGreen || filterRkp
+    val hasActiveFilter = filterFavorite || filterRkp
     val clearFiltersAndQuery: () -> Unit = {
         filterFavorite = false
-        filterThreeGreen = false
         filterRkp = false
         query = ""
     }
@@ -135,7 +136,6 @@ fun KeysScreen(
     }
     val matchesFilters: (KeyboxItem) -> Boolean = { item ->
         (!filterFavorite || item.favoriteKey in favorites) &&
-            (!filterThreeGreen || item.green == GreenRating.THREE_GREEN) &&
             (!filterRkp || item.isRkp)
     }
     // 全局是否还有可见条目：筛选 / 搜索一个都没命中时只显示一块空态，而不是每个来源各一块。
@@ -237,29 +237,52 @@ fun KeysScreen(
             )
         }
 
-        // ---- 排序与筛选工具条：排序下拉 + 三个可组合的筛选胶囊 ----
+        // ---- 排序与筛选工具条：官方下拉排序按钮 + 可组合的筛选胶囊 ----
         item(key = "tools") {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                MochiChip(
-                    label = "排序：${sortMode.label}",
-                    selected = sortMode != KeySort.DEFAULT,
-                    onClick = { showSortDialog = true },
+            val chipColors = MochiChipDefaults.colors()
+            val sortColors = if (sortMode == KeySort.DEFAULT) {
+                MochiDropdownDefaults.dropdownColors(
+                    buttonColor = chipColors.container,
+                    buttonContentColor = chipColors.content,
                 )
+            } else {
+                MochiDropdownDefaults.dropdownColors(
+                    buttonColor = chipColors.selectedContainer,
+                    buttonContentColor = chipColors.selectedContent,
+                )
+            }
+            val sortItems = remember {
+                KeySort.entries.map { MochiItem(label = it.label) }.toPersistentList()
+            }
+            MochiChipGroup {
+                MochiDropdown(
+                    expanded = sortExpanded,
+                    onExpandedChange = { sortExpanded = it },
+                    items = sortItems,
+                    onItemClick = { index -> sortMode = KeySort.entries[index] },
+                    selectedIndex = KeySort.entries.indexOf(sortMode),
+                    colors = sortColors,
+                    buttonPadding = PaddingValues(horizontal = 14.dp),
+                    buttonMinHeight = MochiChipDefaults.Height,
+                ) {
+                    MochiLucideIcon("arrow-up-down", size = 16.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = sortMode.label,
+                        maxLines = 1,
+                        style = MochiTheme.textStyles.subhead.copy(fontWeight = FontWeight.Medium),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    MochiLucideIcon(
+                        "chevron-down",
+                        size = 14.dp,
+                        modifier = Modifier.rotate(if (sortExpanded) 180f else 0f),
+                    )
+                }
                 MochiChip(
                     label = "仅收藏",
                     selected = filterFavorite,
                     onClick = { filterFavorite = !filterFavorite },
-                )
-                MochiChip(
-                    label = "三绿",
-                    selected = filterThreeGreen,
-                    onClick = { filterThreeGreen = !filterThreeGreen },
                 )
                 MochiChip(
                     label = "仅 RKP",
@@ -572,28 +595,6 @@ fun KeysScreen(
         }
 
     }
-    }
-
-    // 排序方式选择弹窗
-    MochiDialog(
-        visible = showSortDialog,
-        onDismissRequest = { showSortDialog = false },
-        title = "排序方式",
-        actions = persistentListOf(
-            MochiDialogAction("取消", MochiDialogActionRole.Cancel) { showSortDialog = false },
-        ),
-    ) {
-        KeySort.entries.forEach { option ->
-            MochiListRow(
-                title = option.label,
-                subtitle = option.description,
-                checked = sortMode == option,
-                onClick = {
-                    sortMode = option
-                    showSortDialog = false
-                },
-            )
-        }
     }
 }
 

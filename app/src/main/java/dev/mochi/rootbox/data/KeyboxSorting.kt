@@ -5,7 +5,7 @@ import java.util.Locale
 /** 密钥库列表排序方式。 */
 enum class KeySort(val label: String, val description: String) {
     DEFAULT("默认排序", "收藏置顶，可用优先，最近更新在前"),
-    EXPIRY("最早到期", "即将到期的排前面"),
+    LATEST_EXPIRY("最晚到期", "到期时间越晚越靠前，无到期时间排最后"),
     UPDATED("最近更新", "按索引更新时间倒序"),
     NAME("名称", "按文件名 / 编号字母序"),
     BRAND("品牌", "按 RKP 设备品牌字母序"),
@@ -17,7 +17,7 @@ fun keyboxComparator(sort: KeySort, favorites: Set<String>): Comparator<KeyboxIt
     val secondary = when (sort) {
         KeySort.DEFAULT -> compareByDescending<KeyboxItem> { it.usable }
             .thenByDescending { it.updatedAt ?: 0L }
-        KeySort.EXPIRY -> compareBy<KeyboxItem> { it.expiresAt ?: Long.MAX_VALUE }
+        KeySort.LATEST_EXPIRY -> compareByDescending<KeyboxItem> { it.expiresAt ?: Long.MIN_VALUE }
             .thenByDescending { it.updatedAt ?: 0L }
         KeySort.UPDATED -> compareByDescending<KeyboxItem> { it.updatedAt ?: 0L }
         KeySort.NAME -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
