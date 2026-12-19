@@ -313,6 +313,7 @@ private fun HomeTab(
         when (route) {
             RouteHome -> HomeScreen(
                 state = state,
+                settings = settings,
                 viewModel = viewModel,
                 onOpenEnvironment = { nav.push(RouteEnvironment, from = SourceEnvironment) },
                 onOpenModule = { nav.push(RouteModule, from = SourceModule) },

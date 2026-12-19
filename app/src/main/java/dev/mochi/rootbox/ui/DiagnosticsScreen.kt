@@ -10,7 +10,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -301,11 +303,14 @@ fun DiagnosticsScreen(
         ) {
             row(key = "level-filter") {
                 Column(
-                    Modifier
+                    modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    MochiChipGroup {
+                    // 默认横向滚动的 ChipGroup 会为按压放大预留负边距，上下叠放时会互相压住；
+                    // 这里改为自动换行并去掉内边距，由外层 Column 统一控制间距。
+                    MochiChipGroup(wrap = true, contentPadding = PaddingValues(0.dp)) {
                         listOf(T("全部"), T("警告与错误"), T("仅错误")).forEachIndexed { index, label ->
                             MochiChip(
                                 label = label,
@@ -315,7 +320,7 @@ fun DiagnosticsScreen(
                         }
                     }
                     if (scopes.size > 1) {
-                        MochiChipGroup {
+                        MochiChipGroup(wrap = true, contentPadding = PaddingValues(0.dp)) {
                             MochiChip(
                                 label = T("全部来源"),
                                 selected = scopeFilter == null,

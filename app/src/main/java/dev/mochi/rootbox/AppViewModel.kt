@@ -346,7 +346,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val previous = localeSyncedLang
         localeSyncedLang = lang
         if (previous == null || previous == lang) return
-        _state.update { it.copy(message = null) }
+        // 状态里缓存了已翻译文案的字段（提示消息、keybox 错误、模块检测结论）必须清掉，
+        // 否则切换语言后重建界面仍会看到上一种语言的旧文本；进入对应页面时会按新语言重算。
+        _state.update { it.copy(message = null, currentError = null, moduleLoad = null) }
         if (started || _state.value.root != null) {
             refreshRoot()
             if (_state.value.attestation != null && !_state.value.attestationRunning) runAttestation()
@@ -417,6 +419,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     currentDetail = null,
                 )
             }
+            // 未授权时也刷新模块状态（给出当前语言下的原因），避免「重新检测」没有反馈。
+            checkModuleLoad()
             return
         }
         if (_state.value.scanning) return

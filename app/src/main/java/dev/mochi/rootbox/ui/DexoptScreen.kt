@@ -85,7 +85,10 @@ fun DexoptScreen(
     navigationIcon: @Composable () -> Unit,
     showToast: (String) -> Unit,
 ) {
-    LaunchedEffect(Unit) { viewModel.loadDexoptApps() }
+    // 首次打开可能是系统先弹出「读取应用列表」授权：等用户允许返回页面后重新枚举，
+    // 否则第一次枚举拿到的空列表 / 受限列表会一直留在界面上。
+    var resumedOnce by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { viewModel.loadDexoptApps(force = true) }
     // Root 就绪后，若无障碍保活被系统关闭，自动用 Root 重新开启（第一次仍由用户手动开启）。
     LaunchedEffect(state.root?.granted) {
         if (state.root?.granted == true) viewModel.autoEnableAccessibility()
@@ -111,7 +114,11 @@ fun DexoptScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) permissionTick++
+            if (event == Lifecycle.Event.ON_RESUME) {
+                permissionTick++
+                // 从系统授权弹窗 / 设置页回到本页时强制重扫，允许后列表立刻刷新。
+                if (resumedOnce) viewModel.loadDexoptApps(force = true) else resumedOnce = true
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -191,6 +198,26 @@ fun DexoptScreen(
                             color = scheme.outline,
                             modifier = Modifier.padding(top = 2.dp),
                         )
+                    } else {
+                        val hint = ui.error
+                            ?: if (ui.apps.isEmpty()) {
+                                T("没有读取到可编译的应用，请确认已允许读取应用列表权限后重试。")
+                            } else null
+                        if (hint != null) {
+                            Text(
+                                hint,
+                                style = MochiTheme.textStyles.footnote,
+                                color = if (ui.apps.isEmpty()) scheme.error else scheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                        if (ui.apps.isEmpty()) {
+                            MochiButton(
+                                onClick = { viewModel.loadDexoptApps(force = true) },
+                                style = MochiButtonStyle.Tonal,
+                                modifier = Modifier.padding(top = 8.dp),
+                            ) { Text(T("重新读取应用列表")) }
+                        }
                     }
                 }
             }

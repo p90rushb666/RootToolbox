@@ -1,17 +1,12 @@
 package dev.mochi.rootbox.ui
 
-import dev.mochi.rootbox.core.canPostNotifications
-
 import dev.mochi.rootbox.i18n.T
 import dev.mochi.rootbox.i18n.tf
 
-import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,7 +42,6 @@ import dev.mochi.rootbox.core.DeviceEnvironmentCollector
 import dev.mochi.rootbox.core.HealthAction
 import dev.mochi.rootbox.core.HealthChecker
 import dev.mochi.rootbox.core.HealthCheckItem
-import dev.mochi.rootbox.core.HealthInput
 import dev.mochi.rootbox.core.HealthReport
 import dev.mochi.rootbox.core.KeyboxExpiryPlanner
 import kotlinx.coroutines.delay
@@ -89,7 +83,6 @@ fun HealthScreen(
     var manualRefreshing by remember { mutableStateOf(false) }
     var manualWaitAttestation by remember { mutableStateOf(false) }
     var envText by remember { mutableStateOf<String?>(null) }
-    val notifGranted = remember(refreshTick) { canPostNotifications(context) }
 
     // 进入体检页时自动扫描一次备份：冷启动后还没打开过备份中心，不能一直停在「尚未扫描」。
     LaunchedEffect(state.rootChecking, state.root?.granted, state.backups) {
@@ -111,33 +104,7 @@ fun HealthScreen(
         ).toText()
     }
 
-    val report = remember(
-        state.root, state.rootChecking, state.scan, state.currentMeta, state.currentError,
-        state.keyboxLoading, state.attestation, state.attestationRunning, state.backups,
-        state.backupsLoading, state.revocationAt, state.revocationCount, state.expiryReminderNextAt,
-        settings.keyboxExpiryReminder, notifGranted, refreshTick,
-    ) {
-        HealthChecker.build(
-            HealthInput(
-                root = state.root,
-                rootChecking = state.rootChecking,
-                scan = state.scan,
-                currentMeta = state.currentMeta,
-                currentError = state.currentError,
-                keyboxLoading = state.keyboxLoading,
-                attestation = state.attestation,
-                attestationRunning = state.attestationRunning,
-                backups = state.backups,
-                backupsLoading = state.backupsLoading,
-                revocationAt = state.revocationAt,
-                revocationCount = state.revocationCount,
-                reminderEnabled = settings.keyboxExpiryReminder,
-                reminderNextAt = state.expiryReminderNextAt,
-                notificationsGranted = notifGranted,
-                now = System.currentTimeMillis(),
-            ),
-        )
-    }
+    val report = rememberHealthReport(state, settings, refreshKey = refreshTick)
     val reportText = remember(report, envText) { HealthChecker.toText(report, envText) }
     // 进度提示只跟随本轮体检能确定结束的状态：认证检测在无网络环境可能很久才超时，
     // 首次进入不拿它当阻塞条件；手动重新体检时只等本轮新发起的认证，并设最长等待上限。

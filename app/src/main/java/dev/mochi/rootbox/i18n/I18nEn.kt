@@ -58,7 +58,10 @@ object I18nEn {
         "%s 更新" to "Updated %s",
         "%s 条日志" to "%s log entries",
         "%s 类，%s 个软件与模块" to "%s categories, %s apps & modules",
+        "%s 运行中" to "%s running",
         "%s 需要人机验证，请用浏览器打开" to "%s requires human verification; open it in a browser",
+        "%s 项异常" to "%s critical",
+        "%s 项注意" to "%s warnings",
         "%s。\n%s" to "%s.\n%s",
         "%s。未对设备做任何修改。" to "%s. No changes were made to the device.",
         "%s（%s）" to "%s (%s)",
@@ -159,6 +162,7 @@ object I18nEn {
         "Tricky Store 与 Oh My Keymint 只能同时运行一个；改动模块或 keybox 后通常需要重启设备。" to "Only one of Tricky Store and Oh My Keymint can run at a time; changing modules or the keybox usually requires a reboot.",
         "Tricky Store 与 Oh My Keymint 同时在运行。两者都会改写 KeyMint，请停用或卸载其中一个模块后重启设备。" to "Tricky Store and Oh My Keymint are both running. Both modify KeyMint; disable or uninstall one module and reboot.",
         "Tricky Store 与 Oh My Keymint 同时在运行，请只保留一个并重启。" to "Tricky Store and Oh My Keymint are both running; keep only one and reboot.",
+        "Tricky Store 与 Oh My Keymint 同时在运行，请只保留一个并重启设备。" to "Tricky Store and Oh My Keymint are both running. Keep only one and reboot.",
         "Tricky Store 正在接管密钥服务。" to "Tricky Store is handling the key service.",
         "Tricky Store 运行时目录" to "Tricky Store runtime directory",
         "Tricky Store%s 已安装，已自动写入它的 keybox.xml" to "Tricky Store%s is installed; its keybox.xml has been selected as the write target",
@@ -265,6 +269,7 @@ object I18nEn {
         "仅供查看" to "Read-only",
         "仅收藏" to "Favorites",
         "仅查看，不写入" to "View only; not writing",
+        "仅残留配置" to "Residual config only",
         "仅错误" to "Errors only",
         "仅错误与警告" to "Errors & warnings only",
         "仍存在：%s" to "Still present: %s",
@@ -274,6 +279,7 @@ object I18nEn {
         "从该密钥的证书开始，每个证书均由链中下一个证书签名，到根证书为止。" to "Starting from this key's certificate, each certificate is signed by the next one in the chain up to the root.",
         "仓库" to "Repository",
         "仓库或 Release 不存在" to "Repository or Release not found",
+        "体检中…" to "Checking…",
         "作者" to "Author",
         "使用此路径" to "Use this path",
         "使用者" to "Subject",
@@ -305,15 +311,15 @@ object I18nEn {
         "关闭" to "Close",
         "关闭引导" to "Close onboarding",
         "其他 / 未知" to "Other / unknown",
+    )
+
+    private fun part2(): Map<String, String> = mapOf(
         "其他检查（%s）" to "Other checks (%s)",
         "其他路径" to "Other path",
         "其余关键项与替换前一致" to "Other key items match the pre-replacement state",
         "兼容 GMS 的设备可以使用由 Google 签名的认证密钥。" to "GMS-compatible devices can use attestation keys signed by Google.",
         "内容" to "Content",
         "内容与设备上现有文件完全一致，替换不会改变任何东西。" to "The content is identical to the file already on the device; replacing will not change anything.",
-    )
-
-    private fun part2(): Map<String, String> = mapOf(
         "内核" to "Kernel",
         "内置" to "Built-in",
         "写入 Oh My Keymint" to "Write to Oh My Keymint",
@@ -608,15 +614,15 @@ object I18nEn {
         "已清空 %s 个文件" to "Cleared %s files",
         "已禁用" to "Disabled",
         "已编译的应用记录会被清除，下次需要重新开始。" to "Records of compiled apps will be cleared; you'll need to start over next time.",
+    )
+
+    private fun part3(): Map<String, String> = mapOf(
         "已获得 root shell" to "Root shell acquired",
         "已被 Google 吊销" to "Revoked by Google",
         "已解锁" to "Unlocked",
         "已识别" to "Detected",
         "已读取，但未找到到期时间" to "Read, but no expiry time found",
         "已读取，未找到到期时间" to "Read; no expiry time found",
-    )
-
-    private fun part3(): Map<String, String> = mapOf(
         "已过期" to "Expired",
         "已过期（%s）" to "Expired (%s)",
         "已锁定" to "Locked",
@@ -660,6 +666,7 @@ object I18nEn {
         "待确认" to "Pending confirmation",
         "待确认：吊销状态未校验" to "Pending: revocation status not checked",
         "待重启" to "Pending reboot",
+        "待重启生效：%s" to "Takes effect after reboot: %s",
         "待重启的模块更新目录" to "Module update directory pending reboot",
         "必须是绝对路径" to "Must be an absolute path",
         "快速" to "Quick",
@@ -840,6 +847,7 @@ object I18nEn {
         "未命中吊销记录，但列表已过期（%s 天前更新），建议获取最新吊销列表" to "No revocation match, but the list is stale (updated %s days ago). Fetch the latest revocation list.",
         "未声明" to "Not declared",
         "未安装" to "Not installed",
+        "未安装密钥模块" to "No key module installed",
         "未开启" to "Off",
         "未扫描" to "Not scanned",
         "未找到 su 命令，设备可能未 Root。" to "su command not found; the device may not be rooted.",
@@ -855,6 +863,7 @@ object I18nEn {
         "未检测到" to "Not detected",
         "未检测到 Tricky Store 或 Oh My Keymint" to "No Tricky Store or Oh My Keymint detected",
         "未检测到模块目录" to "No module directory detected",
+        "未检测到运行中的密钥服务" to "No key service running",
         "未检测，点开开始" to "Not checked; tap to start",
         "未生效" to "Not yet valid",
         "未知" to "Unknown",
@@ -908,6 +917,9 @@ object I18nEn {
         "查询失败" to "Query failed",
         "查询失败：%s" to "Query failed: %s",
         "查询版本 %s/%s" to "Querying version %s/%s",
+    )
+
+    private fun part4(): Map<String, String> = mapOf(
         "校验 SHA-256、证书链与 RKP 字段，不通过不允许写入" to "Checks SHA-256, certificate chain and RKP fields; no write if validation fails",
         "校验写入结果" to "Verifying written result",
         "校验失败" to "Verification failed",
@@ -917,9 +929,6 @@ object I18nEn {
         "校验未通过，无法替换" to "Validation failed; cannot replace",
         "校验通过" to "Verified",
         "校验通过（列表更新于 %s，共 %s 条）" to "Verified (list updated at %s, %s entries)",
-    )
-
-    private fun part4(): Map<String, String> = mapOf(
         "校验通过：结构与证书解析正常，SHA-256 %s。" to "Validation passed: structure and certificates parsed correctly, SHA-256 %s.",
         "根证书" to "Root certificate",
         "根证书不是 Google 认证根，无法确认这是设备的 Google 密钥。" to "The root is not a Google attestation root; cannot confirm this is the device's Google key.",
@@ -950,6 +959,7 @@ object I18nEn {
         "模块&软件下载" to "Modules & apps",
         "模块与当前 keybox" to "Modules & current keybox",
         "模块安装目录" to "Module install directory",
+        "模块已禁用" to "Module disabled",
         "模块更新" to "Module updates",
         "模块未安装，仅残留配置目录" to "Module not installed; only a config directory remains",
         "模块未提供 updateJson，无法自动检查更新" to "Module did not provide updateJson; cannot check for updates automatically",
@@ -1026,6 +1036,7 @@ object I18nEn {
         "没有符合条件的密钥" to "No keyboxes match the criteria",
         "没有符合筛选的日志" to "No logs match the filter",
         "没有解析到可读的证书" to "No readable certificate parsed",
+        "没有读取到可编译的应用，请确认已允许读取应用列表权限后重试。" to "No compilable apps loaded. Make sure app list access is allowed, then try again.",
         "没有通知权限时提醒无法送达，到设置里开启通知权限。" to "Reminders cannot be delivered without notification permission. Enable it in Settings.",
         "没有通知权限，编译进度只能在应用内查看" to "Without notification permission, compile progress is only visible in the app",
         "没有需要处理的项" to "Nothing needs action",
@@ -1052,6 +1063,7 @@ object I18nEn {
         "清除记录" to "Clear records",
         "点下方按钮手动检查" to "Tap the button below to check manually",
         "点击下方「重新检测」" to "Tap Check again below",
+        "点击下方「重新检测」开始" to "Tap “Check again” below to start",
         "点击查看" to "Tap to view",
         "点击进入" to "Tap to open",
         "点右上角刷新按钮，或回到首页点「检测」开始。" to "Tap the refresh button at top right, or go back to Home and tap Check to start.",
@@ -1208,6 +1220,9 @@ object I18nEn {
         "设备来源：%s" to "Device source: %s",
         "设备环境" to "Device environment",
         "设备类型：%s" to "Device type: %s",
+    )
+
+    private fun part5(): Map<String, String> = mapOf(
         "设备预配时上报的系统安全补丁级别" to "System security patch level reported at provisioning",
         "设置" to "Settings",
         "证书" to "Certificates",
@@ -1218,11 +1233,9 @@ object I18nEn {
         "证书已过期" to "Certificate expired",
         "证书数量" to "Certificates",
         "证书数：%s → %s" to "Certificates: %s → %s",
+        "证书未声明到期时间" to "No expiry in certificate",
         "证书未生效" to "Certificate not yet valid",
         "证书签发时设备上报的 Verified Boot 状态；orange 表示 Bootloader 已解锁" to "Verified Boot state reported by the device when the certificate was issued; orange means bootloader unlocked",
-    )
-
-    private fun part5(): Map<String, String> = mapOf(
         "证书里没有 KeyDescription 认证扩展：设备可能只提供软件证书。" to "The certificate has no KeyDescription attestation extension; the device may only provide a software certificate.",
         "证书里没有找到 RKP Provisioning Information 扩展，可能是传统 Hardware keybox。" to "No RKP Provisioning Information extension found in the certificate; this may be a legacy Hardware keybox.",
         "证书链" to "Certificate chain",
@@ -1335,6 +1348,7 @@ object I18nEn {
         "重新检测一次；若仍失败，请核对替换的 keybox 是否完整，并在「密钥检测」页查看完整明细。" to "Check again; if it still fails, verify the replaced keybox is intact and view full details on the Key Attestation page.",
         "重新请求 Root 授权" to "Request Root access again",
         "重新读取" to "Read again",
+        "重新读取应用列表" to "Reload app list",
         "重试" to "Retry",
         "链 %s · %s · %s 张" to "Chain %s · %s · %s certs",
         "问题反馈" to "Feedback",

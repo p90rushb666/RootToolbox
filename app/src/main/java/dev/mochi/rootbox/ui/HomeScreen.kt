@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -54,8 +55,11 @@ import kotlin.math.roundToInt
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.core.AttestationVerdict
+import dev.mochi.rootbox.core.CheckTone
 import dev.mochi.rootbox.core.DiagLog
+import dev.mochi.rootbox.data.AppSettings
 import kotlinx.coroutines.delay
+import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.basic.Text
@@ -97,6 +101,7 @@ private const val DayMillis = 86_400_000L
 @Composable
 fun HomeScreen(
     state: AppState,
+    settings: AppSettings,
     viewModel: AppViewModel,
     onOpenEnvironment: () -> Unit,
     onOpenModule: () -> Unit,
@@ -120,6 +125,16 @@ fun HomeScreen(
     val libraryRefresh: (suspend () -> Unit)? = if (canScroll) ({ viewModel.refreshAll() }) else null
     val cardColor = MochiListDefaults.colors().container
     val cardCorner = MochiListDefaults.SectionCorner
+    // 冷启动自动体检：除了 Root / 模块 / 认证 / 吊销列表外，备份状态也要一并扫一次，
+    // 否则首页胶囊会一直停在「待确认」。体检报告与体检页共用同一个构建入口。
+    LaunchedEffect(state.rootChecking, state.root?.granted, state.backups) {
+        if (!state.rootChecking && state.root?.granted == true &&
+            state.backups == null && !state.backupsLoading
+        ) {
+            viewModel.loadBackups()
+        }
+    }
+    val healthReport = rememberHealthReport(state, settings)
 
     ShortContentPullRefresh(
         enabled = !canScroll,
@@ -146,6 +161,63 @@ fun HomeScreen(
         onRefresh = libraryRefresh,
         listState = listState,
     ) {
+        // 一键体检小胶囊：放在顶栏「刷新 / 关于」下方、有效期圆环卡片上方；
+        // 冷启动后自动汇总状态，红点 = 有严重问题，黄点 = 有注意项，绿点 = 一切正常。
+        item(key = "health-capsule") {
+            val checking = state.rootChecking || state.scanning || state.keyboxLoading || state.backupsLoading
+            val tone = when {
+                checking -> scheme.outline
+                healthReport.overall == CheckTone.BAD -> StateRed
+                healthReport.overall == CheckTone.WARN || healthReport.overall == CheckTone.UNKNOWN -> StateAmber
+                else -> StateGreen
+            }
+            val statusText = when {
+                checking -> T("体检中…")
+                healthReport.overall == CheckTone.BAD -> tf("%s 项异常", healthReport.badCount)
+                healthReport.overall == CheckTone.WARN -> tf("%s 项注意", healthReport.warnCount)
+                healthReport.overall == CheckTone.OK -> T("一切正常")
+                else -> T("待确认")
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 2.dp, bottom = 10.dp),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                Row(
+                    Modifier
+                        .mochiNavSource(SourceHealth, 18.dp, cardColor)
+                        .clip(CircleShape)
+                        .background(cardColor)
+                        .clickable { onOpenHealth() }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (checking) {
+                        MochiActivityIndicator(size = 12.dp)
+                    } else {
+                        Box(
+                            Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(tone),
+                        )
+                    }
+                    Text(
+                        T("一键体检"),
+                        style = textStyles.footnote.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                    Text(
+                        statusText,
+                        style = textStyles.footnote,
+                        color = if (checking) scheme.onSurfaceVariant else tone,
+                    )
+                }
+            }
+        }
+
         // Root 权限 + 当前 keybox 合并成一张卡片：右侧圆环显示剩余有效期百分比，左下倒计时精确到秒。
         item(key = "env-card") {
             val meta = state.currentMeta
@@ -359,19 +431,6 @@ fun HomeScreen(
                         }
                     }
                 }
-            }
-        }
-
-        // 一键体检：汇总当前环境的关键状态，点开看健康灯与待办。
-        item(key = "health-entry") {
-            MochiListCard(modifier = Modifier.mochiNavSource(SourceHealth, cardCorner, cardColor)) {
-                MochiListRow(
-                    title = T("一键体检"),
-                    subtitle = T("Root、密钥模块、keybox、认证、备份与提醒状态汇总"),
-                    leading = { MochiLucideIcon("stethoscope") },
-                    chevron = true,
-                    onClick = onOpenHealth,
-                )
             }
         }
 

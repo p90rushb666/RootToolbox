@@ -3,25 +3,35 @@ package dev.mochi.rootbox.ui
 import dev.mochi.rootbox.i18n.T
 import dev.mochi.rootbox.i18n.tf
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
+import dev.mochi.rootbox.core.ModuleLoadStatus
+import dev.mochi.rootbox.core.ModuleInfo
+import kotlinx.coroutines.delay
 import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonDefaults
@@ -29,12 +39,20 @@ import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiLucideIcon
+import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListRow
-import ui.feice.mochi.list.MochiListStatusChip
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
 import ui.feice.mochi.theme.MochiTheme
 
+private val ModuleGreen = Color(0xFF239A68)
+private val ModuleAmber = Color(0xFFCE912B)
+private val ModuleRed = Color(0xFFD65050)
+
+/**
+ * 模块页：顶部一张状态卡（谁在接管 + TS / OMK 两个模块小卡片 + 重新检测），
+ * 下方只保留当前 keybox 的关键信息与管理入口。
+ */
 @Composable
 fun ModuleScreen(
     state: AppState,
@@ -63,12 +81,13 @@ fun ModuleScreen(
     val module = state.scan?.module
     val omk = state.scan?.omk
     val meta = state.currentMeta
-    val candidates = state.scan?.candidates.orEmpty()
     val load = state.moduleLoad
     val backupCount = state.backups?.entries?.size
 
     val tsInstalled = load?.tsInstalled ?: (module?.installed == true)
     val omkInstalled = load?.omkInstalled ?: (omk != null)
+    val busy = state.scanning || state.moduleLoadChecking
+
     MochiLazyCompactTitleScaffold(
         // 只装 OMK 的用户不该看到「Tricky Store」，两者都装时也要一眼看清是谁在接管。
         title = when {
@@ -80,215 +99,60 @@ fun ModuleScreen(
         subtitle = T("模块与当前 keybox"),
         navigationIcon = navigationIcon,
     ) {
-        mochiListSection(
-            key = "module",
-            header = T("模块"),
-            footer = T("Tricky Store 与 Oh My Keymint 只能同时运行一个；改动模块或 keybox 后通常需要重启设备。"),
-        ) {
-            row(key = "status") {
-                val scheme = MochiTheme.colorScheme
-                val checking = state.moduleLoadChecking && load == null
-                val chip = when {
-                    checking -> T("检测中")
-                    load == null -> T("未检测")
-                    else -> load.headline
-                }
-                MochiListRow(
-                    title = T("运行状态"),
-                    subtitle = when {
-                        checking -> T("正在检测运行中的密钥服务…")
-                        load == null -> T("点击下方「重新检测」")
-                        else -> load.detail
-                    },
-                    value = when {
-                        checking -> T("检测中")
-                        load == null -> "—"
-                        load.tsRunning && load.omkRunning -> "TS + OMK"
-                        load.tsRunning -> "Tricky Store"
-                        load.omkRunning -> "Oh My Keymint"
-                        load.headline == T("未安装") -> T("未安装")
-                        load.headline == T("已禁用") -> T("已禁用")
-                        load.headline == T("状态未知") -> "—"
-                        else -> T("未运行")
-                    },
-                    destructive = load?.conflict == true,
-                    status = {
-                        MochiListStatusChip(
-                            text = chip,
-                            containerColor = when {
-                                checking || load == null -> scheme.surfaceVariant
-                                load.conflict -> scheme.errorContainer
-                                load.tsRunning || load.omkRunning -> scheme.primaryContainer
-                                load.headline == T("未运行") || load.headline == T("已禁用") -> scheme.tertiaryContainer
-                                else -> scheme.surfaceVariant
-                            },
-                            contentColor = when {
-                                checking || load == null -> scheme.onSurfaceVariant
-                                load.conflict -> scheme.onErrorContainer
-                                load.tsRunning || load.omkRunning -> scheme.onPrimaryContainer
-                                load.headline == T("未运行") || load.headline == T("已禁用") -> scheme.onTertiaryContainer
-                                else -> scheme.onSurfaceVariant
-                            },
-                        )
-                    },
-                )
-            }
-            if (load?.conflict == true) {
-                row(key = "conflict") {
-                    MochiListRow(
-                        title = T("检测到运行冲突"),
-                        subtitle = T("Tricky Store 与 Oh My Keymint 同时在运行。两者都会改写 KeyMint，请停用或卸载其中一个模块后重启设备。"),
-                        destructive = true,
-                        leading = { MochiLucideIcon("circle-exclamation-point") },
-                    )
-                }
-            }
-            if (load?.pendingReboot == true) {
-                row(key = "pending-reboot") {
-                    MochiListRow(
-                        title = T("有未生效的模块更新"),
-                        subtitle = tf("%s 存在待重启生效的文件，重启后才会加载。", load.pendingModules.joinToString(T("、"))),
-                        value = T("待重启"),
-                        leading = { MochiLucideIcon("rotate-cw") },
-                    )
-                }
-            }
-            row(key = "ts") {
-                val installed = load?.tsInstalled ?: (module?.installed == true)
-                val enabled = load?.tsEnabled ?: true
-                val running = load?.tsRunning == true
-                val version = load?.tsVersion ?: module?.version
-                MochiListRow(
-                    title = "Tricky Store",
-                    subtitle = when {
-                        !installed -> if (load?.tsResidualConfig == true) {
-                            T("模块未安装，仅残留配置目录")
-                        } else {
-                            T("未检测到模块目录")
-                        }
-                        !enabled -> T("存在 disable / remove 标记")
-                        else -> version?.let { "v$it" } ?: module?.moduleName ?: T("已安装")
-                    },
-                    value = when {
-                        running -> T("运行中")
-                        !installed -> T("未安装")
-                        !enabled -> T("已禁用")
-                        else -> T("未运行")
-                    },
-                    destructive = running && load?.conflict == true,
-                )
-            }
-            row(key = "rescan") {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    val busy = state.scanning || state.moduleLoadChecking
-                    MochiButton(
-                        onClick = { viewModel.rescan() },
-                        style = MochiButtonStyle.Tonal,
-                        enabled = !busy,
-                    ) {
-                        if (busy) {
-                            MochiActivityIndicator(size = 18.dp)
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text(if (busy) T("检测中…") else T("重新检测"))
-                    }
-                }
-            }
-        }
-
-        mochiListSection(
-            key = "backups",
-            header = T("备份"),
-            footer = T("替换 keybox 时留下的 .bak 文件，可预览、恢复或清理。"),
-        ) {
-            row(key = "entry") {
-                MochiListRow(
-                    title = T("备份中心"),
-                    subtitle = when {
-                        state.root?.granted != true -> T("需要 Root 权限才能读取 /data/adb")
-                        state.backupsLoading -> T("正在扫描…")
-                        backupCount == null -> T("点击查看")
-                        backupCount == 0 -> T("没有备份文件")
-                        else -> tf("共 %s 个备份", backupCount)
-                    },
-                    value = T("点击进入"),
-                    chevron = true,
-                    leading = { MochiLucideIcon("archive") },
-                    onClick = onOpenBackups,
-                )
-            }
-        }
-
-        mochiListSection(
-            key = "target",
-            header = T("替换目标"),
-            footer = T("所有下载都会写入这个路径，替换前自动备份。"),
-        ) {
-            row(key = "path") {
-                MochiListRow(
-                    title = "keybox.xml",
-                    subtitle = state.targetPath ?: T("尚未确定"),
-                    value = T("更改"),
-                    chevron = true,
-                    onClick = onOpenTargets,
-                )
-            }
-            row(key = "candidates") {
-                MochiListRow(
-                    title = T("候选路径"),
-                    subtitle = if (candidates.isEmpty()) T("未发现现有文件") else candidates.first().path,
-                    value = tf("%s 个", candidates.size),
-                )
-            }
+        item(key = "hero") {
+            ModuleHeroCard(
+                load = load,
+                module = module,
+                omk = omk,
+                busy = busy,
+                onRescan = { viewModel.rescan() },
+            )
         }
 
         mochiListSection(
             key = "current",
-            header = T("当前密钥"),
+            header = T("当前 keybox"),
             footer = if (meta?.valid == false) T("当前文件结构不完整，建议换一个有效密钥。") else null,
         ) {
             if (meta == null) {
                 row(key = "none") {
                     MochiListRow(
-                        title = T("尚未读取"),
+                        title = if (state.keyboxLoading || state.scanning) T("正在读取…") else T("未读取到当前 keybox"),
                         subtitle = state.currentError ?: T("获得 Root 权限后会自动读取"),
                         destructive = state.currentError != null,
+                        leading = { MochiLucideIcon("info") },
                     )
                 }
             } else {
-                row(key = "device") {
+                row(key = "expiry") {
+                    val expiry = meta.earliestExpiry
+                    val now by produceState(System.currentTimeMillis(), expiry) {
+                        if (expiry == null) return@produceState
+                        while (true) {
+                            delay(1_000)
+                            value = System.currentTimeMillis()
+                        }
+                    }
+                    val remaining = expiry?.let { it - now } ?: 0L
+                    val expired = expiry != null && remaining <= 0L
                     MochiListRow(
-                        title = "DeviceID",
-                        subtitle = meta.deviceId ?: T("未声明"),
-                        trailing = {
-                            MochiIconButton(
-                                onClick = { copyValue(meta.deviceId.orEmpty(), T("已复制 DeviceID")) },
-                                style = MochiButtonStyle.Tonal,
-                                size = MochiButtonDefaults.IconSizeSmall,
-                            ) { MochiLucideIcon("copy", contentDescription = T("复制 DeviceID")) }
+                        title = T("最早到期"),
+                        subtitle = when {
+                            expiry == null -> T("证书未声明到期时间")
+                            expired -> tf("已于 %s 过期", formatDate(expiry))
+                            else -> countdownText(remaining)
                         },
+                        value = expiry?.let { formatDate(it) } ?: "—",
+                        destructive = expired,
                     )
                 }
                 row(key = "source") {
                     val brand = meta.rkpBrand
                     if (brand != null) {
-                        val accent = Color(brand.color)
                         MochiListRow(
                             title = T("设备来源"),
                             subtitle = meta.rkpManufacturer,
-                            status = {
-                                StatusPill(
-                                    text = brand.name,
-                                    containerColor = accent.copy(alpha = 0.16f),
-                                    contentColor = accent,
-                                    compact = true,
-                                )
-                            },
+                            status = { RkpBrandPill(brand = brand) },
                         )
                     } else {
                         MochiListRow(
@@ -305,14 +169,21 @@ fun ModuleScreen(
                         value = tf("%s 张", meta.certificateCount),
                     )
                 }
-                row(key = "expiry") {
-                    MochiListRow(T("最早到期"), value = meta.expiryText())
-                }
-                row(key = "size") {
-                    MochiListRow(T("文件大小"), value = formatBytes(meta.size.toLong()))
+                row(key = "device") {
+                    MochiListRow(
+                        title = "DeviceID",
+                        subtitle = meta.deviceId ?: T("未声明"),
+                        trailing = {
+                            MochiIconButton(
+                                onClick = { copyValue(meta.deviceId.orEmpty(), T("已复制 DeviceID")) },
+                                style = MochiButtonStyle.Tonal,
+                                size = MochiButtonDefaults.IconSizeSmall,
+                            ) { MochiLucideIcon("copy", contentDescription = T("复制 DeviceID")) }
+                        },
+                    )
                 }
                 row(key = "sha") {
-                    // MochiListRow 的副标题是单行省略，64 位哈希会被截断，这里单独用可换行的等宽文本。
+                    // 64 位哈希单行会被截断，这里单独用可换行的等宽文本。
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -338,5 +209,269 @@ fun ModuleScreen(
                 }
             }
         }
+
+        mochiListSection(key = "manage", header = T("管理")) {
+            row(key = "backups") {
+                MochiListRow(
+                    title = T("备份中心"),
+                    subtitle = when {
+                        state.root?.granted != true -> T("需要 Root 权限才能读取 /data/adb")
+                        state.backupsLoading -> T("正在扫描…")
+                        backupCount == null -> T("点击查看")
+                        backupCount == 0 -> T("没有备份文件")
+                        else -> tf("共 %s 个备份", backupCount)
+                    },
+                    chevron = true,
+                    leading = { MochiLucideIcon("archive") },
+                    onClick = onOpenBackups,
+                )
+            }
+            row(key = "target") {
+                MochiListRow(
+                    title = T("替换目标"),
+                    subtitle = state.targetPath ?: T("尚未确定"),
+                    value = T("更改"),
+                    chevron = true,
+                    onClick = onOpenTargets,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModuleHeroCard(
+    load: ModuleLoadStatus?,
+    module: ModuleInfo?,
+    omk: ModuleInfo?,
+    busy: Boolean,
+    onRescan: () -> Unit,
+) {
+    val scheme = MochiTheme.colorScheme
+    val textStyles = MochiTheme.textStyles
+    val checking = busy && load == null
+    val tsRunning = load?.tsRunning == true
+    val omkRunning = load?.omkRunning == true
+    val conflict = load?.conflict == true
+    val installedAny = load?.tsInstalled == true || load?.omkInstalled == true
+    val accent = when {
+        conflict -> ModuleRed
+        tsRunning || omkRunning -> ModuleGreen
+        load == null -> scheme.outline
+        installedAny -> ModuleAmber
+        else -> scheme.outline
+    }
+    val title = when {
+        checking -> T("正在检测…")
+        load == null -> T("尚未检测")
+        conflict -> T("运行冲突")
+        tsRunning -> tf("%s 运行中", "Tricky Store")
+        omkRunning -> tf("%s 运行中", "Oh My Keymint")
+        !load.tsInstalled && !load.omkInstalled -> T("未安装密钥模块")
+        load.headline == T("已禁用") -> T("模块已禁用")
+        else -> T("未检测到运行中的密钥服务")
+    }
+    val subtitle = when {
+        checking -> T("正在检测运行中的密钥服务…")
+        load == null -> T("点击下方「重新检测」开始")
+        else -> load.detail
+    }
+
+    MochiListCard {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(MochiTheme.shapes.medium)
+                        .background(accent.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (busy) {
+                        MochiActivityIndicator(size = 22.dp)
+                    } else {
+                        MochiLucideIcon(
+                            if (conflict) "circle-exclamation-point" else "shield-check",
+                            tint = accent,
+                            size = 24.dp,
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        title,
+                        style = textStyles.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        subtitle,
+                        style = textStyles.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+                if (busy) {
+                    StatusPill(
+                        text = T("检测中"),
+                        containerColor = scheme.surfaceVariant,
+                        contentColor = scheme.onSurfaceVariant,
+                    )
+                } else if (load != null) {
+                    StatusPill(
+                        text = load.headline,
+                        containerColor = accent.copy(alpha = 0.16f),
+                        contentColor = accent,
+                    )
+                }
+            }
+
+            if (conflict) {
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(MochiTheme.shapes.medium)
+                        .background(scheme.errorContainer)
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MochiLucideIcon(
+                        "triangle-exclamation-point",
+                        tint = scheme.onErrorContainer,
+                        size = 16.dp,
+                    )
+                    Text(
+                        T("Tricky Store 与 Oh My Keymint 同时在运行，请只保留一个并重启设备。"),
+                        style = textStyles.footnote,
+                        color = scheme.onErrorContainer,
+                    )
+                }
+            }
+            if (load?.pendingReboot == true) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    MochiLucideIcon("rotate-cw", tint = scheme.onSurfaceVariant, size = 14.dp)
+                    Text(
+                        tf("待重启生效：%s", load.pendingModules.joinToString(T("、"))),
+                        style = textStyles.footnote,
+                        color = scheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ModuleTile(
+                    modifier = Modifier.weight(1f),
+                    name = "Tricky Store",
+                    version = load?.tsVersion ?: module?.version,
+                    installed = load?.tsInstalled ?: (module?.installed == true),
+                    enabled = load?.tsEnabled ?: true,
+                    running = tsRunning,
+                    residual = load?.tsResidualConfig == true,
+                    conflict = conflict,
+                )
+                ModuleTile(
+                    modifier = Modifier.weight(1f),
+                    name = "Oh My Keymint",
+                    version = load?.omkVersion ?: omk?.version,
+                    installed = load?.omkInstalled ?: (omk != null),
+                    enabled = load?.omkEnabled ?: true,
+                    running = omkRunning,
+                    residual = false,
+                    conflict = conflict,
+                )
+            }
+
+            Spacer(Modifier.height(14.dp))
+            MochiButton(
+                onClick = onRescan,
+                style = MochiButtonStyle.Tonal,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                if (busy) {
+                    MochiActivityIndicator(size = 16.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(if (busy) T("检测中…") else T("重新检测"))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModuleTile(
+    name: String,
+    version: String?,
+    installed: Boolean,
+    enabled: Boolean,
+    running: Boolean,
+    residual: Boolean,
+    conflict: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MochiTheme.colorScheme
+    val textStyles = MochiTheme.textStyles
+    val dot = when {
+        running && conflict -> ModuleRed
+        running -> ModuleGreen
+        installed && enabled -> ModuleAmber
+        else -> scheme.outline
+    }
+    val stateText = when {
+        running -> T("运行中")
+        !installed -> if (residual) T("仅残留配置") else T("未安装")
+        !enabled -> T("已禁用")
+        else -> T("已安装")
+    }
+    Column(
+        modifier
+            .clip(MochiTheme.shapes.large)
+            .background(scheme.surfaceVariant.copy(alpha = 0.5f))
+            .padding(12.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(dot),
+            )
+            Text(
+                name,
+                style = textStyles.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            stateText,
+            style = textStyles.footnote.copy(fontWeight = FontWeight.SemiBold),
+            color = dot,
+        )
+        Text(
+            version?.let { "v$it" } ?: "—",
+            style = textStyles.footnote,
+            color = scheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 1.dp),
+        )
     }
 }
