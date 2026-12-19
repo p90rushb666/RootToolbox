@@ -203,6 +203,7 @@ fun RootToolboxApp(viewModel: AppViewModel, requestedTab: MutableIntState? = nul
                 modifier = Modifier.fillMaxSize(),
                 state = tabState,
                 behavior = barBehavior,
+                collapseOnScroll = false,
             ) { tab ->
                 when (tab) {
                     0 -> HomeTab(state, settings, viewModel, showToast, onOpenTab = { tabState.select(it) })

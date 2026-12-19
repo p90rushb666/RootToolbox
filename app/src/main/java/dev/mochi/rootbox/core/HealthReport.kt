@@ -75,6 +75,7 @@ data class HealthInput(
     val attestation: AttestationResult? = null,
     val attestationRunning: Boolean = false,
     val backups: BackupScan? = null,
+    val backupsLoading: Boolean = false,
     val revocationAt: Long = 0L,
     val revocationCount: Int = 0,
     val reminderEnabled: Boolean = false,
@@ -367,6 +368,14 @@ object HealthChecker {
     private fun backupItem(input: HealthInput): HealthCheckItem {
         val title = "keybox 备份"
         val backups = input.backups
+        if (input.backupsLoading) {
+            return HealthCheckItem(
+                id = "backup",
+                title = title,
+                tone = CheckTone.UNKNOWN,
+                summary = "正在扫描备份…",
+            )
+        }
         if (input.root?.granted != true) {
             return HealthCheckItem(
                 id = "backup",

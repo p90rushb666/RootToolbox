@@ -137,6 +137,14 @@ class HealthCheckerTest {
     }
 
     @Test
+    fun backupScanInProgressIsNotReportedAsMissing() {
+        val report = HealthChecker.build(healthyInput().copy(backups = null, backupsLoading = true))
+        val item = report.items.first { it.id == "backup" }
+        assertEquals(CheckTone.UNKNOWN, item.tone)
+        assertEquals("正在扫描备份…", item.summary)
+    }
+
+    @Test
     fun reminderAndRevocationWarnings() {
         val noPerm = HealthChecker.build(healthyInput().copy(notificationsGranted = false))
         assertEquals(CheckTone.WARN, noPerm.items.first { it.id == "reminder" }.tone)

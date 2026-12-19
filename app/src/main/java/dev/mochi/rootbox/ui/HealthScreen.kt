@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +45,9 @@ import dev.mochi.rootbox.core.HealthCheckItem
 import dev.mochi.rootbox.core.HealthInput
 import dev.mochi.rootbox.core.HealthReport
 import dev.mochi.rootbox.core.KeyboxExpiryPlanner
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.basic.MochiButton
@@ -75,9 +79,21 @@ fun HealthScreen(
 ) {
     val context = LocalContext.current
     val scheme = MochiTheme.colorScheme
+    val scope = rememberCoroutineScope()
     var refreshTick by remember { mutableIntStateOf(0) }
+    var manualRefreshing by remember { mutableStateOf(false) }
+    var manualWaitAttestation by remember { mutableStateOf(false) }
     var envText by remember { mutableStateOf<String?>(null) }
     val notifGranted = remember(refreshTick) { hasHealthNotificationPermission(context) }
+
+    // 进入体检页时自动扫描一次备份：冷启动后还没打开过备份中心，不能一直停在「尚未扫描」。
+    LaunchedEffect(state.rootChecking, state.root?.granted, state.backups) {
+        if (!state.rootChecking && state.root?.granted == true &&
+            state.backups == null && !state.backupsLoading
+        ) {
+            viewModel.loadBackups()
+        }
+    }
 
     LaunchedEffect(refreshTick) {
         envText = DeviceEnvironmentCollector.collect(
@@ -93,8 +109,8 @@ fun HealthScreen(
     val report = remember(
         state.root, state.rootChecking, state.scan, state.currentMeta, state.currentError,
         state.keyboxLoading, state.attestation, state.attestationRunning, state.backups,
-        state.revocationAt, state.revocationCount, state.expiryReminderNextAt, settings.keyboxExpiryReminder,
-        notifGranted, refreshTick,
+        state.backupsLoading, state.revocationAt, state.revocationCount, state.expiryReminderNextAt,
+        settings.keyboxExpiryReminder, notifGranted, refreshTick,
     ) {
         HealthChecker.build(
             HealthInput(
@@ -107,6 +123,7 @@ fun HealthScreen(
                 attestation = state.attestation,
                 attestationRunning = state.attestationRunning,
                 backups = state.backups,
+                backupsLoading = state.backupsLoading,
                 revocationAt = state.revocationAt,
                 revocationCount = state.revocationCount,
                 reminderEnabled = settings.keyboxExpiryReminder,
@@ -117,6 +134,21 @@ fun HealthScreen(
         )
     }
     val reportText = remember(report, envText) { HealthChecker.toText(report, envText) }
+    // 进度提示只跟随本轮体检能确定结束的状态：认证检测在无网络环境可能很久才超时，
+    // 首次进入不拿它当阻塞条件；手动重新体检时只等本轮新发起的认证，并设最长等待上限。
+    val busy = manualRefreshing || state.rootChecking || state.scanning || state.keyboxLoading ||
+        state.backupsLoading || envText == null
+    val progressParts = buildList {
+        if (state.rootChecking || state.scanning || state.keyboxLoading) add("Root 与密钥模块")
+        if (manualRefreshing && manualWaitAttestation && state.attestationRunning) add("密钥认证")
+        if (state.backupsLoading) add("keybox 备份")
+        if (envText == null) add("设备环境")
+    }
+    val progressText = if (progressParts.isEmpty()) {
+        "正在汇总结果…"
+    } else {
+        "正在检查${progressParts.joinToString("、")}…"
+    }
 
     fun copyReport() {
         val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -149,19 +181,68 @@ fun HealthScreen(
                 ) { MochiLucideIcon("copy", contentDescription = "复制体检报告") }
                 MochiBarGroupItem(
                     onClick = {
-                        // 重新跑一遍环境与认证：Root/模块重新检测，认证结果与吊销列表同时刷新。
-                        viewModel.refreshRoot()
-                        viewModel.runAttestation()
-                        viewModel.loadBackups()
-                        refreshTick += 1
-                        showToast("正在重新体检…")
+                        if (!manualRefreshing) {
+                            // 重新跑一遍环境与认证：Root/模块重新检测，认证结果与吊销列表同时刷新。
+                            val startedAt = System.currentTimeMillis()
+                            val attestWasIdle = !viewModel.state.value.attestationRunning
+                            manualRefreshing = true
+                            manualWaitAttestation = attestWasIdle
+                            viewModel.refreshRoot()
+                            viewModel.runAttestation()
+                            if (state.root?.granted == true) viewModel.loadBackups()
+                            refreshTick += 1
+                            scope.launch {
+                                // 进度提示至少停留一小会儿，避免秒完成时一闪而过；
+                                // 用 ViewModel 的实时状态判断结束，而不是当前组合捕获的旧 state。
+                                delay(700)
+                                while (true) {
+                                    val s = viewModel.state.value
+                                    val localBusy = s.rootChecking || s.scanning || s.keyboxLoading || s.backupsLoading
+                                    val attestBusy = manualWaitAttestation && s.attestationRunning &&
+                                        System.currentTimeMillis() - startedAt < 8_000L
+                                    if (!localBusy && !attestBusy) break
+                                    delay(150)
+                                }
+                                delay(250)
+                                manualRefreshing = false
+                                manualWaitAttestation = false
+                            }
+                        }
                     },
                     navId = "health.refresh",
                     contentKey = "refresh",
-                ) { MochiLucideIcon("rotate-cw", contentDescription = "重新体检") }
+                ) { BarRefreshGlyph(busy, "重新体检") }
             }
         },
     ) {
+        if (busy) {
+            item(key = "progress") {
+                MochiListCard {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        MochiActivityIndicator(size = 24.dp)
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (manualRefreshing) "正在重新体检…" else "正在体检…",
+                                style = MochiTheme.textStyles.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                progressText,
+                                style = MochiTheme.textStyles.footnote,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         item(key = "summary") {
             val toneColor = toneColor(report.overall)
             MochiListCard {
