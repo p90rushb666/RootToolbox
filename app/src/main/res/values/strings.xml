@@ -111,6 +111,19 @@
     <string name="settings_topbar_translucent_fade">半透明渐隐</string>
     <string name="settings_topbar_footer">顶栏在内容滚动到边缘时呈现的样式，默认渐变模糊。</string>
 
+    <string name="settings_expiry_reminder">到期提醒</string>
+    <string name="settings_expiry_reminder_desc">当前 keybox 即将到期时发送本地通知</string>
+    <string name="settings_expiry_reminder_next">下次提醒：%1$s</string>
+    <string name="settings_expiry_reminder_no_keybox">尚未读取到当前 keybox，暂时无法安排提醒</string>
+    <string name="settings_expiry_reminder_expired">当前 keybox 已到期，更换后会自动重新计时</string>
+    <string name="settings_expiry_reminder_days">提前提醒天数</string>
+    <string name="settings_expiry_reminder_day_chip">提前 %1$d 天</string>
+    <string name="settings_expiry_reminder_days_desc">在到期日前 N 天的 09:00 提醒；到期当天也会提醒一次，更换或续期 keybox 后重新计时。</string>
+    <string name="settings_expiry_reminder_permission_title">通知权限未授予</string>
+    <string name="settings_expiry_reminder_permission_desc">到期提醒需要通知权限才能送达</string>
+    <string name="settings_expiry_reminder_permission_grant">去开启</string>
+    <string name="settings_expiry_reminder_denied">未授予通知权限，到期提醒未开启</string>
+
     <string name="settings_keybox_cache">密钥离线缓存</string>
     <string name="settings_keybox_cache_desc">已打开过的 keybox 原文件缓存在本地，上限 16MB，超出自动清理最久未用的条目</string>
     <string name="settings_keybox_cache_value">%1$d 项 · %2$s</string>

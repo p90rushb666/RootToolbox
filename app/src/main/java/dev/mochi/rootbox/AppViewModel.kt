@@ -29,6 +29,8 @@ import dev.mochi.rootbox.core.InstallResult
 import dev.mochi.rootbox.core.isKeepAliveComponent
 import dev.mochi.rootbox.core.keepAliveShortComponent
 import dev.mochi.rootbox.core.KeyboxDetail
+import dev.mochi.rootbox.core.KeyboxExpiryPlanner
+import dev.mochi.rootbox.core.KeyboxExpiryReminder
 import dev.mochi.rootbox.core.KeyboxInspector
 import dev.mochi.rootbox.core.KeyboxInstaller
 import dev.mochi.rootbox.core.KeyboxMeta
@@ -224,6 +226,8 @@ data class AppState(
     val moduleLoadChecking: Boolean = false,
     val attestation: AttestationResult? = null,
     val attestationRunning: Boolean = false,
+    /** 当前 keybox 到期提醒的下一次触发时间；未开启或读不到 keybox 时为 null。 */
+    val expiryReminderNextAt: Long? = null,
     /** 吊销列表缓存：最近一次成功拉取的时间与条目数（0 表示从未拉取）。 */
     val revocationAt: Long = 0L,
     val revocationCount: Int = 0,
@@ -280,11 +284,18 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val cachedIndex = runCatching { ModuleCatalogStore.loadIndex(app) }.getOrNull()
             val favorites0 = KeyboxFavoritesStore.load(app)
             val cacheStats0 = KeyboxCacheStore.stats(app)
+            val settings0 = _settings.value
+            val reminderNext0 = KeyboxExpiryReminder.rescheduleFromStore(
+                app,
+                settings0.keyboxExpiryReminder,
+                settings0.keyboxReminderDays,
+            )
             _state.update {
                 it.copy(
                     keyboxFavorites = favorites0,
                     keyboxCacheCount = cacheStats0.count,
                     keyboxCacheBytes = cacheStats0.bytes,
+                    expiryReminderNextAt = reminderNext0,
                     dexopt = it.dexopt.copy(
                         scope = scope0,
                         mode = mode0,
@@ -442,6 +453,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(currentMeta = meta, currentDetail = detail, currentError = meta.error) }
         } finally {
             _state.update { it.copy(keyboxLoading = false) }
+            // 当前 keybox 可能被替换/续期/删除：同步到期提醒（指纹变化会重置已提醒档位）。
+            syncKeyboxExpiryReminder()
         }
     }
 
@@ -2051,6 +2064,44 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setAutoCheckRoot(enabled: Boolean) = updateSettings { it.copy(autoCheckRoot = enabled) }
 
     fun setShowGreenBadge(enabled: Boolean) = updateSettings { it.copy(showGreenBadge = enabled) }
+
+    /** 打开 / 关闭当前 keybox 的到期本地提醒。 */
+    fun setKeyboxExpiryReminder(enabled: Boolean) {
+        updateSettings { it.copy(keyboxExpiryReminder = enabled) }
+        syncKeyboxExpiryReminder()
+    }
+
+    /** 勾选 / 取消一个提前提醒天数档位（到期当天固定提醒）。 */
+    fun toggleKeyboxReminderDay(day: Int) {
+        if (day !in KeyboxExpiryPlanner.ALLOWED_DAYS) return
+        updateSettings {
+            val next = if (day in it.keyboxReminderDays) it.keyboxReminderDays - day else it.keyboxReminderDays + day
+            it.copy(keyboxReminderDays = next)
+        }
+        syncKeyboxExpiryReminder()
+    }
+
+    /** 在后台重新计算并安排下一次到期提醒；结果写回 [AppState.expiryReminderNextAt] 供设置页展示。 */
+    private fun syncKeyboxExpiryReminder() {
+        val settings = _settings.value
+        val meta = _state.value.currentMeta
+        viewModelScope.launch {
+            val next = withContext(Dispatchers.IO) {
+                KeyboxExpiryReminder.sync(
+                    getApplication(),
+                    settings.keyboxExpiryReminder,
+                    settings.keyboxReminderDays,
+                    meta,
+                )
+            }
+            _state.update { it.copy(expiryReminderNextAt = next) }
+        }
+    }
+
+    /** 给界面层弹一条 toast 的轻量入口（设置页没有 showToast 参数时使用）。 */
+    fun showMessage(message: String) {
+        _state.update { it.copy(message = message) }
+    }
 
     fun setKeepBackups(count: Int) = updateSettings { it.copy(keepBackups = count.coerceIn(1, 50)) }
 

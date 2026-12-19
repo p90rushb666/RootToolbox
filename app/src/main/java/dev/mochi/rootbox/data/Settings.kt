@@ -2,6 +2,9 @@ package dev.mochi.rootbox.data
 
 import android.content.Context
 
+/** 设置里可选的提前提醒天数，与 core/KeyboxExpiryPlanner.ALLOWED_DAYS 保持一致。 */
+private val allowedReminderDays = setOf(30, 14, 7, 3, 1)
+
 enum class DarkMode { SYSTEM, LIGHT, DARK }
 
 /** 3.0 外观风格：Mochi（Material 3 取色）或 iOS（iOS 系统语义色），布局与动效保持 Mochi 统一规范。 */
@@ -47,6 +50,10 @@ data class AppSettings(
     val requireCredential: Boolean = false,
     /** 密钥检测页是否展示证书链与认证明细。 */
     val attestationShowDetails: Boolean = true,
+    /** 当前设备 keybox 即将到期时发送本地通知（由 AlarmManager 触发，不依赖后台常驻）。 */
+    val keyboxExpiryReminder: Boolean = false,
+    /** 提前提醒天数（取值为 1 / 3 / 7 / 14 / 30 的子集）；到期当天固定提醒一次。 */
+    val keyboxReminderDays: Set<Int> = setOf(7, 3, 1),
     /** 密钥检测超时秒数；个别设备 Keystore 可能卡住。 */
     val attestationTimeoutSec: Int = 10,
     /** 给窗口加 FLAG_SECURE：禁止截屏与录屏，避免 keybox / 证书信息被截走。 */
@@ -96,6 +103,15 @@ class SettingsStore(context: Context) {
         keepBackups = safe(5) { prefs.getInt(KEY_KEEP_BACKUPS, 5).coerceIn(1, 50) },
         requireCredential = safe(false) { prefs.getBoolean(KEY_REQUIRE_CREDENTIAL, false) },
         attestationShowDetails = safe(true) { prefs.getBoolean(KEY_ATTEST_DETAILS, true) },
+        keyboxExpiryReminder = safe(false) { prefs.getBoolean(KEY_EXPIRY_REMINDER, false) },
+        keyboxReminderDays = safe(setOf(7, 3, 1)) {
+            val raw = prefs.getString(KEY_REMINDER_DAYS, null)
+            if (raw == null) {
+                setOf(7, 3, 1)
+            } else {
+                raw.split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in allowedReminderDays }.toSet()
+            }
+        },
         attestationTimeoutSec = safe(10) { prefs.getInt(KEY_ATTEST_TIMEOUT, 10).coerceIn(5, 30) },
         secureScreen = safe(false) { prefs.getBoolean(KEY_SECURE_SCREEN, false) },
         autoRestoreAccessibility = safe(true) { prefs.getBoolean(KEY_AUTO_ACCESSIBILITY, true) },
@@ -139,6 +155,8 @@ class SettingsStore(context: Context) {
             .putInt(KEY_KEEP_BACKUPS, settings.keepBackups)
             .putBoolean(KEY_REQUIRE_CREDENTIAL, settings.requireCredential)
             .putBoolean(KEY_ATTEST_DETAILS, settings.attestationShowDetails)
+            .putBoolean(KEY_EXPIRY_REMINDER, settings.keyboxExpiryReminder)
+            .putString(KEY_REMINDER_DAYS, settings.keyboxReminderDays.sorted().joinToString(","))
             .putInt(KEY_ATTEST_TIMEOUT, settings.attestationTimeoutSec)
             .putBoolean(KEY_SECURE_SCREEN, settings.secureScreen)
             .putBoolean(KEY_AUTO_ACCESSIBILITY, settings.autoRestoreAccessibility)
@@ -158,6 +176,8 @@ class SettingsStore(context: Context) {
         const val KEY_KEEP_BACKUPS = "keep_backups"
         const val KEY_REQUIRE_CREDENTIAL = "require_credential"
         const val KEY_ATTEST_DETAILS = "attestation_show_details"
+        const val KEY_EXPIRY_REMINDER = "keybox_expiry_reminder"
+        const val KEY_REMINDER_DAYS = "keybox_reminder_days"
         const val KEY_ATTEST_TIMEOUT = "attestation_timeout_sec"
         const val KEY_SECURE_SCREEN = "secure_screen"
         const val KEY_AUTO_ACCESSIBILITY = "auto_restore_accessibility"

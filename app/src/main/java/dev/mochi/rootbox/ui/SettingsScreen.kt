@@ -1,10 +1,21 @@
 package dev.mochi.rootbox.ui
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings as AndroidSettings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,21 +25,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlin.math.roundToInt
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.BuildConfig
 import dev.mochi.rootbox.R
+import dev.mochi.rootbox.core.KeyboxExpiryPlanner
 import dev.mochi.rootbox.data.AppSettings
 import dev.mochi.rootbox.data.AppearanceStyle
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiChip
+import ui.feice.mochi.basic.MochiChipGroup
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.Text
+import ui.feice.mochi.theme.MochiTheme
 import ui.feice.mochi.list.MochiListPickerRow
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSliderRow
@@ -54,6 +72,25 @@ fun SettingsScreen(
     LaunchedEffect(Unit) { viewModel.refreshKeyboxCacheStats() }
     // LazyListScope 的 DSL 不是 @Composable 上下文，分组标题/说明要在进入脚手架前用 context 取好。
     val context = LocalContext.current
+    var notifGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) notifGranted = hasNotificationPermission(context)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        notifGranted = granted
+        if (granted) {
+            viewModel.setKeyboxExpiryReminder(true)
+        } else {
+            viewModel.showMessage(context.getString(R.string.settings_expiry_reminder_denied))
+        }
+    }
     val appearanceValue = remember(settings) { appearanceSummary(settings) }
     val revocationAge = remember(state.revocationAt) { revocationAgeText(context, state.revocationAt) }
     val appearanceHeader = context.getString(R.string.settings_appearance)
@@ -120,6 +157,95 @@ fun SettingsScreen(
                     valueText = stringResource(R.string.settings_keep_backups_value, settings.keepBackups),
                     supportingText = stringResource(R.string.settings_keep_backups_desc),
                 )
+            }
+            row(key = "expiry-reminder") {
+                MochiListRow(
+                    title = stringResource(R.string.settings_expiry_reminder),
+                    subtitle = when {
+                        !settings.keyboxExpiryReminder ->
+                            stringResource(R.string.settings_expiry_reminder_desc)
+                        state.expiryReminderNextAt != null ->
+                            stringResource(
+                                R.string.settings_expiry_reminder_next,
+                                KeyboxExpiryPlanner.formatDateTime(state.expiryReminderNextAt),
+                            )
+                        state.currentMeta?.earliestExpiry != null &&
+                            state.currentMeta.earliestExpiry <= System.currentTimeMillis() ->
+                            stringResource(R.string.settings_expiry_reminder_expired)
+                        else -> stringResource(R.string.settings_expiry_reminder_no_keybox)
+                    },
+                    trailing = {
+                        MochiSwitch(
+                            checked = settings.keyboxExpiryReminder,
+                            onCheckedChange = { want ->
+                                if (!want) {
+                                    viewModel.setKeyboxExpiryReminder(false)
+                                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    !hasNotificationPermission(context)
+                                ) {
+                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    viewModel.setKeyboxExpiryReminder(true)
+                                }
+                            },
+                        )
+                    },
+                )
+            }
+            if (settings.keyboxExpiryReminder) {
+                if (!notifGranted) {
+                    row(key = "expiry-reminder-permission") {
+                        MochiListRow(
+                            title = stringResource(R.string.settings_expiry_reminder_permission_title),
+                            subtitle = stringResource(R.string.settings_expiry_reminder_permission_desc),
+                            destructive = true,
+                            trailing = {
+                                MochiButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                                    .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName),
+                                            )
+                                        }
+                                    },
+                                    style = MochiButtonStyle.Tonal,
+                                ) { Text(stringResource(R.string.settings_expiry_reminder_permission_grant)) }
+                            },
+                        )
+                    }
+                }
+                row(key = "expiry-reminder-days") {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.settings_expiry_reminder_days),
+                            style = MochiTheme.textStyles.bodyLarge,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        MochiChipGroup(
+                            wrap = true,
+                            contentPadding = PaddingValues(0.dp),
+                        ) {
+                            KeyboxExpiryPlanner.ALLOWED_DAYS.forEach { day ->
+                                MochiChip(
+                                    label = stringResource(R.string.settings_expiry_reminder_day_chip, day),
+                                    selected = day in settings.keyboxReminderDays,
+                                    onClick = { viewModel.toggleKeyboxReminderDay(day) },
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(R.string.settings_expiry_reminder_days_desc),
+                            style = MochiTheme.textStyles.footnote,
+                            color = MochiTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
             row(key = "keybox-cache") {
                 MochiListRow(
@@ -332,6 +458,10 @@ private fun appearanceSummary(settings: AppSettings): String = when {
         "Mochi · $seedName"
     }
 }
+
+private fun hasNotificationPermission(context: android.content.Context): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
 private fun revocationAgeText(context: android.content.Context, at: Long): String {
     if (at <= 0L) return context.getString(R.string.revocation_never_updated)

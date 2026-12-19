@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -91,7 +92,7 @@ private const val SourceDexopt = "home/dexopt"
 private const val SourceDexoptStatus = "home/dexopt-status"
 
 @Composable
-fun RootToolboxApp(viewModel: AppViewModel) {
+fun RootToolboxApp(viewModel: AppViewModel, requestedTab: MutableIntState? = null) {
     val settings by viewModel.settings.collectAsState()
     val libraryDefaultKeyColor = remember { DefaultKeyColor }
     val controller = remember {
@@ -113,6 +114,14 @@ fun RootToolboxApp(viewModel: AppViewModel) {
     }
 
     val tabState = rememberMochiTabScaffoldState()
+    // 通知等外部入口请求切标签（例如到期提醒点开进「密钥库」）；处理完把请求清掉。
+    val requestedTabIndex = requestedTab?.intValue
+    LaunchedEffect(requestedTabIndex) {
+        if (requestedTabIndex != null && requestedTabIndex in 0..2) {
+            if (tabState.selectedIndex != requestedTabIndex) tabState.select(requestedTabIndex)
+            requestedTab?.intValue = -1
+        }
+    }
     RootToolboxTheme(settings = settings, controller = controller) {
       ProvideMochiIcons(MochiLucide.Provider) {
         val toast = rememberMochiToastState()

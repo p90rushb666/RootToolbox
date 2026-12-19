@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- keybox 到期提醒：重启 / 应用更新 / 时区变化后重新安排下一次提醒 -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 刻意声明：dex2oat 页面需要列出全部已安装应用（含系统应用）供用户选择编译范围。
          不走 <queries> 精确声明，是因为目标列表必须完整覆盖设备上所有包。 -->
     <uses-permission
@@ -60,6 +62,21 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_keep_alive" />
         </service>
+
+        <!-- keybox 到期提醒：闹钟触发发通知；重启 / 更新 / 时区变化后重新安排 -->
+        <receiver
+            android:name=".core.KeyboxExpiryReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".core.KeyboxExpiryBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- 「模块更新 → 打开」把私有目录里的 zip 以 content:// 临时授权给外部应用查看 -->
         <provider
