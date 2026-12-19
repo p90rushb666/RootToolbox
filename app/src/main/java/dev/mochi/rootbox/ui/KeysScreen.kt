@@ -50,7 +50,6 @@ import ui.feice.mochi.basic.MochiDropdown
 import ui.feice.mochi.basic.MochiDropdownDefaults
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.MochiItem
-import ui.feice.mochi.basic.MochiProgressBar
 import ui.feice.mochi.basic.MochiSearchBar
 import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.Text
@@ -74,6 +73,7 @@ fun KeysScreen(
     onOpenPreview: () -> Unit = {},
     onOpenDetail: (KeyboxItem) -> Unit = {},
     onOpenCompare: (KeyboxItem, KeyboxItem) -> Unit = { _, _ -> },
+    onOpenAttestation: (() -> Unit)? = null,
 ) {
     LaunchedEffect(Unit) { viewModel.ensureKeysLoaded() }
     val listState = rememberLazyListState()
@@ -392,37 +392,11 @@ fun KeysScreen(
         val install = state.install
         if (install != null) {
             item(key = "install") {
-                MochiListCard {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 16.dp),
-                    ) {
-                        Text(install.name, style = MochiTheme.textStyles.bodyLarge)
-                        Spacer(Modifier.height(4.dp))
-                        Text(install.phase, style = MochiTheme.textStyles.bodyMedium)
-                        Spacer(Modifier.height(12.dp))
-                        MochiProgressBar(install.fraction)
-                        val result = install.result
-                        if (result != null) {
-                            Spacer(Modifier.height(14.dp))
-                            Text(result.title, style = MochiTheme.textStyles.bodyLarge)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                result.detail,
-                                style = MochiTheme.textStyles.bodyMedium,
-                                color = MochiTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (!install.running) {
-                            Spacer(Modifier.height(14.dp))
-                            MochiButton(
-                                onClick = { viewModel.dismissInstall() },
-                                style = MochiButtonStyle.Tonal,
-                            ) { Text("关闭") }
-                        }
-                    }
-                }
+                InstallCard(
+                    install = install,
+                    onDismiss = { viewModel.dismissInstall() },
+                    onOpenAttestation = onOpenAttestation,
+                )
             }
         }
 

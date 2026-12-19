@@ -47,6 +47,7 @@ import dev.mochi.rootbox.core.RevocationStore
 import dev.mochi.rootbox.core.RkpBrand
 import dev.mochi.rootbox.core.DownloadedModule
 import dev.mochi.rootbox.core.ModuleDownloadStore
+import dev.mochi.rootbox.core.AttestationAdvice
 import dev.mochi.rootbox.core.AttestationChecker
 import dev.mochi.rootbox.core.AttestationResult
 import dev.mochi.rootbox.core.RootChecker
@@ -97,6 +98,18 @@ data class InstallUi(    val uid: String,
     val fraction: Float,
     val running: Boolean,
     val result: InstallResult? = null,
+    /** 替换 / 恢复成功后的自动认证验证（不落盘，仅本次会话）。 */
+    val attestation: InstallAttestationUi? = null,
+)
+
+/** 安装或备份恢复后的自动认证验证状态。 */
+data class InstallAttestationUi(
+    val running: Boolean = true,
+    /** 本次操作前会话内已有的最后一次检测结果；仅用于前后对比，不落盘。 */
+    val before: AttestationResult? = null,
+    val after: AttestationResult? = null,
+    val advice: List<String> = emptyList(),
+    val error: String? = null,
 )
 
 /** 模块更新检查页的完整状态。 */
@@ -1099,6 +1112,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 scanModule(true)
                 loadBackups()
                 checkModuleLoad()
+                // 写入成功且校验通过后，自动跑一次认证验证（失败不阻断安装结果展示）。
+                if (result.success) {
+                    verifyAfterInstall(preview.sourceItemUid ?: "local", preview.fileName)
+                }
                 } catch (t: Throwable) {
                     DiagLog.error("install", "写入异常", t)
                     _state.update {
@@ -1116,6 +1133,67 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { state ->
             state.install?.let { state.copy(install = it.copy(phase = phase, fraction = fraction, running = running)) } ?: state
         }
+    }
+
+    /**
+     * 替换 keybox 或从备份恢复成功后：自动调用与「密钥检测」页同一套 [AttestationChecker]，
+     * 把结果写回安装卡片（结论 / 建议 / 会话内前后对比）并同步全局密钥检测结果。
+     * 只保留本次会话内存中的对比基线，不落盘，重启即失效。
+     */
+    private suspend fun verifyAfterInstall(uid: String, label: String) {
+        val before = _state.value.attestation
+        _state.update { s ->
+            val current = s.install
+            if (current == null || current.uid != uid) {
+                s
+            } else {
+                s.copy(
+                    install = current.copy(
+                        attestation = InstallAttestationUi(running = true, before = before),
+                    ),
+                    attestationRunning = true,
+                )
+            }
+        }
+        val timeoutMs = _settings.value.attestationTimeoutSec * 1000L
+        val result = runCatching { AttestationChecker.check(getApplication(), timeoutMs) }
+            .onFailure { DiagLog.error("attest", "替换后自动验证异常", it) }
+            .getOrNull()
+        _state.update { s ->
+            val current = s.install
+            val updatedInstall = if (current != null && current.uid == uid) {
+                current.copy(
+                    attestation = if (result != null) {
+                        InstallAttestationUi(
+                            running = false,
+                            before = before,
+                            after = result,
+                            advice = AttestationAdvice.advice(result),
+                        )
+                    } else {
+                        InstallAttestationUi(
+                            running = false,
+                            before = before,
+                            error = "认证检测异常，请到「密钥检测」页手动重试。",
+                        )
+                    },
+                )
+            } else {
+                current
+            }
+            s.copy(
+                install = updatedInstall,
+                attestation = result ?: s.attestation,
+                attestationRunning = false,
+                revocationAt = result?.revocationAt ?: s.revocationAt,
+                revocationCount = result?.revocationCount ?: s.revocationCount,
+            )
+        }
+        DiagLog.info(
+            "attest",
+            "替换后自动验证「$label」结论=${result?.verdict} 等级=${result?.grade} 错误=${result?.error}",
+        )
+        refreshRevocationInfo()
     }
 
     fun dismissInstall() {
@@ -1157,30 +1235,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         install = InstallUi(
                             uid = entry.path,
-                        name = entry.fileName,
-                        phase = "从备份恢复",
-                        fraction = 0.02f,
-                        running = true,
-                    ),
-                )
-            }
-            val result = BackupStore.restore(target, entry) { progress ->
-                updateInstall(progress.phase, 0.05f + progress.fraction * 0.85f)
-            }
-            _state.update {
-                it.copy(
-                    install = it.install?.copy(
-                        running = false,
-                        fraction = 1f,
-                        phase = if (result.success) "恢复完成" else result.title,
-                        result = result,
-                    ),
-                    message = if (result.success) "已从备份恢复" else result.title,
-                )
-            }
+                            name = entry.fileName,
+                            phase = "从备份恢复",
+                            fraction = 0.02f,
+                            running = true,
+                        ),
+                    )
+                }
+                val result = BackupStore.restore(target, entry) { progress ->
+                    updateInstall(progress.phase, 0.05f + progress.fraction * 0.85f)
+                }
+                _state.update {
+                    it.copy(
+                        install = it.install?.copy(
+                            running = false,
+                            fraction = 1f,
+                            phase = if (result.success) "恢复完成" else result.title,
+                            result = result,
+                        ),
+                        message = if (result.success) "已从备份恢复" else result.title,
+                    )
+                }
                 loadCurrentKeybox(target)
                 refreshBackups()
                 checkModuleLoad()
+                if (result.success) verifyAfterInstall(entry.path, entry.fileName)
             }
         }
     }

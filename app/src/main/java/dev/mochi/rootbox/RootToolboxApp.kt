@@ -338,6 +338,7 @@ private fun KeysTab(
                 onDone = { nav.pop() },
                 showToast = showToast,
             )
+            RouteAttestation -> AttestationScreen(state, settings, viewModel, back, showToast)
             else -> {
                 val comparePair = route.takeIf { it.startsWith("$RouteKeyboxCompare:") }
                     ?.substringAfter("$RouteKeyboxCompare:")
@@ -400,6 +401,7 @@ private fun KeysTab(
                         showGreenBadge = settings.showGreenBadge,
                         requireCredential = settings.requireCredential,
                         onCompareWithDevice = { nav.push("$RouteKeyboxCompareDevice:${detailItem.uid}") },
+                        onOpenAttestation = { nav.push(RouteAttestation) },
                     )
                 } else if (detailUid.isNotEmpty()) {
                     // 刷新后条目可能被移除：给出可返回的空态页，不能什么都不画。
@@ -427,6 +429,7 @@ private fun KeysTab(
                         onOpenPreview = { nav.push(RoutePreview) },
                         onOpenDetail = { item -> nav.push("$RouteKeyboxDetail:${item.uid}") },
                         onOpenCompare = { a, b -> nav.push("$RouteKeyboxCompare:${a.uid}|${b.uid}") },
+                        onOpenAttestation = { nav.push(RouteAttestation) },
                     )
                 }
             }
