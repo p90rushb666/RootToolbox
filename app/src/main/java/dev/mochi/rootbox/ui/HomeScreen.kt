@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +36,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -47,7 +49,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -57,6 +61,7 @@ import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.core.AttestationVerdict
 import dev.mochi.rootbox.core.CheckTone
 import dev.mochi.rootbox.core.DiagLog
+import dev.mochi.rootbox.core.HealthReport
 import dev.mochi.rootbox.data.AppSettings
 import kotlinx.coroutines.delay
 import ui.feice.mochi.basic.MochiActivityIndicator
@@ -74,6 +79,7 @@ import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListStatusChip
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import ui.feice.mochi.navigation.MochiLazyLargeTitleScaffold
+import ui.feice.mochi.navigation.MochiTitleBarDefaults
 import ui.feice.mochi.navigation.mochiNavSource
 import ui.feice.mochi.theme.MochiDefaults
 import ui.feice.mochi.theme.MochiTheme
@@ -141,7 +147,8 @@ fun HomeScreen(
         refreshing = state.rootChecking,
         onRefresh = { viewModel.refreshAll() },
     ) {
-    MochiLazyLargeTitleScaffold(
+        Box(Modifier.fillMaxSize()) {
+            MochiLazyLargeTitleScaffold(
         title = T("Root 工具箱"),
         subtitle = T("Tricky Store / OMK keybox 管理"),
         actions = {
@@ -161,63 +168,6 @@ fun HomeScreen(
         onRefresh = libraryRefresh,
         listState = listState,
     ) {
-        // 一键体检小胶囊：放在顶栏「刷新 / 关于」下方、有效期圆环卡片上方；
-        // 冷启动后自动汇总状态，红点 = 有严重问题，黄点 = 有注意项，绿点 = 一切正常。
-        item(key = "health-capsule") {
-            val checking = state.rootChecking || state.scanning || state.keyboxLoading || state.backupsLoading
-            val tone = when {
-                checking -> scheme.outline
-                healthReport.overall == CheckTone.BAD -> StateRed
-                healthReport.overall == CheckTone.WARN || healthReport.overall == CheckTone.UNKNOWN -> StateAmber
-                else -> StateGreen
-            }
-            val statusText = when {
-                checking -> T("体检中…")
-                healthReport.overall == CheckTone.BAD -> tf("%s 项异常", healthReport.badCount)
-                healthReport.overall == CheckTone.WARN -> tf("%s 项注意", healthReport.warnCount)
-                healthReport.overall == CheckTone.OK -> T("一切正常")
-                else -> T("待确认")
-            }
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 2.dp, bottom = 10.dp),
-                contentAlignment = Alignment.CenterEnd,
-            ) {
-                Row(
-                    Modifier
-                        .mochiNavSource(SourceHealth, 18.dp, cardColor)
-                        .clip(CircleShape)
-                        .background(cardColor)
-                        .clickable { onOpenHealth() }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (checking) {
-                        MochiActivityIndicator(size = 12.dp)
-                    } else {
-                        Box(
-                            Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(tone),
-                        )
-                    }
-                    Text(
-                        T("一键体检"),
-                        style = textStyles.footnote.copy(fontWeight = FontWeight.SemiBold),
-                    )
-                    Text(
-                        statusText,
-                        style = textStyles.footnote,
-                        color = if (checking) scheme.onSurfaceVariant else tone,
-                    )
-                }
-            }
-        }
-
         // Root 权限 + 当前 keybox 合并成一张卡片：右侧圆环显示剩余有效期百分比，左下倒计时精确到秒。
         item(key = "env-card") {
             val meta = state.currentMeta
@@ -626,7 +576,92 @@ fun HomeScreen(
             }
         }
 
+            }
+
+            // 一键体检小胶囊：悬浮在顶栏「刷新 / 关于」下方、大标题右侧的空白处（不占列表行，
+            // 不会把下面的卡片往下挤）；随标题区滚动淡出。红点 = 有严重问题，黄点 = 注意项，绿点 = 一切正常。
+            val hidePx = with(LocalDensity.current) { 72.dp.toPx() }
+            val capsuleClickable by remember(listState, hidePx) {
+                derivedStateOf {
+                    listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < hidePx
+                }
+            }
+            val capsuleChecking = state.rootChecking || state.scanning || state.keyboxLoading || state.backupsLoading
+            HomeHealthCapsule(
+                report = healthReport,
+                checking = capsuleChecking,
+                enabled = capsuleClickable,
+                onClick = onOpenHealth,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(top = MochiTitleBarDefaults.Height + 8.dp, end = 16.dp)
+                    .graphicsLayer {
+                        val off = if (listState.firstVisibleItemIndex == 0) {
+                            listState.firstVisibleItemScrollOffset
+                        } else {
+                            hidePx.toInt()
+                        }
+                        alpha = (1f - off / hidePx).coerceIn(0f, 1f)
+                    },
+            )
+        }
     }
+}
+
+@Composable
+private fun HomeHealthCapsule(
+    report: HealthReport,
+    checking: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MochiTheme.colorScheme
+    val textStyles = MochiTheme.textStyles
+    val cardColor = MochiListDefaults.colors().container
+    val tone = when {
+        checking -> scheme.outline
+        report.overall == CheckTone.BAD -> StateRed
+        report.overall == CheckTone.WARN || report.overall == CheckTone.UNKNOWN -> StateAmber
+        else -> StateGreen
+    }
+    val statusText = when {
+        checking -> T("体检中…")
+        report.overall == CheckTone.BAD -> tf("%s 项异常", report.badCount)
+        report.overall == CheckTone.WARN -> tf("%s 项注意", report.warnCount)
+        report.overall == CheckTone.OK -> T("一切正常")
+        else -> T("待确认")
+    }
+    Row(
+        modifier = modifier
+            .mochiNavSource(SourceHealth, 18.dp, cardColor)
+            .clip(CircleShape)
+            .background(cardColor)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (checking) {
+            MochiActivityIndicator(size = 12.dp)
+        } else {
+            Box(
+                Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(tone),
+            )
+        }
+        Text(
+            T("一键体检"),
+            style = textStyles.footnote.copy(fontWeight = FontWeight.SemiBold),
+        )
+        Text(
+            statusText,
+            style = textStyles.footnote,
+            color = if (checking) scheme.onSurfaceVariant else tone,
+        )
     }
 }
 
