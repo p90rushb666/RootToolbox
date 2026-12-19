@@ -155,8 +155,13 @@ data class DownloadProgress(
 sealed interface KeyboxDetailState {
     data object Loading : KeyboxDetailState
 
-    /** 解析成功；[xml] 是下载到的原文，用于导出。 */
-    data class Ready(val detail: dev.mochi.rootbox.core.KeyboxDetail, val xml: String?) : KeyboxDetailState
+    /** 解析成功；[bytes] 是下载到的原始文件，用于安装、分享与保存。 */
+    data class Ready(
+        val detail: dev.mochi.rootbox.core.KeyboxDetail,
+        val bytes: ByteArray,
+    ) : KeyboxDetailState {
+        val xml: String get() = bytes.toString(Charsets.UTF_8)
+    }
 
     /** 该来源不提供直链（页面需人机验证），应用内拿不到 keybox.xml 原文。 */
     data object Unavailable : KeyboxDetailState
@@ -531,12 +536,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         keyboxDetailJobs[item.uid] = viewModelScope.launch {
             try {
                 val bytes = Http.getBytes(url)
-                val (detail, xml) = withContext(Dispatchers.IO) {
-                    KeyboxInspector.inspect(bytes) to runCatching { bytes.toString(Charsets.UTF_8) }.getOrNull()
-                }
+                val detail = withContext(Dispatchers.IO) { KeyboxInspector.inspect(bytes) }
                 _state.update {
                     it.copy(
-                        keyboxDetails = it.keyboxDetails + (item.uid to KeyboxDetailState.Ready(detail, xml)),
+                        keyboxDetails = it.keyboxDetails + (item.uid to KeyboxDetailState.Ready(detail, bytes)),
                     )
                 }
             } catch (t: CancellationException) {
@@ -808,11 +811,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /**
-     * 在公共 Download 目录里找一个不重名的文件名。
-     * 查询失败（少数 ROM 不支持按 RELATIVE_PATH 过滤）时退回基础名。
-     */
-    private fun uniqueDownloadName(resolver: android.content.ContentResolver, base: String): String {
+    /** 公共 Download 目录里已存在的文件名集合（查询失败时返回空集合，退回基础名）。 */
+    private fun downloadNames(resolver: android.content.ContentResolver): Set<String> {
         val existing = mutableSetOf<String>()
         runCatching {
             resolver.query(
@@ -827,10 +827,143 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+        return existing
+    }
+
+    /**
+     * 在公共 Download 目录里找一个不重名的文件名。
+     * 查询失败（少数 ROM 不支持按 RELATIVE_PATH 过滤）时退回基础名。
+     */
+    private fun uniqueDownloadName(resolver: android.content.ContentResolver, base: String): String {
+        val existing = downloadNames(resolver)
         if ("$base.xml" !in existing) return "$base.xml"
         var index = 2
         while ("$base-$index.xml" in existing) index++
         return "$base-$index.xml"
+    }
+
+    /**
+     * 详情页「保存到 Download」用：保留官网下载的原始文件名（如 evokerrkey82.xml），
+     * 重名时追加 " (1)"、" (2)" 序号。
+     */
+    private fun uniqueOriginalDownloadName(resolver: android.content.ContentResolver, preferred: String): String {
+        val existing = downloadNames(resolver)
+        if (preferred !in existing) return preferred
+        val dot = preferred.lastIndexOf('.')
+        val stem = if (dot > 0) preferred.substring(0, dot) else preferred
+        val ext = if (dot > 0) preferred.substring(dot) else ""
+        var index = 1
+        while ("$stem ($index)$ext" in existing) index++
+        return "$stem ($index)$ext"
+    }
+
+    /** 清洗文件名：去路径、替换文件系统非法字符，保证以 .xml 结尾。 */
+    private fun sanitizeKeyboxFileName(raw: String): String {
+        val cleaned = raw.substringAfterLast('/')
+            .replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1F]"), "_")
+            .trim()
+            .trim('.')
+        val base = cleaned.ifBlank { "keybox.xml" }
+        return if (base.endsWith(".xml", ignoreCase = true)) base else "$base.xml"
+    }
+
+    /**
+     * 详情页「保存」：把已预下载的 keybox 原样保存到公共 Download 根目录，
+     * 文件名沿用官网文件名，重名自动追加 " (1)"、" (2)"。
+     */
+    fun saveKeyboxToDownloads(item: KeyboxItem) {
+        val ready = _state.value.keyboxDetails[item.uid] as? KeyboxDetailState.Ready
+        if (ready == null) {
+            _state.update { it.copy(message = "文件尚未下载完成") }
+            return
+        }
+        val bytes = ready.bytes
+        val preferred = sanitizeKeyboxFileName(item.name)
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    val resolver = app.contentResolver
+                    val fileName = uniqueOriginalDownloadName(resolver, preferred)
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                        put(MediaStore.MediaColumns.MIME_TYPE, "text/xml")
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    }
+                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: error("无法在 Download 目录创建文件")
+                    try {
+                        resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                            ?: error("无法写入文件")
+                        resolver.update(
+                            uri,
+                            ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+                            null,
+                            null,
+                        )
+                    } catch (t: Throwable) {
+                        runCatching { resolver.delete(uri, null, null) }
+                        throw t
+                    }
+                    fileName
+                }
+            }
+            outcome.onSuccess { name ->
+                DiagLog.info("keybox", "已保存到 Download/$name（${bytes.size}B）")
+                _state.update { it.copy(message = "已保存到 Download/$name") }
+            }.onFailure { t ->
+                DiagLog.warn("keybox", "保存到 Download 失败：${t.message}")
+                _state.update { it.copy(message = "保存失败：${t.message ?: "未知错误"}") }
+            }
+        }
+    }
+
+    /**
+     * 详情页点「安装」：用点击时预下载好的字节生成校验预览（不重新下载），
+     * 结果写进 [AppState.preview]，由详情页弹确认框展示；确认后复用 [confirmPreview] 写入流程。
+     */
+    fun prepareInstallFromCache(item: KeyboxItem) {
+        val ready = _state.value.keyboxDetails[item.uid] as? KeyboxDetailState.Ready
+        if (ready == null) {
+            _state.update { it.copy(message = "文件尚未下载完成") }
+            return
+        }
+        if (_state.value.previewLoading || _state.value.install?.running == true) {
+            _state.update { it.copy(message = "正在处理上一个安装任务，请稍候") }
+            return
+        }
+        val target = _state.value.targetPath
+        if (target.isNullOrBlank()) {
+            _state.update { it.copy(message = "尚未确定替换目标，请先在首页选择路径") }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(previewLoading = true) }
+            try {
+                val preview = withContext(Dispatchers.IO) {
+                    buildPreview(
+                        bytes = ready.bytes,
+                        origin = item.sourceTitle,
+                        fileName = item.name.ifBlank { "keybox.xml" },
+                        expectedSha256 = item.sha256,
+                        item = item,
+                        target = target,
+                    )
+                }
+                pendingBytes = ready.bytes.takeIf { preview.canConfirm }
+                _state.update { it.copy(previewLoading = false, preview = preview) }
+                DiagLog.info("preview", "详情页预览已生成 可确认=${preview.canConfirm} 问题=${preview.issues.size}")
+            } catch (t: Throwable) {
+                DiagLog.error("preview", "详情页生成预览失败", t)
+                _state.update {
+                    it.copy(
+                        previewLoading = false,
+                        message = "生成预览失败：${t.javaClass.simpleName}: ${t.message}",
+                    )
+                }
+            }
+        }
     }
 
     /** 阶段 B：用户确认后才真正落盘，仍走 KeyboxInstaller 的备份 -> 写入 -> 校验 -> 回滚。 */

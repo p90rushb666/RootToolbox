@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
+import dev.mochi.rootbox.KeyboxDetailState
 import dev.mochi.rootbox.data.KeyboxItem
 import dev.mochi.rootbox.data.KeyboxRepository
 import dev.mochi.rootbox.data.KeyboxStatus
@@ -80,19 +81,51 @@ fun KeysScreen(
         ActivityResultContracts.OpenDocument(),
     ) { uri -> if (uri != null) viewModel.prepareLocalImport(uri) }
 
-    // 预览准备好后跳到预览页（只跳一次，避免重组重复 push）。
+    // 本地导入生成预览后跳到预览页（只跳一次，避免重组重复 push）。
+    // 只有 sourceItemUid == null 的本地导入预览需要跳转；详情页点「安装」生成的预览
+    // 由详情页自己的确认弹窗处理，且 KeysScreen 会留在导航栈里继续组合，不能在这里再 push。
     var previewOpened by remember { mutableStateOf(false) }
     LaunchedEffect(state.preview) {
-        if (state.preview != null && !previewOpened) {
+        val preview = state.preview
+        if (preview != null && preview.sourceItemUid == null && !previewOpened) {
             previewOpened = true
             onOpenPreview()
-        } else if (state.preview == null) {
+        } else if (preview == null) {
             previewOpened = false
         }
     }
 
     val allItems = state.allItems
     val usableCount = allItems.count { it.usable }
+
+    // 点击条目后先在列表行内预下载（解析完成才进入详情页）；这里记住正在等待的条目 uid。
+    var pendingOpenUid by remember { mutableStateOf<String?>(null) }
+    val openDetail: (KeyboxItem) -> Unit = { entry ->
+        when {
+            // 无直链来源（kowx712 需人机验证）：无法预下载，直接进详情页看索引信息 + 浏览器下载。
+            entry.downloadUrl == null -> {
+                viewModel.loadKeyboxDetail(entry)
+                onOpenDetail(entry)
+            }
+            state.keyboxDetails[entry.uid] is KeyboxDetailState.Ready -> onOpenDetail(entry)
+            else -> {
+                pendingOpenUid = entry.uid
+                viewModel.loadKeyboxDetail(entry)
+            }
+        }
+    }
+    LaunchedEffect(state.keyboxDetails, pendingOpenUid) {
+        val uid = pendingOpenUid ?: return@LaunchedEffect
+        when (state.keyboxDetails[uid]) {
+            is KeyboxDetailState.Ready -> {
+                pendingOpenUid = null
+                state.allItems.firstOrNull { it.uid == uid }?.let(onOpenDetail)
+            }
+            // 失败：留在列表，行内显示「下载失败，点此重试」，点击同一行即可重试。
+            is KeyboxDetailState.Error -> pendingOpenUid = null
+            else -> Unit
+        }
+    }
 
     ShortContentPullRefresh(
         enabled = !canScroll,
@@ -307,6 +340,7 @@ fun KeysScreen(
                         } else {
                             null
                         }
+                        val detailState = state.keyboxDetails[entry.uid]
                         Column(Modifier.fillMaxWidth()) {
                             MochiListRow(
                                 title = entry.name,
@@ -322,12 +356,32 @@ fun KeysScreen(
                                 leading = { MochiLucideIcon("key") },
                                 titleTrailing = brandTrailing,
                                 status = {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        if (showGreenBadge) GreenChip(entry.green)
-                                        StatusChip(entry)
+                                    // 预下载加载动画放在 Strong / 三绿 胶囊上方；失败时同一位置显示重试提示。
+                                    Column(
+                                        horizontalAlignment = Alignment.End,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        when (detailState) {
+                                            is KeyboxDetailState.Loading -> {
+                                                MochiActivityIndicator(size = 16.dp)
+                                            }
+                                            is KeyboxDetailState.Error -> {
+                                                Text(
+                                                    text = "下载失败，点此重试",
+                                                    style = MochiTheme.textStyles.labelSmall,
+                                                    color = MochiTheme.colorScheme.error,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                            else -> Unit
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            if (showGreenBadge) GreenChip(entry.green)
+                                            StatusChip(entry)
+                                        }
                                     }
                                 },
-                                onClick = { onOpenDetail(entry) },
+                                onClick = { openDetail(entry) },
                             )
                             entry.expiresAt?.let { expiry ->
                                 ExpiryGauge(

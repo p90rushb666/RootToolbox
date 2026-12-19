@@ -348,10 +348,10 @@ private fun KeysTab(
                         state = state,
                         viewModel = viewModel,
                         navigationIcon = back,
-                        onOpenPreview = { nav.push(RoutePreview) },
                         showToast = showToast,
                         openBrowser = openBrowser,
                         showGreenBadge = settings.showGreenBadge,
+                        requireCredential = settings.requireCredential,
                     )
                 } else if (detailUid.isNotEmpty()) {
                     // 刷新后条目可能被移除：给出可返回的空态页，不能什么都不画。

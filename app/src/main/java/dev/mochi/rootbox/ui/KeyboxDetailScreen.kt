@@ -1,9 +1,13 @@
 package dev.mochi.rootbox.ui
 
+import android.app.Activity
+import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,7 +39,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
-import androidx.compose.foundation.lazy.LazyListScope
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.KeyboxDetailState
@@ -42,14 +46,23 @@ import dev.mochi.rootbox.core.KeyboxCertInfo
 import dev.mochi.rootbox.core.KeyboxCertRole
 import dev.mochi.rootbox.core.KeyboxDetail
 import dev.mochi.rootbox.core.KeyboxMeta
-import dev.mochi.rootbox.core.RkpProvisioningInfo
+import dev.mochi.rootbox.core.RkpBrand
 import dev.mochi.rootbox.core.RkpBrandCatalog
+import dev.mochi.rootbox.core.RkpProvisioningInfo
+import dev.mochi.rootbox.core.RkpExtension
+import dev.mochi.rootbox.data.GreenRating
+import dev.mochi.rootbox.data.InstallPreview
 import dev.mochi.rootbox.data.KeyboxItem
-import dev.mochi.rootbox.data.KeyboxStatus
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import ui.feice.mochi.basic.MochiActivityIndicator
+import ui.feice.mochi.basic.MochiBarIconButton
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiProgressBar
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListCard
@@ -63,12 +76,14 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 密钥详情页：文件元信息 + 证书链树 + RKP 预配信息，替代旧版的一页文字弹窗。
+ * 密钥详情页（精简版）：只保留用户真正关心的内容。
  *
- * 数据来源：
- * - 索引自带字段（来源 / 状态 / 三绿 / 更新时间 / 到期 / 特征 / SHA-256）；
- * - 下载 keybox.xml 后由 [dev.mochi.rootbox.core.KeyboxInspector] 解析的证书链与 RKP 扩展。
- *   没有直链的来源（kowx712 需人机验证）只展示索引字段与品牌，并给出浏览器下载入口。
+ * 顺序：概览（名称/状态/品牌/到期时间轴 + 安装·分享·保存）→ 密钥信息（三绿、到期、更新时间、
+ * 来源、SHA-256）→ 预配信息（设备来源、预配时解锁状态、补丁日期、近 30 天签发次数、签发服务）
+ * → 底部默认收起的「证书链与更多信息」（含复制详情报告）。
+ *
+ * 文件在用户点击列表条目时已经预下载并解析完成（见 KeysScreen），这里直接使用缓存字节；
+ * 无直链来源（kowx712）进入本页时状态为 Unavailable，只展示索引字段并引导去浏览器下载。
  */
 @Composable
 fun KeyboxDetailScreen(
@@ -76,10 +91,10 @@ fun KeyboxDetailScreen(
     state: AppState,
     viewModel: AppViewModel,
     navigationIcon: @Composable () -> Unit,
-    onOpenPreview: () -> Unit,
     showToast: (String) -> Unit,
     openBrowser: (String) -> Boolean,
     showGreenBadge: Boolean = true,
+    requireCredential: Boolean = true,
 ) {
     val context = LocalContext.current
     val scheme = MochiTheme.colorScheme
@@ -89,15 +104,24 @@ fun KeyboxDetailScreen(
     val meta = detail?.meta
     val rkp = detail?.rkp
     // 品牌优先用证书里解析出的厂商（可能比索引更全），没有再用索引补查结果。
-    val brand = remember(rkp, item.rkpBrand) {
+    val brand: RkpBrand? = remember(rkp, item.rkpBrand) {
         RkpBrandCatalog.resolve(rkp?.manufacturer) ?: item.rkpBrand
     }
     val sha256 = item.sha256 ?: meta?.sha256
 
+    // 进入页面时通常已经就绪（点击列表时预下载完成）；直接进入（如 kowx）在这里也不会重复请求。
     LaunchedEffect(item.uid) { viewModel.loadKeyboxDetail(item) }
 
-    // 证书展开状态放在详情页层级（LazyListScope 的 row 内容才是 @Composable，局部 remember 会丢）：
-    // 默认展开链里的叶证书，其余收起；点击行可切换。
+    // 到期倒计时按秒刷新。
+    val nowMs by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(1_000)
+            value = System.currentTimeMillis()
+        }
+    }
+
+    // 底部「证书链与更多信息」展开状态与各证书展开状态。
+    var showMore by remember(item.uid) { mutableStateOf(false) }
     val expandedCerts = remember(item.uid) { mutableStateMapOf<Int, Boolean>() }
     LaunchedEffect(detail?.certs) {
         val certs = detail?.certs ?: return@LaunchedEffect
@@ -113,64 +137,83 @@ fun KeyboxDetailScreen(
         }
     }
 
-    // 生成预览后自动跳到安装预览页（和密钥库列表页同一套逻辑）。
-    var previewOpened by remember { mutableStateOf(false) }
-    LaunchedEffect(state.preview) {
-        if (state.preview != null && !previewOpened) {
-            previewOpened = true
-            onOpenPreview()
-        } else if (state.preview == null) {
-            previewOpened = false
-        }
-    }
-
-    // 到期倒计时 / 时间轴按秒刷新。
-    val nowMs by produceState(System.currentTimeMillis()) {
-        while (true) {
-            delay(1_000)
-            value = System.currentTimeMillis()
-        }
-    }
-
     val copyText: (String, String) -> Unit = { text, label ->
         val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         manager.setPrimaryClip(ClipData.newPlainText("RootToolbox", text))
         showToast("已复制$label")
     }
 
-    val exportXml: (String) -> Boolean = { xml ->
-        runCatching {
-            val dir = File(context.filesDir, "keybox-exports").apply { mkdirs() }
-            val safeName = item.name.substringAfterLast('/')
-                .replace(Regex("[^A-Za-z0-9._-]"), "_")
-                .ifBlank { "keybox.xml" }
-                .let { if (it.endsWith(".xml", true)) it else "$it.xml" }
-            val file = File(dir, safeName)
-            file.writeText(xml)
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/xml"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            context.startActivity(
-                Intent.createChooser(intent, "导出 keybox.xml").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }.isSuccess
+    // ---- 分享：把原始字节以官网文件名写到私有导出目录，再通过 FileProvider 交给系统分享面板 ----
+    val shareKeybox: () -> Unit = {
+        val bytes = ready?.bytes
+        if (bytes == null) {
+            showToast("文件尚未下载完成")
+        } else {
+            val ok = runCatching {
+                val dir = File(context.filesDir, "keybox-exports").apply { mkdirs() }
+                val file = File(dir, sanitizeShareName(item.name))
+                file.writeBytes(bytes)
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/xml"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(
+                    Intent.createChooser(intent, "分享 keybox").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }.isSuccess
+            if (!ok) showToast("没有可分享的应用")
+        }
     }
 
     val detailLoading = detailState is KeyboxDetailState.Loading
     val previewing = state.previewLoading || state.install?.running == true
 
+    // 详情页点「安装」生成的校验预览（只认当前条目的预览）。
+    val pendingPreview = state.preview?.takeIf { it.sourceItemUid == item.uid }
+
+    // 设备凭据校验成功后直接写入（与安装预览页同一套流程）。
+    val credentialLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            viewModel.confirmPreview()
+        } else {
+            showToast("未通过设备凭据校验，已取消写入")
+        }
+    }
+
+    fun requestInstall() {
+        if (!requireCredential) {
+            viewModel.confirmPreview()
+            return
+        }
+        val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        if (keyguard == null || !keyguard.isDeviceSecure) {
+            showToast("设备未设置锁屏，已跳过凭据校验")
+            viewModel.confirmPreview()
+            return
+        }
+        @Suppress("DEPRECATION")
+        val intent = keyguard.createConfirmDeviceCredentialIntent(
+            "确认替换 keybox.xml",
+            "即将修改 /data/adb 下的文件",
+        )
+        if (intent == null) {
+            viewModel.confirmPreview()
+        } else {
+            runCatching { credentialLauncher.launch(intent) }
+                .onFailure { showToast("无法打开凭据校验，已取消") }
+        }
+    }
+
     MochiLazyCompactTitleScaffold(
         title = item.name,
-        subtitle = buildString {
-            append(item.sourceTitle)
-            brand?.let { append(" · ").append(it.name) }
-        },
+        subtitle = item.sourceTitle,
         navigationIcon = navigationIcon,
         actions = {
-            ui.feice.mochi.basic.MochiBarIconButton(
+            MochiBarIconButton(
                 onClick = {
                     if (detailLoading) {
                         showToast("正在解析，请稍候")
@@ -180,10 +223,10 @@ fun KeyboxDetailScreen(
                 },
                 navId = "keybox.detail.refresh",
                 contentKey = "refresh",
-            ) { BarRefreshGlyph(detailLoading, "重新读取证书链") }
+            ) { BarRefreshGlyph(detailLoading, "重新读取") }
         },
     ) {
-        // ---- 头部：名称、状态、三绿、品牌、到期进度、主操作 ----
+        // ---- 概览与操作 ----
         item(key = "hero") {
             MochiListCard {
                 Column(
@@ -225,92 +268,130 @@ fun KeyboxDetailScreen(
                             }
                         }
                     }
-                    if (item.detail.isNotBlank()) {
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            item.detail,
-                            style = MochiTheme.textStyles.bodyMedium,
-                            color = scheme.onSurfaceVariant,
-                        )
-                    }
                     item.expiresAt?.let { expiresAt ->
                         Spacer(Modifier.height(14.dp))
                         ExpiryGauge(expiresAt = expiresAt, nowMs = nowMs)
                     }
                     Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val primaryLabel = when {
-                            item.downloadUrl == null -> "浏览器打开下载"
-                            previewing -> "正在准备预览…"
-                            else -> "预览安装"
-                        }
+                    if (item.downloadUrl == null) {
+                        // 无直链来源：应用内无法下载，只能去浏览器完成人机验证。
                         MochiButton(
                             onClick = {
-                                if (item.downloadUrl != null) {
-                                    viewModel.prepareInstall(item)
-                                } else if (openBrowser(item.sourcePageUrl)) {
+                                if (openBrowser(item.sourcePageUrl)) {
                                     showToast("已打开浏览器，通过验证后请手动下载")
                                 } else {
                                     showToast("没有可打开链接的应用")
                                 }
                             },
                             style = MochiButtonStyle.Filled,
-                            enabled = !previewing,
-                            modifier = Modifier.weight(1f),
-                        ) { Text(primaryLabel) }
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("浏览器打开下载") }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            MochiButton(
+                                onClick = { viewModel.prepareInstallFromCache(item) },
+                                style = MochiButtonStyle.Filled,
+                                enabled = ready != null && !previewing,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                if (previewing) {
+                                    MochiActivityIndicator(size = 16.dp)
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                Text(if (ready == null) "待下载" else "安装")
+                            }
+                            MochiButton(
+                                onClick = shareKeybox,
+                                style = MochiButtonStyle.Tonal,
+                                enabled = ready != null,
+                                modifier = Modifier.weight(1f),
+                            ) { Text("分享") }
+                        }
+                        Spacer(Modifier.height(10.dp))
                         MochiButton(
-                            onClick = { sha256?.let { copyText(it, " SHA-256") } },
+                            onClick = { viewModel.saveKeyboxToDownloads(item) },
                             style = MochiButtonStyle.Tonal,
-                            enabled = sha256 != null,
-                            modifier = Modifier.weight(1f),
-                        ) { Text("复制 SHA-256") }
+                            enabled = ready != null,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("保存到 Download") }
                     }
                 }
             }
         }
 
-        // ---- 文件信息 ----
-        mochiListSection(
-            key = "file",
-            header = "文件信息",
-            footer = "只在确认预览后才写入设备；原文件会先备份。",
-        ) {
-            row(key = "source") {
-                MochiListRow(
-                    title = "来源",
-                    subtitle = item.sourceTitle,
-                )
+        // ---- 安装进行中 / 结果卡片（确认后写入过程与结果都留在当前页；只显示当前条目的任务）----
+        val install = state.install?.takeIf { it.uid == item.uid }
+        if (install != null) {
+            item(key = "install") {
+                MochiListCard {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                    ) {
+                        Text(install.name, style = MochiTheme.textStyles.bodyLarge)
+                        Spacer(Modifier.height(4.dp))
+                        Text(install.phase, style = MochiTheme.textStyles.bodyMedium)
+                        Spacer(Modifier.height(12.dp))
+                        MochiProgressBar(install.fraction)
+                        val result = install.result
+                        if (result != null) {
+                            Spacer(Modifier.height(14.dp))
+                            Text(result.title, style = MochiTheme.textStyles.bodyLarge)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                result.detail,
+                                style = MochiTheme.textStyles.bodyMedium,
+                                color = scheme.onSurfaceVariant,
+                            )
+                        }
+                        if (!install.running) {
+                            Spacer(Modifier.height(14.dp))
+                            MochiButton(
+                                onClick = { viewModel.dismissInstall() },
+                                style = MochiButtonStyle.Tonal,
+                            ) { Text("关闭") }
+                        }
+                    }
+                }
             }
-            row(key = "updated") {
+        }
+
+        // ---- 密钥信息（按用户关心的顺序）----
+        mochiListSection(
+            key = "key-info",
+            header = "密钥信息",
+        ) {
+            row(key = "green") {
                 MochiListRow(
-                    title = "更新时间",
-                    subtitle = relativeTime(item.updatedAt),
-                    value = formatDateTime(item.updatedAt),
+                    title = "能否过三绿",
+                    value = greenVerdict(item.green),
+                    subtitle = item.greenDetail,
                 )
             }
             row(key = "expiry") {
                 MochiListRow(
                     title = "最早到期",
-                    subtitle = expirySummary(item.expiresAt, nowMs),
-                    value = item.expiresAt?.let { formatDate(it) } ?: "未知",
+                    value = formatDate(item.expiresAt ?: meta?.earliestExpiry),
+                    subtitle = expirySummary(item.expiresAt ?: meta?.earliestExpiry, nowMs),
                 )
             }
-            row(key = "green") {
+            row(key = "updated") {
                 MochiListRow(
-                    title = "三绿评级",
-                    subtitle = item.greenDetail ?: "来源未提供评级",
+                    title = "更新时间",
+                    value = formatDateTime(item.updatedAt),
+                    subtitle = relativeTime(item.updatedAt),
                 )
             }
-            row(key = "size") {
+            row(key = "source") {
                 MochiListRow(
-                    title = "文件大小",
-                    subtitle = item.name,
-                    value = formatBytes(item.sizeBytes ?: meta?.size?.toLong()),
+                    title = "来源",
+                    value = item.sourceTitle,
                 )
             }
             row(key = "sha") {
                 MochiListRow(
-                    title = "SHA-256（点击复制完整值）",
+                    title = "SHA-256（点击复制）",
                     subtitle = sha256 ?: if (item.downloadUrl == null) {
                         "该来源未提供文件哈希"
                     } else {
@@ -319,79 +400,86 @@ fun KeyboxDetailScreen(
                     onClick = sha256?.let { { copyText(it, " SHA-256") } },
                 )
             }
-            row(key = "report") {
-                MochiListRow(
-                    title = "复制详情报告",
-                    subtitle = if (detail != null) {
-                        "含文件信息、证书链与 RKP 字段的纯文本"
-                    } else {
-                        "证书链解析完成后可用"
-                    },
-                    value = "复制",
-                    chevron = true,
-                    enabled = detail != null,
-                    onClick = {
-                        val current = detail
-                        if (current != null) {
-                            copyText(buildKeyboxReport(item, current), "详情报告")
-                        }
-                    },
-                )
-            }
-            row(key = "export") {
-                MochiListRow(
-                    title = "导出 keybox.xml",
-                    subtitle = when {
-                        ready?.xml != null -> "通过系统分享导出；文件含私钥，请勿外传"
-                        detailLoading -> "正在下载原文…"
-                        item.downloadUrl == null -> "该来源需在浏览器中手动下载"
-                        detailState is KeyboxDetailState.Error -> "原文下载失败，可先点右上角重试"
-                        else -> "解析完成后可用"
-                    },
-                    value = "导出",
-                    chevron = true,
-                    enabled = ready?.xml != null,
-                    onClick = {
-                        val xml = ready?.xml
-                        if (xml != null && !exportXml(xml)) {
-                            showToast("没有可接收文件的应用")
-                        }
-                    },
-                )
-            }
         }
 
-        // ---- 证书链解析状态 ----
-        when (detailState) {
-            is KeyboxDetailState.Loading -> item(key = "cert-loading") {
-                MochiListCard {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        MochiActivityIndicator(size = 30.dp)
-                        Spacer(Modifier.height(14.dp))
-                        Text(
-                            "正在下载并解析证书链…",
-                            style = MochiTheme.textStyles.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+        // ---- 预配信息（RKP Provisioning Information 扩展）----
+        if (rkp != null || brand != null || detail != null) {
+            val footer = when {
+                rkp != null -> "来自证书 Provisioning Information 扩展（OID ${RkpExtension.OID}），由 Google RKP 签发服务写入。"
+                item.downloadUrl == null -> "设备来源来自来源站点的 RKP 元数据；完整预配字段需在浏览器下载原文后查看。"
+                else -> "证书里没有找到 RKP Provisioning Information 扩展，可能是传统 Hardware keybox。"
+            }
+            mochiListSection(key = "rkp", header = "预配信息", footer = footer) {
+                row(key = "manufacturer") {
+                    MochiListRow(
+                        title = "设备来源",
+                        subtitle = "原始厂商：${rkp?.manufacturer ?: item.rkpBrand?.manufacturer ?: brand?.manufacturer ?: "未记录"}",
+                        value = rkp?.manufacturer ?: brand?.name ?: "未识别",
+                    )
+                }
+                if (rkp != null) {
+                    row(key = "vb") {
+                        MochiListRow(
+                            title = "预配时解锁状态",
+                            value = vbStateShort(rkp.vbState) ?: rkp.vbState ?: "未记录",
+                            subtitle = "证书签发时设备上报的 Verified Boot 状态；orange 表示 Bootloader 已解锁",
+                            leading = {
+                                Box(
+                                    Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(vbStateColor(rkp.vbState, MochiTheme.colorScheme.error)),
+                                )
+                            },
                         )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "读取每张证书的主题、签发者、有效期与 RKP 扩展字段",
-                            style = MochiTheme.textStyles.footnote,
-                            color = scheme.onSurfaceVariant,
+                    }
+                    row(key = "patch") {
+                        MochiListRow(
+                            title = "补丁日期",
+                            value = rkp.patchLevelText ?: "未记录",
+                            subtitle = "设备预配时上报的系统安全补丁级别",
+                        )
+                    }
+                    row(key = "issued") {
+                        MochiListRow(
+                            title = "近 30 天签发次数",
+                            value = rkp.certificatesIssued?.let { "约 $it 张" } ?: "未记录",
+                            subtitle = "Google 统计的近似值，异常偏高可能意味着密钥被批量提取",
+                        )
+                    }
+                    row(key = "service") {
+                        MochiListRow(
+                            title = "签发服务",
+                            value = (rkp.deviceInfo?.approvalStatus ?: rkp.deviceInfo?.buildApprovalStatus)
+                                ?.let(::approvalLabel) ?: "未记录",
+                            subtitle = "Google RKP 签发服务对本次预配的审批状态",
                         )
                     }
                 }
             }
+        }
 
-            is KeyboxDetailState.Error -> item(key = "cert-error") {
+        // ---- 解析状态（正常流程下进入时已是 Ready，这里覆盖直接进入 / 失败重试的情况）----
+        when (detailState) {
+            is KeyboxDetailState.Loading -> item(key = "detail-loading") {
+                MochiListCard {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        MochiActivityIndicator(size = 28.dp)
+                        Spacer(Modifier.height(12.dp))
+                        Text("正在读取证书信息…", style = MochiTheme.textStyles.bodyMedium)
+                    }
+                }
+            }
+            is KeyboxDetailState.Error -> item(key = "detail-error") {
                 MochiListCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         Text(
-                            "证书链解析失败",
+                            "读取失败",
                             style = MochiTheme.textStyles.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                         )
                         Spacer(Modifier.height(4.dp))
@@ -400,7 +488,7 @@ fun KeyboxDetailScreen(
                             style = MochiTheme.textStyles.bodyMedium,
                             color = scheme.error,
                         )
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(10.dp))
                         MochiButton(
                             onClick = { viewModel.loadKeyboxDetail(item, force = true) },
                             style = MochiButtonStyle.Tonal,
@@ -408,56 +496,114 @@ fun KeyboxDetailScreen(
                     }
                 }
             }
-
-            is KeyboxDetailState.Unavailable -> item(key = "cert-unavailable") {
+            is KeyboxDetailState.Unavailable -> item(key = "detail-unavailable") {
                 MochiListCard {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         Text(
-                            "应用内无法读取证书链",
-                            style = MochiTheme.textStyles.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                            "应用内无法读取文件与预配信息",
+                            style = MochiTheme.textStyles.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "该来源的下载接口需要浏览器人机验证，应用无法直接取得 keybox.xml 原文；" +
-                                "证书链与 RKP 完整字段请在浏览器下载后用本地导入查看。",
-                            style = MochiTheme.textStyles.bodyMedium,
+                            "该来源的下载接口需要浏览器人机验证，应用无法直接取得 keybox.xml；" +
+                                "请在浏览器下载后使用本地导入。",
+                            style = MochiTheme.textStyles.footnote,
                             color = scheme.onSurfaceVariant,
                         )
                     }
                 }
             }
-
-            null -> Unit
-            is KeyboxDetailState.Ready -> Unit
+            else -> Unit
         }
 
+        // ---- 底部：证书链与更多信息（默认收起，点击展开；报告可复制）----
         if (detail != null) {
-            CertificateChainSections(detail = detail, expandedCerts = expandedCerts)
-
-            // ---- RKP 预配信息 ----
-            if (rkp != null) {
-                RkpSection(
-                    rkp = rkp,
-                    brandName = brand?.name,
-                    onCopy = { text, label -> copyText(text, label) },
-                )
-            }
-        } else if (item.rkpBrand != null) {
-            mochiListSection(
-                key = "rkp-brand-only",
-                header = "RKP 设备来源",
-                footer = "厂商来自来源站点的 RKP 元数据；证书链需下载原文后查看。",
-            ) {
-                row(key = "brand") {
+            mochiListSection(key = "more") {
+                row(key = "more-toggle") {
                     MochiListRow(
-                        title = "设备来源",
-                        subtitle = "原始厂商：${item.rkpBrand.manufacturer}",
-                        titleTrailing = { RkpBrandPill(brand = item.rkpBrand) },
+                        title = "证书链与更多信息",
+                        subtitle = if (showMore) {
+                            "已展开 · 共 ${detail.certs.size} 张证书"
+                        } else {
+                            "默认收起，点开查看证书链或复制详情报告"
+                        },
+                        value = if (showMore) "收起" else "展开",
+                        chevron = !showMore,
+                        onClick = { showMore = !showMore },
                     )
                 }
+                if (showMore) {
+                    row(key = "copy-report") {
+                        MochiListRow(
+                            title = "复制详情报告",
+                            subtitle = "含预配字段、证书链与哈希的纯文本",
+                            value = "复制",
+                            chevron = true,
+                            onClick = { copyText(buildKeyboxReport(item, detail), "详情报告") },
+                        )
+                    }
+                }
+            }
+            if (showMore) {
+                CertificateChainSections(detail = detail, expandedCerts = expandedCerts)
             }
         }
     }
+
+    // ---- 安装确认弹窗：显示校验结果，通过后「开始替换」；不通过只给「知道了」----
+    val previewForDialog = pendingPreview
+    val previewDialogVisible = previewForDialog != null
+    MochiDialog(
+        visible = previewDialogVisible,
+        onDismissRequest = { viewModel.cancelPreview() },
+        title = "确认替换 keybox.xml？",
+        message = previewForDialog?.let(::previewDialogMessage),
+        actions = if (previewForDialog?.canConfirm == true) {
+            persistentListOf(
+                MochiDialogAction("取消", MochiDialogActionRole.Cancel) { viewModel.cancelPreview() },
+                MochiDialogAction("开始替换", MochiDialogActionRole.Primary) { requestInstall() },
+            )
+        } else {
+            persistentListOf(
+                MochiDialogAction("知道了", MochiDialogActionRole.Primary) { viewModel.cancelPreview() },
+            )
+        },
+    )
+}
+
+private fun sanitizeShareName(raw: String): String {
+    val cleaned = raw.substringAfterLast('/')
+        .replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1F]"), "_")
+        .trim()
+        .trim('.')
+    val base = cleaned.ifBlank { "keybox.xml" }
+    return if (base.endsWith(".xml", ignoreCase = true)) base else "$base.xml"
+}
+
+private fun greenVerdict(rating: GreenRating): String = when (rating) {
+    GreenRating.THREE_GREEN -> "能（三绿）"
+    GreenRating.NOT_THREE -> "不能（非三绿）"
+    GreenRating.UNVERIFIED -> "来源未评级"
+}
+
+/** 安装确认弹窗的说明文字：文件信息 + 校验结果 + 风险提示。 */
+private fun previewDialogMessage(preview: InstallPreview): String = buildString {
+    appendLine("文件：${preview.fileName}")
+    appendLine("写入位置：${preview.targetPath}")
+    appendLine("最早到期：${formatDate(preview.meta.earliestExpiry)}")
+    appendLine()
+    if (preview.issues.isNotEmpty()) {
+        appendLine("校验未通过，无法写入：")
+        preview.issues.forEach { appendLine("· $it") }
+    } else {
+        appendLine("校验通过：结构与证书解析正常，SHA-256 ${if (preview.expectedSha256.isNullOrBlank()) "来源未提供（仅做结构校验）" else "与来源索引一致"}。")
+        if (preview.warnings.isNotEmpty()) {
+            appendLine()
+            preview.warnings.forEach { appendLine("· $it") }
+        }
+    }
+    appendLine()
+    append("替换前会自动备份现有文件，写入失败自动回滚；需要 Root 权限。")
 }
 
 private fun LazyListScope.CertificateChainSections(
@@ -612,175 +758,9 @@ private fun InfoLine(label: String, value: String, mono: Boolean = false) {
     }
 }
 
-private fun LazyListScope.RkpSection(
-    rkp: RkpProvisioningInfo,
-    brandName: String?,
-    onCopy: (String, String) -> Unit,
-) {
-    mochiListSection(
-        key = "rkp",
-        header = "RKP 设备来源",
-        footer = "来自证书 Provisioning Information 扩展（OID ${dev.mochi.rootbox.core.RkpExtension.OID}），" +
-            "由 Google RKP 签发服务写入。map 未版本化，未知字段会被忽略。",
-    ) {
-        row(key = "manufacturer") {
-            MochiListRow(
-                title = "设备来源",
-                subtitle = "原始厂商：${rkp.manufacturer ?: "未记录"}",
-                titleTrailing = brandName?.let { name ->
-                    {
-                        RkpBrandPill(
-                            brand = RkpBrandCatalog.resolve(rkp.manufacturer)
-                                ?: dev.mochi.rootbox.core.RkpBrand(name, RkpBrandCatalog.FALLBACK_COLOR, "raw", name),
-                        )
-                    }
-                },
-            )
-        }
-        rkp.certificatesIssued?.let { count ->
-            row(key = "issued") {
-                MochiListRow(
-                    title = "近 30 天签发证书数",
-                    subtitle = "Google 统计的近似值，异常偏高可能意味着密钥被批量提取",
-                    value = "约 $count 张",
-                )
-            }
-        }
-        rkp.attestedEntityLabel?.let { label ->
-            row(key = "entity") {
-                MochiListRow(
-                    title = "认证对象",
-                    subtitle = "芯片厂商背书的被认证实体",
-                    value = label,
-                )
-            }
-        }
-        rkp.vbStateLabel?.let { label ->
-            row(key = "vb") {
-                MochiListRow(
-                    title = "启动校验状态",
-                    subtitle = "预配时上报的 Verified Boot 状态；orange 表示 Bootloader 已解锁",
-                    value = vbStateShort(rkp.vbState) ?: label,
-                    leading = {
-                        Box(
-                            Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(vbStateColor(rkp.vbState, MochiTheme.colorScheme.error)),
-                        )
-                    },
-                )
-            }
-        }
-        rkp.patchLevelText?.let { patch ->
-            row(key = "patch") {
-                MochiListRow(
-                    title = "系统补丁级别",
-                    subtitle = "设备预配时上报的安全补丁日期（YYYYMMDD）",
-                    value = patch,
-                )
-            }
-        }
-        rkp.isLostDevice?.let { lost ->
-            row(key = "lost") {
-                MochiListRow(
-                    title = "设备上报丢失",
-                    subtitle = "证书是否为已标记丢失的设备签发",
-                    value = if (lost) "是" else "否",
-                    destructive = lost,
-                )
-            }
-        }
-
-        val device = rkp.deviceInfo
-        if (device != null) {
-            device.deviceType?.let { type ->
-                row(key = "device-type") {
-                    MochiListRow(
-                        title = "设备类型",
-                        subtitle = "签发服务记录的设备形态",
-                        value = deviceTypeLabel(type),
-                    )
-                }
-            }
-            val parts = device.fingerprintParts
-            if (parts != null) {
-                parts.brand?.let { brand ->
-                    row(key = "device-brand") {
-                        MochiListRow(title = "设备品牌", value = brand)
-                    }
-                }
-                (parts.product ?: parts.device)?.let { code ->
-                    row(key = "device-code") {
-                        MochiListRow(
-                            title = "设备代号",
-                            subtitle = parts.device?.takeIf { it != code }?.let { "device：$it" },
-                            value = code,
-                        )
-                    }
-                }
-                parts.androidVersion?.let { version ->
-                    row(key = "device-android") {
-                        MochiListRow(
-                            title = "Android 版本",
-                            subtitle = listOfNotNull(parts.buildId, parts.buildType).joinToString(" · ").ifBlank { null },
-                            value = version,
-                        )
-                    }
-                }
-            }
-            device.fingerprint?.let { fingerprint ->
-                row(key = "device-fingerprint") {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Text(
-                            "系统指纹（Build.FINGERPRINT）",
-                            style = MochiTheme.textStyles.footnote,
-                            color = MochiTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            fingerprint,
-                            style = MochiTheme.textStyles.footnote.copy(fontFamily = FontFamily.Monospace),
-                        )
-                    }
-                }
-            }
-            device.vbmetaDigest?.let { digest ->
-                row(key = "device-vbmeta") {
-                    MochiListRow(
-                        title = "vbmeta 摘要（点击复制）",
-                        subtitle = digest,
-                        onClick = { onCopy(digest, " vbmeta 摘要") },
-                    )
-                }
-            }
-            val approvals = listOfNotNull(
-                device.approvalStatus?.let { "审批状态：${approvalLabel(it)}" },
-                device.buildApprovalStatus?.let { "构建审批：${approvalLabel(it)}" },
-            )
-            if (approvals.isNotEmpty()) {
-                row(key = "device-approval") {
-                    MochiListRow(
-                        title = "签发服务审批",
-                        subtitle = "map[5] 为 Google 签发服务附加的设备信息",
-                        value = device.approvalStatus?.let(::approvalLabel)
-                            ?: device.buildApprovalStatus?.let(::approvalLabel),
-                    )
-                }
-            }
-        }
-    }
-}
-
 private fun approvalLabel(raw: String): String = when (raw.uppercase(Locale.US)) {
     "APPROVED" -> "APPROVED（已批准）"
     "NOT_APPROVED" -> "NOT_APPROVED（未批准）"
-    else -> raw
-}
-
-private fun deviceTypeLabel(raw: String): String = when (raw.uppercase(Locale.US)) {
-    "PHONE" -> "手机（PHONE）"
-    "TABLET" -> "平板（TABLET）"
     else -> raw
 }
 
@@ -828,26 +808,25 @@ fun buildKeyboxReport(item: KeyboxItem, detail: KeyboxDetail): String = buildStr
     appendLine("Root 工具箱 · keybox 详情")
     appendLine("文件名：${item.name}")
     appendLine("来源：${item.sourceTitle}")
-    appendLine("状态：${item.statusLabel}；三绿：${item.green.name}")
+    appendLine("状态：${item.statusLabel}；三绿：${greenVerdict(item.green)}（${item.greenDetail ?: "无评级说明"}）")
     appendLine("更新：${fmtDateTime(item.updatedAt)}；到期：${fmtDate(item.expiresAt ?: meta.earliestExpiry)}")
-    appendLine("大小：${item.sizeBytes ?: meta.size.toLong()} 字节")
     appendLine("SHA-256：${item.sha256 ?: meta.sha256}")
     if (item.detail.isNotBlank()) appendLine("特征：${item.detail}")
     val rkp = detail.rkp
     if (rkp != null) {
         appendLine()
         appendLine("[RKP 预配信息]")
-        rkp.manufacturer?.let { appendLine("厂商：$it") }
-        rkp.certificatesIssued?.let { appendLine("近 30 天签发证书数（约）：$it") }
+        rkp.manufacturer?.let { appendLine("设备来源（厂商）：$it") }
+        rkp.vbStateLabel?.let { appendLine("预配时解锁状态：$it") }
+        rkp.patchLevelText?.let { appendLine("补丁日期：$it") }
+        rkp.certificatesIssued?.let { appendLine("近 30 天签发次数（约）：$it") }
+        rkp.deviceInfo?.approvalStatus?.let { appendLine("签发服务审批：$it") }
         rkp.attestedEntityLabel?.let { appendLine("认证对象：$it") }
-        rkp.vbStateLabel?.let { appendLine("Verified Boot：$it") }
-        rkp.patchLevelText?.let { appendLine("系统补丁级别：$it") }
         rkp.isLostDevice?.let { appendLine("设备上报丢失：${if (it) "是" else "否"}") }
         rkp.deviceInfo?.let { device ->
             device.deviceType?.let { appendLine("设备类型：$it") }
             device.fingerprint?.let { appendLine("系统指纹：$it") }
             device.vbmetaDigest?.let { appendLine("vbmeta 摘要：$it") }
-            device.approvalStatus?.let { appendLine("审批状态：$it") }
             device.buildApprovalStatus?.let { appendLine("构建审批：$it") }
         }
     }
