@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -44,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -578,33 +580,42 @@ fun HomeScreen(
 
             }
 
-            // 一键体检小胶囊：悬浮在顶栏「刷新 / 关于」下方、大标题右侧的空白处（不占列表行，
-            // 不会把下面的卡片往下挤）；随标题区滚动淡出。红点 = 有严重问题，黄点 = 注意项，绿点 = 一切正常。
-            val hidePx = with(LocalDensity.current) { 72.dp.toPx() }
-            val capsuleClickable by remember(listState, hidePx) {
+            // 一键体检按钮：悬浮在顶栏下方、大标题右侧的窄条两行小卡片（不占列表行）。
+            // 裁剪在顶栏下沿，滚动时与标题区同速上移并淡出，不会压在顶栏按钮或列表内容上。
+            val fadePx = with(LocalDensity.current) { 48.dp.toPx() }
+            val capsuleClickable by remember(listState, fadePx) {
                 derivedStateOf {
-                    listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < hidePx
+                    listState.firstVisibleItemIndex == 0 &&
+                        listState.firstVisibleItemScrollOffset < fadePx * 0.6f
                 }
             }
             val capsuleChecking = state.rootChecking || state.scanning || state.keyboxLoading || state.backupsLoading
-            HomeHealthCapsule(
-                report = healthReport,
-                checking = capsuleChecking,
-                enabled = capsuleClickable,
-                onClick = onOpenHealth,
-                modifier = Modifier
+            Box(
+                Modifier
                     .align(Alignment.TopEnd)
+                    .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(top = MochiTitleBarDefaults.Height + 8.dp, end = 16.dp)
-                    .graphicsLayer {
-                        val off = if (listState.firstVisibleItemIndex == 0) {
-                            listState.firstVisibleItemScrollOffset
-                        } else {
-                            hidePx.toInt()
-                        }
-                        alpha = (1f - off / hidePx).coerceIn(0f, 1f)
-                    },
-            )
+                    .padding(top = MochiTitleBarDefaults.Height)
+                    .height(68.dp)
+                    .clipToBounds(),
+            ) {
+                HomeHealthCapsule(
+                    report = healthReport,
+                    checking = capsuleChecking,
+                    enabled = capsuleClickable,
+                    onClick = onOpenHealth,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 8.dp, end = 16.dp)
+                        .graphicsLayer {
+                            val idx = listState.firstVisibleItemIndex
+                            val off = if (idx == 0) listState.firstVisibleItemScrollOffset.toFloat() else fadePx
+                            translationY = -off
+                            val start = fadePx * 0.3f
+                            alpha = 1f - ((off - start) / (fadePx - start)).coerceIn(0f, 1f)
+                        },
+                )
+            }
         }
     }
 }
@@ -633,34 +644,41 @@ private fun HomeHealthCapsule(
         report.overall == CheckTone.OK -> T("一切正常")
         else -> T("待确认")
     }
-    Row(
+    // 窄而略长的两行小卡片：第一行「小图标 + 一键体检」，第二行状态文案（红 / 黄 / 绿）。
+    Column(
         modifier = modifier
+            .widthIn(min = 100.dp)
             .mochiNavSource(SourceHealth, 18.dp, cardColor)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(18.dp))
             .background(cardColor)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        if (checking) {
-            MochiActivityIndicator(size = 12.dp)
-        } else {
-            Box(
-                Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(tone),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (checking) {
+                MochiActivityIndicator(size = 13.dp)
+            } else {
+                MochiLucideIcon(
+                    "stethoscope",
+                    tint = tone,
+                    size = 14.dp,
+                )
+            }
+            Text(
+                T("一键体检"),
+                style = textStyles.footnote.copy(fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
             )
         }
-        Text(
-            T("一键体检"),
-            style = textStyles.footnote.copy(fontWeight = FontWeight.SemiBold),
-        )
         Text(
             statusText,
             style = textStyles.footnote,
             color = if (checking) scheme.onSurfaceVariant else tone,
+            maxLines = 1,
         )
     }
 }
