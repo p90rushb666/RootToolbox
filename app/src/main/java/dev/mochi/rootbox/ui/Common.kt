@@ -165,6 +165,8 @@ fun RkpBrandPill(
     modifier: Modifier = Modifier,
     /** 紧凑变体：放在列表标题行文件名后面时用，字号与内边距更小。 */
     compact: Boolean = false,
+    /** 临时替换显示文字（例如刷新中显示占位符）；文字变化时做模糊替换。 */
+    label: String? = null,
 ) {
     val accent = Color(brand.color)
     Box(
@@ -177,8 +179,8 @@ fun RkpBrandPill(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = brand.name,
+        MochiBlurText(
+            text = label ?: brand.name,
             style = if (compact) {
                 MochiTheme.textStyles.labelSmall.copy(fontWeight = FontWeight.SemiBold)
             } else {
@@ -186,7 +188,6 @@ fun RkpBrandPill(
             },
             color = accent,
             maxLines = 1,
-            softWrap = false,
         )
     }
 }

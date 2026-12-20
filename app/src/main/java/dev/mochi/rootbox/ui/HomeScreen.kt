@@ -658,29 +658,14 @@ private fun HomeEnvCard(
         }
     }
     val ringAnim = remember { Animatable(0f) }
-    // 数据变化（首次加载 / 替换 keybox 后 / 数值微调）：平滑过渡到目标百分比。
+    // 首次加载完成 / 手动刷新完成后再填充：圆环先归零，再从正上方（-90°）顺时针扫到目标进度；
+    // 刷新进行中圆环保持原样不动，不提前重填。
     LaunchedEffect(fractionTarget, showSkeleton, refreshing, expiry) {
         if (showSkeleton || expiry == null) {
             ringAnim.snapTo(0f)
             return@LaunchedEffect
         }
-        if (!refreshing) {
-            ringAnim.animateTo(
-                targetValue = fractionTarget,
-                animationSpec = if (ringAnim.value <= 0.001f) {
-                    tween(
-                        durationMillis = 950,
-                        easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f),
-                    )
-                } else {
-                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 130f)
-                },
-            )
-        }
-    }
-    // 每次刷新：圆环归零后从正上方（-90°）顺时针重新填充到当前进度。
-    LaunchedEffect(refreshing, showSkeleton, expiry) {
-        if (!refreshing || showSkeleton || expiry == null) return@LaunchedEffect
+        if (refreshing) return@LaunchedEffect
         ringAnim.snapTo(0f)
         ringAnim.animateTo(
             targetValue = fractionTarget,
@@ -728,18 +713,22 @@ private fun HomeEnvCard(
         remaining < 14L * DayMillis -> T("临期")
         else -> T("充足")
     }
-    val pillContainer = when {
-        expiry == null -> scheme.surfaceVariant
+    // 刷新中：状态胶囊、设备来源、快照值都先模糊替换成占位符，刷新完成后再模糊换回最新文字。
+    val pillDisplay = if (refreshing) "…" else pillText
+    val pillContainerTarget = when {
+        refreshing || expiry == null -> scheme.surfaceVariant
         expired || remaining < 7L * DayMillis -> StateRed.copy(alpha = 0.16f)
         remaining < 14L * DayMillis -> StateAmber.copy(alpha = 0.16f)
         else -> StateGreen.copy(alpha = 0.16f)
     }
-    val pillContent = when {
-        expiry == null -> scheme.onSurfaceVariant
+    val pillContentTarget = when {
+        refreshing || expiry == null -> scheme.onSurfaceVariant
         expired || remaining < 7L * DayMillis -> StateRed
         remaining < 14L * DayMillis -> StateAmber
         else -> StateGreen
     }
+    val pillContainer by animateColorAsState(pillContainerTarget, tween(240), label = "env-pill-bg")
+    val pillContent by animateColorAsState(pillContentTarget, tween(240), label = "env-pill-fg")
     val rootPillContainer = if (granted) StateGreen.copy(alpha = 0.16f) else StateRed.copy(alpha = 0.16f)
     val rootPillContent = if (granted) StateGreen else StateRed
     val rootTitle = when {
@@ -867,7 +856,7 @@ private fun HomeEnvCard(
                                     maxLines = 1,
                                 )
                                 StatusPill(
-                                    text = pillText,
+                                    text = pillDisplay,
                                     containerColor = pillContainer,
                                     contentColor = pillContent,
                                 )
@@ -875,6 +864,7 @@ private fun HomeEnvCard(
                                     RkpBrandPill(
                                         brand = rkpBrand,
                                         modifier = Modifier.weight(1f, fill = false),
+                                        label = if (refreshing) "…" else null,
                                     )
                                 }
                             }
@@ -1008,13 +998,13 @@ private fun HomeEnvCard(
                         showKnob = expiry != null,
                     )
                     HealthSnapshotRow(
-                        selLabel = selLabel,
+                        selLabel = if (refreshing) "…" else selLabel,
                         selColor = selColor,
-                        authLabel = authLabel,
+                        authLabel = if (refreshing) "…" else authLabel,
                         authColor = authColor,
-                        backupLabel = backupLabel,
+                        backupLabel = if (refreshing) "…" else backupLabel,
                         backupColor = backupColor,
-                        reminderLabel = reminderLabel,
+                        reminderLabel = if (refreshing) "…" else reminderLabel,
                         reminderColor = reminderColor,
                     )
                 }
