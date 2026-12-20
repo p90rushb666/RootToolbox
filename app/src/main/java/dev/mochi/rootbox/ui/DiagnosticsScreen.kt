@@ -393,7 +393,7 @@ private fun buildZipBytes(summary: String, envText: String, crashReport: String?
         }
         put("summary.txt", summary)
         put("environment.txt", envText.ifBlank { T("（环境信息尚未读取）") })
-        put("logs.txt", DiagLog.dump("Root 工具箱全部日志"))
+        put("logs.txt", DiagLog.dump(T("Root 工具箱全部日志")))
         if (crashReport != null) put("crash.txt", crashReport)
     }
     return out.toByteArray()

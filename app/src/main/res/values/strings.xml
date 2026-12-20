@@ -22,7 +22,6 @@
     <string name="settings_show_archived_desc">默认显示过期与已吊销条目</string>
 
     <string name="settings_group_security">安全与 Root</string>
-    <string name="settings_group_security_footer">写入前校验设备凭据：每次真正落盘前验证一次锁屏 PIN / 图案 / 生物识别。禁止截屏：给窗口加 FLAG_SECURE，截屏与录屏都会变成黑屏。检测超时：个别设备 Keystore 可能卡住，超时后显示「无法检测」。</string>
     <string name="settings_require_credential">写入前校验设备凭据</string>
     <string name="settings_require_credential_desc">锁屏 PIN / 图案 / 生物识别</string>
     <string name="settings_secure_screen">禁止截屏与录屏</string>
@@ -35,11 +34,7 @@
     <string name="settings_timeout_20">20 秒</string>
 
     <string name="settings_revocation_title">吊销列表</string>
-    <string name="settings_revocation_footer">数据来自 Google 官方接口，缓存在本机。超过 24 小时会在密钥检测页提示更新；国内网络访问 Google 可能需要 VPN。</string>
-    <string name="settings_revocation_last_update">上次更新</string>
-    <string name="settings_revocation_count">共 %1$d 条</string>
     <string name="settings_revocation_never">尚未获取，检测时会自动尝试</string>
-    <string name="settings_revocation_fetch">获取最新吊销列表</string>
     <string name="settings_revocation_fetching">正在获取…</string>
     <string name="settings_revocation_dialog_title">获取最新吊销列表</string>
     <string name="settings_revocation_dialog_message">访问 Google 服务器获取；国内网络可能需要 VPN。失败会保留现有缓存。</string>
@@ -47,13 +42,11 @@
     <string name="settings_fetch">获取</string>
     <string name="revocation_never_updated">从未更新</string>
 
-    <string name="settings_group_root">Root 与模块</string>
     <string name="settings_auto_check_root">启动时检测</string>
     <string name="settings_auto_check_root_desc">重新打开 App 时检测 Root 与密钥</string>
     <string name="settings_auto_accessibility">自动恢复无障碍保活</string>
     <string name="settings_auto_accessibility_desc">进程保活，不读取屏幕内容</string>
 
-    <string name="settings_group_about">关于</string>
     <string name="settings_about_entry">关于 Root 工具箱</string>
     <string name="settings_about_entry_desc">版本、作者与许可</string>
 
@@ -61,11 +54,6 @@
     <string name="appearance_title">外观与主题</string>
     <string name="appearance_subtitle">风格、配色与动效</string>
     <string name="settings_style">主题风格</string>
-    <string name="settings_nothing_palette">Nothing 配色</string>
-    <string name="settings_nothing_palette_desc">中性黑白灰表面配 Nothing 红强调色</string>
-    <string name="settings_appearance_footer_ios">iOS 风格使用系统语义色与控件配色；布局、手势与动效仍保持 Mochi 规范。</string>
-    <string name="settings_appearance_footer_monet">开启壁纸取色后，种子色与取色算法暂不生效。</string>
-    <string name="settings_appearance_footer_seed">选种子色会关闭壁纸取色，改用该颜色在同样明暗下生成静态配色。</string>
     <string name="settings_serif_titles">衬线体标题</string>
     <string name="settings_serif_titles_desc">标题使用衬线体</string>
     <string name="settings_predictive_back">预测性返回手势</string>
@@ -92,7 +80,6 @@
     <string name="settings_palette_expressive">Expressive</string>
     <string name="settings_palette_vibrant">Vibrant</string>
     <string name="settings_palette_neutral">Neutral</string>
-    <string name="settings_seed_palette">主题色</string>
     <string name="settings_seed_palette_footer">选择色块会关闭壁纸取色。</string>
     <string name="settings_reset_seed">恢复默认主题色</string>
 
@@ -106,13 +93,11 @@
     <string name="settings_legacy_full_glass_desc">Android 10–12 GLSL 折射，功耗更高</string>
     <string name="settings_materials_footer">省电模式下自动关闭玻璃与模糊。</string>
 
-    <string name="settings_topbar">顶栏</string>
     <string name="settings_topbar_style">顶栏样式</string>
     <string name="settings_topbar_gradient_blur">渐变模糊</string>
     <string name="settings_topbar_frosted">毛玻璃</string>
     <string name="settings_topbar_solid_fade">实色渐隐</string>
     <string name="settings_topbar_translucent_fade">半透明渐隐</string>
-    <string name="settings_topbar_footer">内容滚动到顶栏时的边缘样式。</string>
 
     <string name="settings_expiry_reminder">到期提醒</string>
     <string name="settings_expiry_reminder_desc">到期前发送本地通知</string>
@@ -121,7 +106,6 @@
     <string name="settings_expiry_reminder_expired">已到期，更换后自动重新计时</string>
     <string name="settings_expiry_reminder_days">提前提醒天数</string>
     <string name="settings_expiry_reminder_day_chip">提前 %1$d 天</string>
-    <string name="settings_expiry_reminder_days_desc">在到期日前 N 天的 09:00 提醒；到期当天也会提醒一次，更换或续期 keybox 后重新计时。</string>
     <string name="settings_expiry_reminder_permission_title">通知权限未授予</string>
     <string name="settings_expiry_reminder_permission_desc">到期提醒需要通知权限才能送达</string>
     <string name="settings_expiry_reminder_permission_grant">去开启</string>
@@ -136,7 +120,6 @@
     <string name="settings_action_cancel">取消</string>
     <string name="settings_action_clear">清理</string>
 
-    <string name="settings_group_language">语言</string>
     <string name="settings_language">界面语言</string>
     <string name="settings_language_desc">跟随系统或固定语言</string>
     <string name="settings_language_system">跟随系统</string>

@@ -22,7 +22,6 @@
     <string name="settings_show_archived_desc">Show expired and revoked entries by default</string>
 
     <string name="settings_group_security">Security &amp; Root</string>
-    <string name="settings_group_security_footer">Credential before write: asks for your lock-screen PIN, pattern or biometrics before each write. Block screenshots: adds FLAG_SECURE to the window, so screenshots and recordings turn black. Check timeout: Keystore may hang on some devices; after the timeout the result shows \"Unable to check\".</string>
     <string name="settings_require_credential">Verify credential before write</string>
     <string name="settings_require_credential_desc">Lock screen PIN / pattern / biometric</string>
     <string name="settings_secure_screen">Block screenshots &amp; recording</string>
@@ -35,11 +34,7 @@
     <string name="settings_timeout_20">20 seconds</string>
 
     <string name="settings_revocation_title">Revocation list</string>
-    <string name="settings_revocation_footer">Data comes from Google\'s official API and is cached locally. If older than 24 hours, the key attestation page suggests updating; accessing Google may require a VPN on some networks.</string>
-    <string name="settings_revocation_last_update">Last updated</string>
-    <string name="settings_revocation_count">%1$d entries</string>
     <string name="settings_revocation_never">Not fetched yet; will try during attestation</string>
-    <string name="settings_revocation_fetch">Fetch latest revocation list</string>
     <string name="settings_revocation_fetching">Fetching…</string>
     <string name="settings_revocation_dialog_title">Fetch latest revocation list</string>
     <string name="settings_revocation_dialog_message">Uses Google\'s server; VPN may be needed in mainland China. Existing cache is kept on failure.</string>
@@ -47,24 +42,17 @@
     <string name="settings_fetch">Fetch</string>
     <string name="revocation_never_updated">Never updated</string>
 
-    <string name="settings_group_root">Root &amp; modules</string>
     <string name="settings_auto_check_root">Check at launch</string>
     <string name="settings_auto_check_root_desc">Check Root &amp; keys when reopened</string>
     <string name="settings_auto_accessibility">Auto-restore accessibility keep-alive</string>
     <string name="settings_auto_accessibility_desc">Keep process alive; no screen reading</string>
 
-    <string name="settings_group_about">About</string>
     <string name="settings_about_entry">About Root Toolbox</string>
     <string name="settings_about_entry_desc">Version, author &amp; licenses</string>
 
     <string name="appearance_title">Appearance &amp; theme</string>
     <string name="appearance_subtitle">Style, colors &amp; motion</string>
     <string name="settings_style">Theme style</string>
-    <string name="settings_nothing_palette">Nothing palette</string>
-    <string name="settings_nothing_palette_desc">Neutral black, white and gray surfaces with a Nothing red accent</string>
-    <string name="settings_appearance_footer_ios">iOS style uses system semantic colors and controls; layout, gestures and motion still follow Mochi guidelines.</string>
-    <string name="settings_appearance_footer_monet">With wallpaper colors on, the seed color and palette algorithm are inactive.</string>
-    <string name="settings_appearance_footer_seed">Picking a seed color turns off wallpaper colors and builds a static palette for the same light/dark mode from that color.</string>
     <string name="settings_serif_titles">Serif titles</string>
     <string name="settings_serif_titles_desc">Use serif type for titles</string>
     <string name="settings_predictive_back">Predictive back gesture</string>
@@ -91,7 +79,6 @@
     <string name="settings_palette_expressive">Expressive</string>
     <string name="settings_palette_vibrant">Vibrant</string>
     <string name="settings_palette_neutral">Neutral</string>
-    <string name="settings_seed_palette">Theme color</string>
     <string name="settings_seed_palette_footer">Picking a swatch turns off wallpaper colors.</string>
     <string name="settings_reset_seed">Reset theme color</string>
 
@@ -105,13 +92,11 @@
     <string name="settings_legacy_full_glass_desc">GLSL refraction on Android 10–12; higher power use</string>
     <string name="settings_materials_footer">Glass and blur turn off in Power Saver.</string>
 
-    <string name="settings_topbar">Top bar</string>
     <string name="settings_topbar_style">Top bar style</string>
     <string name="settings_topbar_gradient_blur">Gradient blur</string>
     <string name="settings_topbar_frosted">Frosted</string>
     <string name="settings_topbar_solid_fade">Solid fade</string>
     <string name="settings_topbar_translucent_fade">Translucent fade</string>
-    <string name="settings_topbar_footer">Edge style when content scrolls under the bar.</string>
 
     <string name="settings_expiry_reminder">Expiry reminder</string>
     <string name="settings_expiry_reminder_desc">Local notification before expiry</string>
@@ -120,7 +105,6 @@
     <string name="settings_expiry_reminder_expired">Expired; resets after replacement</string>
     <string name="settings_expiry_reminder_days">Days before expiry</string>
     <string name="settings_expiry_reminder_day_chip">%1$d days early</string>
-    <string name="settings_expiry_reminder_days_desc">Remind at 09:00 N days before expiry. Also reminds once on the expiry day; resets after replacing or renewing the keybox.</string>
     <string name="settings_expiry_reminder_permission_title">Notification permission not granted</string>
     <string name="settings_expiry_reminder_permission_desc">Expiry reminders need notification permission</string>
     <string name="settings_expiry_reminder_permission_grant">Allow</string>
@@ -135,7 +119,6 @@
     <string name="settings_action_cancel">Cancel</string>
     <string name="settings_action_clear">Clear</string>
 
-    <string name="settings_group_language">Language</string>
     <string name="settings_language">Display language</string>
     <string name="settings_language_desc">Follow system or pick a language</string>
     <string name="settings_language_system">Follow system</string>

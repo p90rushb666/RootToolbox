@@ -3,9 +3,12 @@ package dev.mochi.rootbox.i18n
 import dev.mochi.rootbox.core.CatalogCategory
 import dev.mochi.rootbox.core.CatalogIndex
 import dev.mochi.rootbox.core.CatalogModule
+import dev.mochi.rootbox.core.DexoptThreads
+import dev.mochi.rootbox.core.HealthAction
 import dev.mochi.rootbox.data.AppLanguage
 import dev.mochi.rootbox.data.GreenDetailKind
 import dev.mochi.rootbox.data.GreenRating
+import dev.mochi.rootbox.data.KeySort
 import dev.mochi.rootbox.data.KeyboxItem
 import dev.mochi.rootbox.data.KeyboxStatus
 import java.util.Locale
@@ -44,6 +47,25 @@ class I18nTest {
         assertTrue(I18nEn.translations.size > 1200)
         // 缺失词条回退中文原文，避免空白界面
         assertEquals("未收录的新文案", T("未收录的新文案"))
+    }
+
+    @Test
+    fun enumLabelsFollowLanguageEveryTime() {
+        // 回归：枚举成员是静态单例，构造参数里若调用 T() 只会在类加载时求值一次，
+        // 之后切换语言标签不会跟着变（甚至切回中文仍显示英文）。
+        assertEquals("8 线程", DexoptThreads.EIGHT.label)
+        assertEquals("默认排序", KeySort.DEFAULT.label)
+        assertEquals("运行环境", HealthAction.ENVIRONMENT.label)
+
+        I18n.overrideForTest(I18n.Lang.EN)
+        assertEquals("8 threads", DexoptThreads.EIGHT.label)
+        assertEquals("Default", KeySort.DEFAULT.label)
+        assertEquals("Runtime environment", HealthAction.ENVIRONMENT.label)
+
+        I18n.overrideForTest(I18n.Lang.ZH)
+        assertEquals("8 线程", DexoptThreads.EIGHT.label)
+        assertEquals("默认排序", KeySort.DEFAULT.label)
+        assertEquals("运行环境", HealthAction.ENVIRONMENT.label)
     }
 
     @Test

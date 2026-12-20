@@ -49,10 +49,12 @@ enum class DexoptMode(val cmd: String, private val labelZh: String, private val 
 }
 
 enum class DexoptThreads(val value: Int, private val labelZh: String) {
+    // 注意：所有成员都只能保存中文原文，由 getter 在读取时翻译。
+    // 不能在构造参数里写 T("…")：枚举是静态单例，初始化时求值一次，切换语言后不会再变。
     SYSTEM(-1, "系统档位"),
     TWO(2, "2 线程"),
     FOUR(4, "4 线程"),
-    EIGHT(8, T("8 线程")),
+    EIGHT(8, "8 线程"),
     ALL(0, "全开");
 
     val label: String get() = T(labelZh)

@@ -530,15 +530,6 @@ object CatalogDownloadStore {
     private fun dir(context: Context): File =
         File(context.filesDir, "module-downloads").apply { mkdirs() }
 
-    /** 每个包旁边放一个同名 `.sha256` 旁注文件；列目录时必须排除它本身。 */
-    private fun sidecarOf(file: File): File = File(file.parentFile, "${file.name}.sha256")
-
-    private fun readSidecar(file: File): String? = runCatching {
-        val sidecar = sidecarOf(file)
-        if (!sidecar.isFile) return null
-        sidecar.readText().trim().takeIf { it.length == 64 }
-    }.getOrNull()
-
     fun list(context: Context): List<CatalogDownload> =
         dir(context).listFiles().orEmpty()
             .filter {
@@ -551,7 +542,7 @@ object CatalogDownloadStore {
                     path = it.absolutePath,
                     size = it.length(),
                     modifiedAt = it.lastModified(),
-                    sha256 = readSidecar(it),
+                    sha256 = FileSidecar.read(it),
                 )
             }
             .sortedByDescending { it.modifiedAt }
@@ -606,9 +597,7 @@ object CatalogDownloadStore {
     fun fileFor(context: Context, fileName: String): File = File(dir(context), fileName)
 
     /** 写入 SHA-256 旁注（流式下载完成后由调用方调用）。 */
-    fun writeSidecar(file: File, sha256: String) {
-        runCatching { sidecarOf(file).writeText(sha256) }
-    }
+    fun writeSidecar(file: File, sha256: String) = FileSidecar.write(file, sha256)
 
     suspend fun save(context: Context, fileName: String, bytes: ByteArray): File =
         withContext(Dispatchers.IO) {
@@ -616,14 +605,14 @@ object CatalogDownloadStore {
             file.writeBytes(bytes)
             // 模块包没有签名可验，至少记录 SHA-256 让用户能核对拿到的是什么。
             val digest = KeyboxMeta.sha256Hex(bytes)
-            runCatching { sidecarOf(file).writeText(digest) }
+            FileSidecar.write(file, digest)
             DiagLog.info("catalog", "已下载 $fileName (${bytes.size}B) sha256=${digest.take(16)}…")
             file
         }
 
     fun delete(path: String): Boolean = runCatching {
         val file = File(path)
-        sidecarOf(file).delete()
+        FileSidecar.delete(file)
         file.delete()
     }.getOrDefault(false)
 

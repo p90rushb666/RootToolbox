@@ -136,7 +136,9 @@ fun OnboardingScreen(
 ) {
     var step by rememberSaveable { mutableIntStateOf(0) }
     val reduce = mochiReduceMotion()
-    val pager = remember { MochiSpringState(0f) }
+    // 初始值跟随 step：语言切换会重建 Activity，step 由 rememberSaveable 恢复到原页，
+    // pager 若固定从 0 开始会先从第一页滑一遍再回到当前页。
+    val pager = remember { MochiSpringState(step.toFloat()) }
     val entrances = remember { List(PageCount) { List(EntranceCount) { MochiSpringState(0f) } } }
     LaunchedEffect(step, reduce) {
         if (reduce) pager.snapTo(step.toFloat()) else pager.animateTo(step.toFloat(), MochiMotionTokens.Page)
@@ -414,12 +416,11 @@ private fun EnvironmentIntroPage(
     val moduleState = OnboardingLogic.moduleState(tsInstalled, omkInstalled, omkRunning)
     val ambiguous = granted && scan != null && moduleState.needsChoice
 
-    // 根据实际在工作的模块自动设置替换目标；只有「两者并存且 OMK 未运行」时才留给用户选择。
-    LaunchedEffect(granted, scan, state.targetPath) {
-        if (!granted || scan == null) return@LaunchedEffect
-        val desired = moduleState.autoTarget ?: return@LaunchedEffect
-        if (state.targetPath != desired) viewModel.selectTarget(desired)
-    }
+    // 自动替换目标由 AppViewModel.scanModule 统一决定：用户没手动指定（savedTarget == null）时
+    // 每次扫描都跟随 scan.defaultTarget（与 OnboardingLogic.moduleState 同一套判断），
+    // 两者并存且 OMK 未运行时保持默认并只在这里让用户手动选。
+    // 这里不能再调 selectTarget(autoTarget)：那会把自动结果写成 savedTarget 变成「手动指定」，
+    // 之后模块切换不再跟随，还会把用户在下方胶囊里手动选的另一条路径立刻弹回。
 
     // 当前 keybox 剩余时间按秒刷新。
     val expiry = state.currentMeta?.earliestExpiry

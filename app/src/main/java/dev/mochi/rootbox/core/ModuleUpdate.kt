@@ -398,15 +398,6 @@ object ModuleDownloadStore {
 
     fun dir(context: Context): File = File(context.filesDir, "module-updates").apply { mkdirs() }
 
-    /** 每个 zip 旁边放一个同名 `.sha256` 旁注文件，删 zip 时一起删。 */
-    private fun sidecarOf(zip: File): File = File(zip.parentFile, "${zip.name}.sha256")
-
-    private fun readSidecar(zip: File): String? = runCatching {
-        val file = sidecarOf(zip)
-        if (!file.isFile) return null
-        file.readText().trim().takeIf { it.length == 64 }
-    }.getOrNull()
-
     fun list(context: Context): List<DownloadedModule> =
         dir(context).listFiles().orEmpty()
             .filter { it.isFile && it.name.endsWith(".zip", ignoreCase = true) }
@@ -416,7 +407,7 @@ object ModuleDownloadStore {
                     path = it.absolutePath,
                     size = it.length(),
                     modifiedAt = it.lastModified(),
-                    sha256 = readSidecar(it),
+                    sha256 = FileSidecar.read(it),
                 )
             }
             .sortedByDescending { it.modifiedAt }
@@ -428,9 +419,7 @@ object ModuleDownloadStore {
     }
 
     /** 写入 SHA-256 旁注（流式下载完成后由调用方调用）。 */
-    fun writeSidecar(file: File, sha256: String) {
-        runCatching { sidecarOf(file).writeText(sha256) }
-    }
+    fun writeSidecar(file: File, sha256: String) = FileSidecar.write(file, sha256)
 
     suspend fun save(context: Context, fileName: String, bytes: ByteArray): File =
         withContext(Dispatchers.IO) {
@@ -439,14 +428,14 @@ object ModuleDownloadStore {
             file.writeBytes(bytes)
             // 记下 SHA-256：模块 zip 没有签名可验，至少让用户能核对自己拿到的是什么。
             val digest = KeyboxMeta.sha256Hex(bytes)
-            runCatching { sidecarOf(file).writeText(digest) }
+            FileSidecar.write(file, digest)
             DiagLog.info("update", "已下载 $safe (${bytes.size}B) sha256=${digest.take(16)}… 到 app 私有目录")
             file
         }
 
     fun delete(path: String): Boolean = runCatching {
         val file = File(path)
-        sidecarOf(file).delete()
+        FileSidecar.delete(file)
         file.delete()
     }.getOrDefault(false)
 

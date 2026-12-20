@@ -634,7 +634,10 @@ private fun HomeEnvCard(
         while (true) {
             val cur = System.currentTimeMillis()
             delay(1_000L - (cur % 1_000L) + 6L)
-            value = System.currentTimeMillis()
+            val next = System.currentTimeMillis()
+            value = next
+            // 过期后文案固定为「已过期」，不再每秒重组整张卡片。
+            if (next >= expiry) break
         }
     }
     val remaining = if (expiry != null) expiry - now else 0L

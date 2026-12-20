@@ -133,6 +133,7 @@ object I18nEn {
         "Root 工具箱 · keybox 详情" to "Root Toolbox · Keybox details",
         "Root 工具箱 · 一键体检报告" to "Root Toolbox · Health Check Report",
         "Root 工具箱体检报告" to "Root Toolbox Health Report",
+        "Root 工具箱全部日志" to "All Root Toolbox logs",
         "Root 工具箱诊断包" to "Root Toolbox diagnostic bundle",
         "Root 工具箱诊断报告" to "Root Toolbox Diagnostic Report",
         "Root 已授权" to "Root granted",
@@ -310,10 +311,10 @@ object I18nEn {
         "全部成功" to "All succeeded",
         "全部来源" to "All sources",
         "全量" to "Full",
-        "全量 AOT 编译，占用空间最大、启动最快" to "Full AOT compilation; largest footprint, fastest startup",
     )
 
     private fun part2(): Map<String, String> = mapOf(
+        "全量 AOT 编译，占用空间最大、启动最快" to "Full AOT compilation; largest footprint, fastest startup",
         "公钥" to "Public key",
         "公钥位数" to "Public key size",
         "共 %s 个备份" to "%s backups",
@@ -613,10 +614,10 @@ object I18nEn {
         "已复制 SHA-256" to "SHA-256 copied",
         "已复制%s" to "Copied %s",
         "已复制%s日志" to "Copied %s logs",
-        "已复制体检报告" to "Health report copied",
     )
 
     private fun part3(): Map<String, String> = mapOf(
+        "已复制体检报告" to "Health report copied",
         "已复制环境摘要" to "Environment summary copied",
         "已复制错误日志" to "Copied error logs",
         "已复制问题反馈模板" to "Feedback template copied",
@@ -916,10 +917,10 @@ object I18nEn {
         "未检测到运行中的密钥服务" to "No key service running",
         "未检测，点开开始" to "Not checked; tap to start",
         "未生效" to "Not yet valid",
-        "未知" to "Unknown",
     )
 
     private fun part4(): Map<String, String> = mapOf(
+        "未知" to "Unknown",
         "未知 major type %s" to "Unknown major type %s",
         "未知根证书" to "Unknown root certificate",
         "未知算法" to "Unknown algorithm",
@@ -1219,10 +1220,10 @@ object I18nEn {
         "线程数通过临时 setprop dalvik.vm.dex2oat-threads 生效，编译结束后自动还原；部分 ROM 会忽略该属性。" to "Thread count takes effect via temporary setprop dalvik.vm.dex2oat-threads and is restored after compilation; some ROMs ignore this property.",
         "线程设置未生效，该 ROM 可能忽略 dalvik.vm.dex2oat-threads" to "Thread setting did not take effect; this ROM may ignore dalvik.vm.dex2oat-threads",
         "终端证书不应有CA约束" to "Leaf certificate must not have CA constraints",
-        "结构异常" to "Structure invalid",
     )
 
     private fun part5(): Map<String, String> = mapOf(
+        "结构异常" to "Structure invalid",
         "结构无效：%s" to "Invalid structure: %s",
         "结构有效" to "Structure valid",
         "结构：%s" to "Structure: %s",

@@ -183,6 +183,10 @@ class KeyboxExpiryReceiver : BroadcastReceiver() {
             val updated = state.copy(notifiedDays = state.notifiedDays + daysBefore)
             KeyboxReminderStore.save(context, updated)
             KeyboxExpiryReminder.scheduleNext(context, updated, settings.keyboxReminderDays, now)
+        } else {
+            // 这一档已经提醒过（例如上次发完通知、还没排下一档进程就被杀）：
+            // 不重复通知，但要补排下一档，避免后续提醒整条链断掉。
+            KeyboxExpiryReminder.scheduleNext(context, state, settings.keyboxReminderDays, now)
         }
     }
 }

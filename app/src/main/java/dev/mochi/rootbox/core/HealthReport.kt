@@ -15,7 +15,8 @@ enum class CheckTone(private val labelZh: String) {
 
 /** 体检项上可执行的跳转动作，由界面路由到对应页面 / 标签。 */
 enum class HealthAction(private val labelZh: String) {
-    ENVIRONMENT(T("运行环境")),
+    // 构造参数只存中文原文，getter 再按当前语言翻译（T() 放在这里会在类加载时求值一次）。
+    ENVIRONMENT("运行环境"),
     MODULE("密钥模块"),
     BACKUP("备份中心"),
     KEYS("密钥库"),
