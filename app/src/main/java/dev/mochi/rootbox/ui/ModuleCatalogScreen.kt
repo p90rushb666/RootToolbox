@@ -44,7 +44,9 @@ import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.basic.MochiBarIconButton
+import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogAction
@@ -54,6 +56,7 @@ import ui.feice.mochi.basic.MochiProgressBar
 import ui.feice.mochi.basic.MochiProgressRing
 import ui.feice.mochi.basic.MochiSearchBar
 import ui.feice.mochi.basic.Text
+import ui.feice.mochi.effect.content.MochiBlurText
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListRow
@@ -150,17 +153,18 @@ fun ModuleCatalogScreen(
                 Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
                     val showReleaseProgress = releaseLoading && !ui.loadingIndex
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        MochiProgressRing(
-                            progress = if (showReleaseProgress && ui.releaseTotal > 0) {
-                                ui.releaseChecked.toFloat() / ui.releaseTotal.toFloat()
-                            } else {
-                                null
-                            },
-                            size = 18.dp,
-                        )
+                        val ringFraction = if (showReleaseProgress && ui.releaseTotal > 0) {
+                            ui.releaseChecked.toFloat() / ui.releaseTotal.toFloat()
+                        } else null
+                        if (ringFraction != null) {
+                            MochiProgressRing(progress = ringFraction, size = 18.dp)
+                        } else {
+                            // 不确定进度统一用 iOS 风格辐条转圈
+                            MochiActivityIndicator(size = 18.dp)
+                        }
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            when {
+                        MochiBlurText(
+                            text = when {
                                 releaseLoading -> tf("查询版本 %s/%s", ui.releaseChecked, ui.releaseTotal)
                                 else -> T("正在后台更新索引…")
                             },
@@ -194,7 +198,7 @@ fun ModuleCatalogScreen(
                 item(key = "search-empty") {
                     MochiEmptyState(
                         title = T("没有匹配的结果"),
-                        message = T("可搜索名称、简介、仓库或分类，例如「magisk」「隐藏」「TEE」。"),
+                        message = T("可搜名称、简介、仓库或分类，如 magisk、TEE。"),
                         icon = { MochiLucideIcon("search") },
                     )
                 }
@@ -223,7 +227,7 @@ fun ModuleCatalogScreen(
             mochiListSection(
                 key = "categories",
                 header = T("分类"),
-                footer = T("索引来自项目仓库，离线时使用内置副本；版本信息只在你手动刷新时查询，缓存 6 小时。"),
+                footer = T("离线使用内置索引；版本信息仅手动刷新，缓存 6 小时。"),
             ) {
                 if (!ui.indexReady) {
                     row(key = "index-loading") {
@@ -606,13 +610,14 @@ internal fun DownloadBlock(progress: DownloadProgress) {
     )
     Column(Modifier.padding(top = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MochiProgressRing(
-                progress = if (progress.total > 0) animated else null,
-                size = 22.dp,
-            )
+            if (progress.total > 0) {
+                MochiProgressRing(progress = animated, size = 22.dp)
+            } else {
+                MochiActivityIndicator(size = 22.dp)
+            }
             Spacer(Modifier.width(10.dp))
-            Text(
-                if (progress.total > 0) {
+            MochiBlurText(
+                text = if (progress.total > 0) {
                     tf("%s / %s，%s%%", formatBytes(progress.read), formatBytes(progress.total), (animated * 100).toInt())
                 } else {
                     tf("%s 已下载", formatBytes(progress.read))

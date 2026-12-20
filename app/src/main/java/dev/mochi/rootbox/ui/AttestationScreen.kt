@@ -286,7 +286,7 @@ fun AttestationScreen(
                 mochiListSection(
                     key = "revocation",
                     header = T("吊销状态"),
-                    footer = T("吊销列表来自 Google 官方接口（android.googleapis.com/attestation/status），缓存在本机；超过 24 小时会提示更新。国内网络访问 Google 可能需要 VPN。"),
+                    footer = T("来自 Google 官方接口，本机缓存；超过 24 小时会提示更新，国内访问可能需要 VPN。"),
                 ) {
                     row(key = "revocation-value") {
                         val revoked = result.revocation?.contains(T("已吊销"), ignoreCase = true) == true
@@ -339,7 +339,7 @@ fun AttestationScreen(
             row(key = "note") {
                 MochiListRow(
                     title = T("检测在本机完成"),
-                    subtitle = T("不读取 keybox.xml、不需要 Root；证书不上传，仅联网核对吊销列表。"),
+                    subtitle = T("无需 Root、不读 keybox；仅联网核对吊销列表。"),
                 )
             }
             // 开源署名放在页面最底部，符合参考项目的要求。
@@ -365,8 +365,8 @@ fun AttestationScreen(
         visible = showRevocationDialog,
         onDismissRequest = { showRevocationDialog = false },
         title = T("获取最新吊销列表"),
-        message = T("需要访问 Google 服务器（android.googleapis.com/attestation/status）。\n\n") +
-            T("国内网络可能需要 VPN 才能成功；获取失败时会保留现有缓存，不会影响已有结论。"),
+        message = T("访问 Google 服务器获取最新吊销列表。\n\n") +
+            T("国内网络可能需要 VPN；失败会保留现有缓存。"),
         actions = persistentListOf(
             MochiDialogAction(T("取消"), MochiDialogActionRole.Cancel),
             MochiDialogAction(

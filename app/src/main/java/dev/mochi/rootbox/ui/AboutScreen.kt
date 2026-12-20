@@ -40,6 +40,7 @@ import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.Text
+import ui.feice.mochi.effect.content.MochiBlurText
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListRow
@@ -139,8 +140,8 @@ fun AboutScreen(
                             update.hasUpdate -> tf("发现新版本 v%s", update.release?.version.orEmpty()) to scheme.primary
                             else -> T("已是最新版本") to scheme.onSurfaceVariant
                         }
-                        Text(
-                            message,
+                        MochiBlurText(
+                            text = message,
                             style = MochiTheme.textStyles.footnote.copy(textAlign = TextAlign.Center),
                             color = color,
                             modifier = Modifier.padding(horizontal = 16.dp),
@@ -173,7 +174,7 @@ fun AboutScreen(
             row(key = "feedback") {
                 MochiListRow(
                     title = T("问题反馈"),
-                    subtitle = T("在 GitHub Issues 提交问题或建议（可先到诊断页复制反馈模板）"),
+                    subtitle = T("在 GitHub Issues 反馈（诊断页可复制反馈模板）"),
                     value = T("打开"),
                     chevron = true,
                     leading = { MochiLucideIcon("circle-exclamation-point") },
@@ -185,7 +186,7 @@ fun AboutScreen(
         mochiListSection(
             key = "thanks",
             header = T("鸣谢"),
-            footer = T("界面与主题由 mochi-compose 提供；密钥检测参考 KeyAttestation；完整许可信息见各开源项目仓库。"),
+            footer = T("界面基于 mochi-compose；检测参考 KeyAttestation；许可见各项目仓库。"),
         ) {
             row(key = "keyattestation") {
                 MochiListRow(

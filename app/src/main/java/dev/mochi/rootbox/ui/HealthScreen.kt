@@ -52,6 +52,9 @@ import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.Text
+import ui.feice.mochi.effect.content.MochiBlurText
+import ui.feice.mochi.effect.content.MochiBlurTransitions
+import ui.feice.mochi.effect.content.MochiBlurVisibility
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListRow
@@ -106,6 +109,12 @@ fun HealthScreen(
 
     val report = rememberHealthReport(state, settings, refreshKey = refreshTick)
     val reportText = remember(report, envText) { HealthChecker.toText(report, envText) }
+    var appeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { appeared = true }
+    // 副标题只保留时间，避免被右侧按钮挡住
+    val checkedTime = remember(report.checkedAt) {
+        KeyboxExpiryPlanner.formatDateTime(report.checkedAt).takeLast(5)
+    }
     // 进度提示只跟随本轮体检能确定结束的状态：认证检测在无网络环境可能很久才超时，
     // 首次进入不拿它当阻塞条件；手动重新体检时只等本轮新发起的认证，并设最长等待上限。
     val busy = manualRefreshing || state.rootChecking || state.scanning || state.keyboxLoading ||
@@ -141,7 +150,7 @@ fun HealthScreen(
 
     MochiLazyCompactTitleScaffold(
         title = T("一键体检"),
-        subtitle = tf("检测于 %s", KeyboxExpiryPlanner.formatDateTime(report.checkedAt)),
+        subtitle = tf("检测于 %s", checkedTime),
         navigationIcon = navigationIcon,
         actions = {
             MochiBarGroup(navId = "health.actions") {
@@ -198,13 +207,13 @@ fun HealthScreen(
                     ) {
                         MochiActivityIndicator(size = 24.dp)
                         Column(Modifier.weight(1f)) {
-                            Text(
-                                if (manualRefreshing) T("正在重新体检…") else T("正在体检…"),
+                            MochiBlurText(
+                                text = if (manualRefreshing) T("正在重新体检…") else T("正在体检…"),
                                 style = MochiTheme.textStyles.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                             )
                             Spacer(Modifier.height(3.dp))
-                            Text(
-                                progressText,
+                            MochiBlurText(
+                                text = progressText,
                                 style = MochiTheme.textStyles.footnote,
                                 color = scheme.onSurfaceVariant,
                             )
@@ -216,6 +225,11 @@ fun HealthScreen(
 
         item(key = "summary") {
             val toneColor = toneColor(report.overall)
+            MochiBlurVisibility(
+                visible = appeared,
+                modifier = Modifier.fillMaxWidth(),
+                transition = MochiBlurTransitions.Appear,
+            ) {
             MochiListCard {
                 Column(
                     Modifier
@@ -241,14 +255,14 @@ fun HealthScreen(
                             MochiLucideIcon(toneIcon(report.overall), tint = toneColor, size = 22.dp)
                         }
                         Column(Modifier.weight(1f)) {
-                            Text(
-                                report.headline,
+                            MochiBlurText(
+                                text = report.headline,
                                 style = MochiTheme.textStyles.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = toneColor,
                             )
                             Spacer(Modifier.height(3.dp))
-                            Text(
-                                report.summaryLine,
+                            MochiBlurText(
+                                text = report.summaryLine,
                                 style = MochiTheme.textStyles.footnote,
                                 color = scheme.onSurfaceVariant,
                             )
@@ -268,6 +282,7 @@ fun HealthScreen(
                         ) { Text(T("分享报告")) }
                     }
                 }
+            }
             }
         }
 

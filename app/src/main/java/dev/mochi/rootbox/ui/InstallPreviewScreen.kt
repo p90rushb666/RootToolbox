@@ -150,8 +150,8 @@ fun InstallPreviewScreen(
                         style = MochiButtonStyle.Tonal,
                     ) { Text(T("保存到 Download")) }
                     Text(
-                        T("文件名 keyboxyyyyMMdd-HHmmss.xml，保存到公共 Download 目录。") +
-                            T("文件包含私钥，仅建议自己备份，请勿分享给他人。"),
+                        T("文件名 keyboxyyyyMMdd-HHmmss.xml，保存到 Download。") +
+                            T("含私钥，请勿分享。"),
                         style = MochiTheme.textStyles.footnote,
                         color = MochiTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 8.dp),
@@ -171,7 +171,7 @@ fun InstallPreviewScreen(
         mochiListSection(
             key = "source",
             header = T("来源"),
-            footer = T("默认只保存在内存、不写入 /data/adb；点上方「保存到 Download」可另存一份到公共下载目录。"),
+            footer = T("默认只存内存，不写入 /data/adb；可另存到 Download。"),
         ) {
             row(key = "origin") {
                 MochiListRow(title = T("来源"), value = preview.origin, subtitle = preview.fileName)
@@ -220,7 +220,7 @@ fun InstallPreviewScreen(
         mochiListSection(
             key = "device-now",
             header = T("写入位置与设备现状"),
-            footer = T("替换前会把当前文件备份为 keybox.xml.bak.<时间戳>，失败会自动回滚。目标位于 /data/adb，写入需要 Root 权限。"),
+            footer = T("替换前自动备份为 .bak.<时间戳>，失败自动回滚；写入需要 Root。"),
         ) {
             row(key = "current") {
                 MochiListRow(
@@ -306,7 +306,7 @@ fun InstallPreviewScreen(
             appendLine(T("目标路径："))
             appendLine(preview?.targetPath ?: "—")
             appendLine()
-            appendLine(T("这会修改 /data/adb 下的系统级文件；应用会先备份当前文件，再写入并回读校验，失败自动回滚。"))
+            appendLine(T("将修改 /data/adb 系统文件；会先备份、回读校验，失败自动回滚。"))
             if (settings.requireCredential) {
                 appendLine()
                 append(T("下一步需要验证设备凭据。"))

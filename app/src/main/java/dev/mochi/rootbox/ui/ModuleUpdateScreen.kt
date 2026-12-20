@@ -34,7 +34,9 @@ import dev.mochi.rootbox.core.ModuleDownloadStore
 import dev.mochi.rootbox.core.ModuleUpdateItem
 import dev.mochi.rootbox.core.moduleFileUri
 import kotlinx.collections.immutable.persistentListOf
+import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.basic.MochiDialogAction
@@ -107,7 +109,7 @@ fun ModuleUpdateScreen(
         mochiListSection(
             key = "check",
             header = T("更新检查"),
-            footer = T("不会自动联网；点「检查更新」才扫描模块并对照 GitHub Release。"),
+            footer = T("不自动联网；点「检查更新」才扫描模块。"),
         ) {
             row(key = "refresh") {
                 Column(
@@ -142,7 +144,7 @@ fun ModuleUpdateScreen(
         mochiListSection(
             key = "modules",
             header = tf("已安装模块（%s）", ui.items.size),
-            footer = T("有更新的模块排在最前，未提供 updateJson 的模块排在最后。下载进度显示在各模块自己的行里。"),
+            footer = T("有更新的在前；下载进度显示在各自行内。"),
         ) {
             if (ui.items.isEmpty() && !ui.loading) {
                 row(key = "empty") {
@@ -207,7 +209,7 @@ fun ModuleUpdateScreen(
         mochiListSection(
             key = "files",
             header = tf("临时下载文件（%s）", ui.files.size),
-            footer = T("文件保存在本应用私有目录，不会写入 /data/adb。删除后不可恢复。"),
+            footer = T("文件仅存私有目录，不写入 /data/adb；删除不可恢复。"),
         ) {
             if (ui.files.isEmpty()) {
                 row(key = "no-files") {
@@ -296,7 +298,7 @@ fun ModuleUpdateScreen(
         onDismissRequest = { pendingDelete = null },
         title = T("删除临时文件？"),
         message = pendingDelete?.let { file ->
-            tf("将永久删除本应用私有目录里的安装包：\n%s\n\n删除不可撤销，但不会改动已安装的模块。", file.path)
+            tf("永久删除安装包：\n%s\n\n不可撤销，不影响已安装模块。", file.path)
         },
         actions = persistentListOf(
             MochiDialogAction(T("取消"), MochiDialogActionRole.Cancel),
@@ -317,7 +319,7 @@ fun ModuleUpdateScreen(
         visible = confirmClear,
         onDismissRequest = { confirmClear = false },
         title = T("清空全部临时文件？"),
-        message = tf("将删除 %s 个已下载的安装包，无法撤销。已安装的模块不受影响。", ui.files.size),
+        message = tf("删除 %s 个安装包，不可撤销；不影响已安装模块。", ui.files.size),
         actions = persistentListOf(
             MochiDialogAction(T("取消"), MochiDialogActionRole.Cancel),
             MochiDialogAction(
@@ -351,11 +353,12 @@ private fun DownloadProgressRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // 服务器没给 Content-Length 时用不确定进度（转圈），不会假装 0%。
-            MochiProgressRing(
-                progress = if (progress.total > 0) animated else null,
-                size = 30.dp,
-            )
+            // 服务器没给 Content-Length 时用 iOS 风格辐条转圈，不会假装 0%。
+            if (progress.total > 0) {
+                MochiProgressRing(progress = animated, size = 30.dp)
+            } else {
+                MochiActivityIndicator(size = 30.dp)
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(progress.name, style = MochiTheme.textStyles.bodyMedium)
@@ -446,10 +449,11 @@ private fun CheckProgress(checked: Int, total: Int) {
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MochiProgressRing(
-                progress = if (total > 0) animated else null,
-                size = 28.dp,
-            )
+            if (total > 0) {
+                MochiProgressRing(progress = animated, size = 28.dp)
+            } else {
+                MochiActivityIndicator(size = 28.dp)
+            }
             Spacer(Modifier.width(12.dp))
             Column {
                 Text(T("正在检查模块"), style = MochiTheme.textStyles.bodyMedium)

@@ -28,6 +28,7 @@ import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiProgressBar
 import ui.feice.mochi.basic.Text
+import ui.feice.mochi.effect.content.MochiBlurText
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.theme.MochiTheme
@@ -51,16 +52,16 @@ fun InstallCard(
         ) {
             Text(install.name, style = MochiTheme.textStyles.bodyLarge)
             Spacer(Modifier.height(4.dp))
-            Text(install.phase, style = MochiTheme.textStyles.bodyMedium)
+            MochiBlurText(text = install.phase, style = MochiTheme.textStyles.bodyMedium)
             Spacer(Modifier.height(12.dp))
             MochiProgressBar(install.fraction)
             val result = install.result
             if (result != null) {
                 Spacer(Modifier.height(14.dp))
-                Text(result.title, style = MochiTheme.textStyles.bodyLarge)
+                MochiBlurText(text = result.title, style = MochiTheme.textStyles.bodyLarge)
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    result.detail,
+                MochiBlurText(
+                    text = result.detail,
                     style = MochiTheme.textStyles.bodyMedium,
                     color = scheme.onSurfaceVariant,
                 )

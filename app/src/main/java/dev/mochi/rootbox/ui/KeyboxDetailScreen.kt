@@ -397,9 +397,9 @@ fun KeyboxDetailScreen(
         // ---- 预配信息（RKP Provisioning Information 扩展）----
         if (rkp != null || brand != null || detail != null) {
             val footer = when {
-                rkp != null -> tf("来自证书 Provisioning Information 扩展（OID %s），由 Google RKP 签发服务写入。", RkpExtension.OID)
-                item.downloadUrl == null -> T("设备来源来自来源站点的 RKP 元数据；完整预配字段需在浏览器下载原文后查看。")
-                else -> T("证书里没有找到 RKP Provisioning Information 扩展，可能是传统 Hardware keybox。")
+                rkp != null -> tf("来自 RKP Provisioning Information 扩展（OID %s）。", RkpExtension.OID)
+                item.downloadUrl == null -> T("来自来源站点的 RKP 元数据；完整字段请下载原文查看。")
+                else -> T("没有 RKP Provisioning 扩展，可能是传统 Hardware keybox。")
             }
             mochiListSection(key = "rkp", header = T("预配信息"), footer = footer) {
                 row(key = "manufacturer") {
@@ -414,7 +414,7 @@ fun KeyboxDetailScreen(
                         MochiListRow(
                             title = T("预配时解锁状态"),
                             value = vbStateShort(rkp.vbState) ?: rkp.vbState ?: T("未记录"),
-                            subtitle = T("证书签发时设备上报的 Verified Boot 状态；orange 表示 Bootloader 已解锁"),
+                            subtitle = T("签发时上报的 Verified Boot 状态；orange 表示已解锁"),
                             trailing = {
                                 Box(
                                     Modifier
@@ -458,7 +458,7 @@ fun KeyboxDetailScreen(
                 row(key = "compare-device") {
                     MochiListRow(
                         title = T("与当前设备对比"),
-                        subtitle = T("左侧为当前设备 keybox，右侧为这份新密钥，逐项标出差异"),
+                        subtitle = T("左为当前设备，右为新密钥，差异高亮"),
                         value = T("对比"),
                         chevron = true,
                         leading = { MochiLucideIcon("git-compare") },
@@ -634,7 +634,7 @@ private fun LazyListScope.CertificateChainSections(
             key = "chain-$chainIndex",
             header = tf("证书链 %s · %s（%s 张）", chainIndex + 1, algorithm, chainCerts.size),
             footer = if (chainIndex == detail.chains.lastIndex) {
-                T("点证书行可展开 / 收起完整字段；签发验证用链内上级证书公钥验签。私钥不会被解析或展示。")
+                T("点证书行展开完整字段；私钥不会被解析或展示。")
             } else {
                 null
             },

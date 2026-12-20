@@ -338,6 +338,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private var started = false
 
+    /** 只接受两个固定替换目标；旧版本保存的自定义路径一律忽略，回退到自动选择。 */
+    private fun validSavedTarget(): String? = _settings.value.savedTarget?.takeIf {
+        it == dev.mochi.rootbox.core.TrickyStoreScanner.TS_TARGET ||
+            it == dev.mochi.rootbox.core.TrickyStoreScanner.OMK_TARGET
+    }
+
     /** 记录上次界面语言，语言切换导致 Activity 重建后刷新已缓存的本地化状态。 */
     private var localeSyncedLang: I18n.Lang? = null
 
@@ -408,7 +414,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 defaultTarget = TrickyStoreScanner.PRIMARY_TARGET,
                 warnings = listOf(T("未获得 Root 权限，无法读取 /data/adb")),
             )
-            val saved = _settings.value.savedTarget
+            val saved = validSavedTarget()
             _state.update {
                 it.copy(
                     scan = empty,
@@ -428,7 +434,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val scan = TrickyStoreScanner.scan()
         // 用户没手动指定（savedTarget == null）时，每次扫描都按「谁在接管」重新取默认目标；
         // 旧实现固定沿用 _state 里上一次的 targetPath —— OMK daemon 后来起来了也不会切到 OMK。
-        val saved = _settings.value.savedTarget
+        val saved = validSavedTarget()
         val target = saved ?: scan.defaultTarget
         _state.update {
             it.copy(
@@ -1241,7 +1247,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(backupsLoading = true) }
         val scan = BackupStore.scan(
             targetPath = _state.value.targetPath,
-            savedTarget = _settings.value.savedTarget,
+            savedTarget = validSavedTarget(),
             rootAvailable = _state.value.root?.granted == true,
         )
         _state.update { it.copy(backups = scan, backupsLoading = false) }

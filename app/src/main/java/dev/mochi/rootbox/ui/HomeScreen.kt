@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,6 +69,7 @@ import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.basic.Text
+import ui.feice.mochi.effect.content.MochiBlurText
 import ui.feice.mochi.effect.elastic.mochiPressDeform
 import ui.feice.mochi.effect.glow.mochiPressGlow
 import ui.feice.mochi.effect.glow.rememberMochiGlowState
@@ -129,8 +129,6 @@ fun HomeScreen(
     val scheme = MochiTheme.colorScheme
     val textStyles = MochiTheme.textStyles
     val listState = rememberLazyListState()
-    val canScroll = listState.canScrollForward || listState.canScrollBackward
-    val libraryRefresh: (suspend () -> Unit)? = if (canScroll) ({ viewModel.refreshAll() }) else null
     val cardColor = MochiListDefaults.colors().container
     val cardCorner = MochiListDefaults.SectionCorner
     // 冷启动自动体检：除了 Root / 模块 / 认证 / 吊销列表外，备份状态也要一并扫一次，
@@ -144,13 +142,8 @@ fun HomeScreen(
     }
     val healthReport = rememberHealthReport(state, settings)
 
-    ShortContentPullRefresh(
-        enabled = !canScroll,
-        refreshing = state.rootChecking,
-        onRefresh = { viewModel.refreshAll() },
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            MochiLazyLargeTitleScaffold(
+    Box(Modifier.fillMaxSize()) {
+        MochiLazyLargeTitleScaffold(
         title = T("Root 工具箱"),
         subtitle = T("Tricky Store / OMK keybox 管理"),
         actions = {
@@ -167,7 +160,6 @@ fun HomeScreen(
                 ) { MochiLucideIcon("info", contentDescription = T("关于")) }
             }
         },
-        onRefresh = libraryRefresh,
         listState = listState,
     ) {
         // Root 权限 + 当前 keybox 合并成一张卡片：右侧圆环显示剩余有效期百分比，左下倒计时精确到秒。
@@ -319,7 +311,7 @@ fun HomeScreen(
                                     rootTitle,
                                     style = textStyles.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 )
-                                MochiListStatusChip(
+                                StatusPill(
                                     text = if (granted) T("可用") else T("受限"),
                                     containerColor = rootPillContainer,
                                     contentColor = rootPillContent,
@@ -348,7 +340,7 @@ fun HomeScreen(
                                     T("当前 keybox"),
                                     style = textStyles.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                 )
-                                MochiListStatusChip(
+                                StatusPill(
                                     text = pillText,
                                     containerColor = pillContainer,
                                     contentColor = pillContent,
@@ -582,11 +574,11 @@ fun HomeScreen(
 
             // 一键体检按钮：悬浮在顶栏下方、大标题右侧的窄条两行小卡片（不占列表行）。
             // 裁剪在顶栏下沿，滚动时与标题区同速上移并淡出，不会压在顶栏按钮或列表内容上。
-            val fadePx = with(LocalDensity.current) { 48.dp.toPx() }
-            val capsuleClickable by remember(listState, fadePx) {
+            val headerPx = with(LocalDensity.current) { 68.dp.toPx() }
+            val capsuleClickable by remember(listState, headerPx) {
                 derivedStateOf {
                     listState.firstVisibleItemIndex == 0 &&
-                        listState.firstVisibleItemScrollOffset < fadePx * 0.6f
+                        listState.firstVisibleItemScrollOffset < headerPx * 0.8f
                 }
             }
             val capsuleChecking = state.rootChecking || state.scanning || state.keyboxLoading || state.backupsLoading
@@ -609,15 +601,19 @@ fun HomeScreen(
                         .padding(top = 8.dp, end = 16.dp)
                         .graphicsLayer {
                             val idx = listState.firstVisibleItemIndex
-                            val off = if (idx == 0) listState.firstVisibleItemScrollOffset.toFloat() else fadePx
+                            val off = if (idx == 0) listState.firstVisibleItemScrollOffset.toFloat() else headerPx
+                            // 跟标题区一起上移；到顶栏下沿被外层裁剪，末尾 20% 轻微淡出。
                             translationY = -off
-                            val start = fadePx * 0.3f
-                            alpha = 1f - ((off - start) / (fadePx - start)).coerceIn(0f, 1f)
+                            val start = headerPx * 0.8f
+                            alpha = if (idx == 0) {
+                                1f - ((off - start) / (headerPx - start)).coerceIn(0f, 1f)
+                            } else {
+                                0f
+                            }
                         },
                 )
             }
         }
-    }
 }
 
 @Composable
@@ -649,7 +645,7 @@ private fun HomeHealthCapsule(
         modifier = modifier
             .widthIn(min = 100.dp)
             .mochiNavSource(SourceHealth, 18.dp, cardColor)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(MochiRoundedRectangle(18.dp))
             .background(cardColor)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -674,8 +670,8 @@ private fun HomeHealthCapsule(
                 maxLines = 1,
             )
         }
-        Text(
-            statusText,
+        MochiBlurText(
+            text = statusText,
             style = textStyles.footnote,
             color = if (checking) scheme.onSurfaceVariant else tone,
             maxLines = 1,
@@ -734,7 +730,7 @@ private fun HomeGridCard(
                     icon,
                     style = MochiIconStyle.Filled,
                     tint = iconContent,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(28.dp),
                 )
             }
             Spacer(Modifier.weight(1f))
@@ -837,7 +833,7 @@ private fun SkeletonBar(width: Dp, height: Dp) {
         Modifier
             .width(width)
             .height(height)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(MochiRoundedRectangle(6.dp))
             .background(MochiTheme.colorScheme.surfaceVariant),
     )
 }

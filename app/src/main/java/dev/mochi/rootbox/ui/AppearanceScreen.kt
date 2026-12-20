@@ -28,8 +28,7 @@ import ui.feice.mochi.picker.MochiSeedPalette
 import ui.feice.mochi.theme.DefaultKeyColor
 
 /**
- * 外观与主题子页：对齐 demo 的「外观 / 配色 / 材质 / 顶栏」分组。
- * 设置主页只留入口，完整选项集中在这里，避免设置列表过长。
+ * 外观与主题子页：收敛成 风格 / 配色 / 材质与动效 三组。
  */
 @Composable
 fun AppearanceScreen(
@@ -37,84 +36,45 @@ fun AppearanceScreen(
     viewModel: AppViewModel,
     navigationIcon: @Composable () -> Unit,
 ) {
-    // LazyListScope 的 DSL 不是 @Composable 上下文：分组标题/说明先在组合期用 stringResource 取好，
-    // 这样切语言/系统配置变化时能随 Composition 正确更新（也符合 Compose lint 要求）。
-    val appearanceHeader = stringResource(R.string.settings_appearance)
-    val appearanceFooter = stringResource(
-        when {
-            settings.appearanceStyle == AppearanceStyle.IOS -> R.string.settings_appearance_footer_ios
-            settings.monet -> R.string.settings_appearance_footer_monet
-            else -> R.string.settings_appearance_footer_seed
-        },
-    )
+    val styleHeader = stringResource(R.string.settings_appearance)
     val colorsHeader = stringResource(R.string.settings_colors)
-    val seedHeader = stringResource(R.string.settings_seed_palette)
-    val seedFooter = stringResource(R.string.settings_seed_palette_footer)
+    val colorsFooter = stringResource(R.string.settings_seed_palette_footer)
     val materialsHeader = stringResource(R.string.settings_materials)
     val materialsFooter = stringResource(R.string.settings_materials_footer)
-    val topbarHeader = stringResource(R.string.settings_topbar)
-    val topbarFooter = stringResource(R.string.settings_topbar_footer)
+    val isMochi = settings.appearanceStyle == AppearanceStyle.MOCHI && !settings.nothingPalette
 
     MochiLazyLargeTitleScaffold(
         title = stringResource(R.string.appearance_title),
         subtitle = stringResource(R.string.appearance_subtitle),
         navigationIcon = navigationIcon,
     ) {
-        // ---- 外观：风格、Nothing 配色、衬线标题、预测性返回（对齐 demo Appearance 分组） ----
-        mochiListSection(key = "appearance", header = appearanceHeader, footer = appearanceFooter) {
-            row(key = "style") {
+        // ---- 风格：Mochi / Nothing / iOS，明暗与标题字体 ----
+        mochiListSection(key = "style", header = styleHeader) {
+            row(key = "style-picker") {
+                val styleIndex = when {
+                    settings.appearanceStyle == AppearanceStyle.IOS -> 2
+                    settings.nothingPalette -> 1
+                    else -> 0
+                }
                 MochiListPickerRow(
                     title = stringResource(R.string.settings_style),
-                    options = persistentListOf("Mochi", "iOS"),
-                    selectedIndex = if (settings.appearanceStyle == AppearanceStyle.IOS) 1 else 0,
+                    options = persistentListOf("Mochi", "Nothing", "iOS"),
+                    selectedIndex = styleIndex,
                     onSelect = { index ->
-                        viewModel.setAppearanceStyle(
-                            if (index == 1) AppearanceStyle.IOS else AppearanceStyle.MOCHI,
-                        )
+                        when (index) {
+                            1 -> {
+                                viewModel.setAppearanceStyle(AppearanceStyle.MOCHI)
+                                viewModel.setNothingPalette(true)
+                            }
+                            2 -> viewModel.setAppearanceStyle(AppearanceStyle.IOS)
+                            else -> {
+                                viewModel.setAppearanceStyle(AppearanceStyle.MOCHI)
+                                viewModel.setNothingPalette(false)
+                            }
+                        }
                     },
                 )
             }
-            if (settings.appearanceStyle == AppearanceStyle.MOCHI) {
-                row(key = "nothing") {
-                    MochiListRow(
-                        title = stringResource(R.string.settings_nothing_palette),
-                        subtitle = stringResource(R.string.settings_nothing_palette_desc),
-                        trailing = { MochiSwitch(settings.nothingPalette, { viewModel.setNothingPalette(it) }) },
-                    )
-                }
-            }
-            row(key = "serif") {
-                MochiListRow(
-                    title = stringResource(R.string.settings_serif_titles),
-                    subtitle = stringResource(R.string.settings_serif_titles_desc),
-                    trailing = { MochiSwitch(settings.serifTitles, { viewModel.setSerifTitles(it) }) },
-                )
-            }
-            row(key = "predictive") {
-                MochiListRow(
-                    title = stringResource(R.string.settings_predictive_back),
-                    subtitle = stringResource(R.string.settings_predictive_back_desc),
-                    trailing = { MochiSwitch(settings.predictiveBack, { viewModel.setPredictiveBack(it) }) },
-                )
-            }
-            row(key = "power-saver") {
-                MochiListRow(
-                    title = stringResource(R.string.settings_power_saver),
-                    subtitle = stringResource(R.string.settings_power_saver_desc),
-                    trailing = { MochiSwitch(settings.powerSaver, { viewModel.setPowerSaver(it) }) },
-                )
-            }
-            row(key = "reduce-motion") {
-                MochiListRow(
-                    title = stringResource(R.string.settings_reduce_motion),
-                    subtitle = stringResource(R.string.settings_reduce_motion_desc),
-                    trailing = { MochiSwitch(settings.reduceMotion, { viewModel.setReduceMotion(it) }) },
-                )
-            }
-        }
-
-        // ---- 配色：明暗模式常驻；壁纸取色与取色算法只对 Mochi 且非 Nothing 生效 ----
-        mochiListSection(key = "colors", header = colorsHeader) {
             row(key = "mode") {
                 Box(
                     Modifier
@@ -145,7 +105,18 @@ fun AppearanceScreen(
                     )
                 }
             }
-            if (settings.appearanceStyle == AppearanceStyle.MOCHI && !settings.nothingPalette) {
+            row(key = "serif") {
+                MochiListRow(
+                    title = stringResource(R.string.settings_serif_titles),
+                    subtitle = stringResource(R.string.settings_serif_titles_desc),
+                    trailing = { MochiSwitch(settings.serifTitles, { viewModel.setSerifTitles(it) }) },
+                )
+            }
+        }
+
+        // ---- 配色：仅 Mochi（非 Nothing）生效 ----
+        if (isMochi) {
+            mochiListSection(key = "colors", header = colorsHeader, footer = colorsFooter) {
                 row(key = "monet") {
                     MochiListRow(
                         title = stringResource(R.string.settings_monet),
@@ -168,12 +139,6 @@ fun AppearanceScreen(
                         },
                     )
                 }
-            }
-        }
-
-        // ---- 主题色：种子色板独立一组（与 demo Seed 分组一致） ----
-        if (settings.appearanceStyle == AppearanceStyle.MOCHI && !settings.nothingPalette) {
-            mochiListSection(key = "seed", header = seedHeader, footer = seedFooter) {
                 row(key = "seeds") {
                     val selectedSeed = if (settings.monet) {
                         null
@@ -205,7 +170,7 @@ fun AppearanceScreen(
             }
         }
 
-        // ---- 材质：液态玻璃与玻璃光学（强制 GLSL 对照开关已去掉，默认关闭；省电流畅模式下强制关闭） ----
+        // ---- 材质与动效：液态玻璃、顶栏、省电流畅、减弱动效、预测性返回 ----
         mochiListSection(key = "materials", header = materialsHeader, footer = materialsFooter) {
             val glassActive = settings.liquidGlass && !settings.powerSaver
             row(key = "liquid-glass") {
@@ -252,10 +217,6 @@ fun AppearanceScreen(
                     }
                 }
             }
-        }
-
-        // ---- 顶栏：滚动边缘样式（省电流畅模式固定实色渐隐，不做模糊采样） ----
-        mochiListSection(key = "topbar", header = topbarHeader, footer = topbarFooter) {
             if (settings.powerSaver) {
                 row(key = "topbar-saver") {
                     MochiListRow(
@@ -277,6 +238,27 @@ fun AppearanceScreen(
                         onSelect = { index -> viewModel.setTopBarStyle(TopBarStyle.entries[index]) },
                     )
                 }
+            }
+            row(key = "power-saver") {
+                MochiListRow(
+                    title = stringResource(R.string.settings_power_saver),
+                    subtitle = stringResource(R.string.settings_power_saver_desc),
+                    trailing = { MochiSwitch(settings.powerSaver, { viewModel.setPowerSaver(it) }) },
+                )
+            }
+            row(key = "reduce-motion") {
+                MochiListRow(
+                    title = stringResource(R.string.settings_reduce_motion),
+                    subtitle = stringResource(R.string.settings_reduce_motion_desc),
+                    trailing = { MochiSwitch(settings.reduceMotion, { viewModel.setReduceMotion(it) }) },
+                )
+            }
+            row(key = "predictive") {
+                MochiListRow(
+                    title = stringResource(R.string.settings_predictive_back),
+                    subtitle = stringResource(R.string.settings_predictive_back_desc),
+                    trailing = { MochiSwitch(settings.predictiveBack, { viewModel.setPredictiveBack(it) }) },
+                )
             }
         }
     }

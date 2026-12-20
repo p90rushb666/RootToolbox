@@ -105,7 +105,7 @@ fun BackupScreen(
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            T("备份文件位于 /data/adb 下，需要 root 才能列出、恢复或删除。请先在 Root 管理器中授予本应用权限，再回到这里重新扫描。"),
+                            T("需要 Root 才能读取备份。请在 Root 管理器中授权后重新扫描。"),
                             style = MochiTheme.textStyles.bodyMedium,
                             color = MochiTheme.colorScheme.onSurfaceVariant,
                         )
@@ -127,7 +127,7 @@ fun BackupScreen(
             item(key = "empty") {
                 MochiEmptyState(
                     title = T("没有备份"),
-                    message = T("替换 keybox.xml 时会自动在原目录留下 .bak 文件。当前扫描目录：") +
+                    message = T("替换时会留下 .bak 备份，扫描目录：") +
                         backups.directories.joinToString(T("、")).ifBlank { "—" },
                     icon = { MochiLucideIcon("archive") },
                 )
@@ -138,7 +138,7 @@ fun BackupScreen(
             mochiListSection(
                 key = "backups",
                 header = tf("备份文件（%s）", entries.size),
-                footer = T("点条目查看详情；恢复会用当前文件再备份一次，然后写入并回读校验。"),
+                footer = T("点条目查看详情；恢复前会再次备份并回读校验。"),
             ) {
                 rows(entries, key = { it.path }) { entry ->
                     // 左滑显示操作（iOS 列表习惯）：删除在最外侧，恢复靠内。
@@ -258,7 +258,7 @@ fun BackupScreen(
                     appendLine(tf("注意：备份来自 %s，当前目标是 %s —— 这是跨模块恢复。", BackupStore.moduleLabel(entry.targetPath), BackupStore.moduleLabel(state.targetPath)))
                 }
                 appendLine()
-                append(T("恢复前会先备份当前的 keybox.xml，写入后回读校验 SHA-256；校验失败会自动回滚。"))
+                append(T("恢复前会备份当前文件，写入后校验 SHA-256，失败自动回滚。"))
             }
         },
         actions = persistentListOf(

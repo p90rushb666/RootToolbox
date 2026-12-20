@@ -53,6 +53,7 @@ import androidx.compose.foundation.shape.CircleShape
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.shape.MochiCapsule
 import ui.feice.mochi.basic.MochiActivityIndicator
+import ui.feice.mochi.effect.content.MochiBlurText
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.theme.ColorSchemeMode
@@ -124,119 +125,6 @@ fun copyPlainText(context: Context, text: String): Boolean = runCatching {
 }.getOrDefault(false)
 
 /**
- * Pull-to-refresh for pages whose content is shorter than the screen: Mochi's own refresh reads the
- * overscroll effect, which never engages when the list cannot scroll. This container takes the drag
- * over in exactly that case; long pages keep using the library behaviour (pass null to the scaffold).
- */
-@Composable
-fun ShortContentPullRefresh(
-    enabled: Boolean,
-    refreshing: Boolean,
-    onRefresh: suspend () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    val triggerPx = with(density) { 88.dp.toPx() }
-    val holdPx = with(density) { 52.dp.toPx() }
-    val maxPx = with(density) { 180.dp.toPx() }
-    val slopPx = with(density) { 10.dp.toPx() }
-    val pullState = remember { mutableFloatStateOf(0f) }
-
-    // Paint the page background behind the content: otherwise the translated page uncovers the
-    // window's white background and the pull looks like a torn sheet.
-    Box(
-        modifier
-            .fillMaxSize()
-            .background(MochiDefaults.groupedBackground()),
-    ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                // 用 offset 而不是 graphicsLayer：后者会把整页塞进一个离屏图层，
-                // 长列表滚动时每帧都要重录+合成，是诊断/密钥库滑动卡顿的主因。
-                .offset { IntOffset(0, pullState.floatValue.roundToInt()) }
-                .pointerInput(enabled, refreshing) {
-                    if (!enabled || refreshing) return@pointerInput
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        var pulling = false
-                        var dySum = 0f
-                        var lastY = down.position.y
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) {
-                                if (pullState.floatValue >= triggerPx) {
-                                    scope.launch {
-                                        Animatable(pullState.floatValue).animateTo(
-                                            holdPx,
-                                            spring(stiffness = Spring.StiffnessMediumLow),
-                                        ) { pullState.floatValue = value }
-                                        onRefresh()
-                                        Animatable(pullState.floatValue).animateTo(
-                                            0f,
-                                            spring(stiffness = Spring.StiffnessMediumLow),
-                                        ) { pullState.floatValue = value }
-                                    }
-                                } else {
-                                    scope.launch {
-                                        Animatable(pullState.floatValue).animateTo(0f, spring()) {
-                                            pullState.floatValue = value
-                                        }
-                                    }
-                                }
-                                break
-                            }
-                            dySum += change.position.y - lastY
-                            lastY = change.position.y
-                            if (!pulling) {
-                                pulling = change.position.y - down.position.y > slopPx
-                            }
-                            if (pulling) {
-                                pullState.floatValue = (dySum * 0.55f).coerceIn(0f, maxPx)
-                                change.consume()
-                            }
-                        }
-                    }
-                },
-        ) {
-            // content 不读 pullState，拖拽时不会因为父级重组而整页重画。
-            content()
-        }
-
-        // 指示器单独成一个 composable，只有它订阅 pullState；这是首页下拉不再卡顿的关键。
-        PullRefreshIndicator(pullState = pullState, refreshing = refreshing, triggerPx = triggerPx)
-    }
-}
-
-@Composable
-private fun BoxScope.PullRefreshIndicator(
-    pullState: androidx.compose.runtime.MutableFloatState,
-    refreshing: Boolean,
-    triggerPx: Float,
-) {
-    val pull = pullState.floatValue
-    if (pull <= 1f) return
-    val density = LocalDensity.current
-    Box(
-        Modifier
-            .align(Alignment.TopCenter)
-            // Keep the spinner below the status bar / camera cutout: it belongs to the gap
-            // that opens between the system bar and the pulled-down page.
-            .statusBarsPadding()
-            .offset(y = with(density) { (pull / 2f).toDp() } - 12.dp),
-    ) {
-        // iOS 风格的辐条：下拉时按进度一根根显出，刷新时自己转。
-        MochiActivityIndicator(
-            size = 24.dp,
-            reveal = if (refreshing) null else ({ (pull / triggerPx).coerceIn(0f, 1f) }),
-        )
-    }
-}
-
-/**
  * 状态胶囊。外观和 [ui.feice.mochi.list.MochiListStatusChip] 一致，但**不做同心圆角**——
  * 后者会每帧读取父卡片坐标，长列表里一屏十几个胶囊会让滚动掉帧。
  */
@@ -257,7 +145,7 @@ fun StatusPill(
                 vertical = if (compact) 1.dp else 3.dp,
             ),
     ) {
-        Text(
+        MochiBlurText(
             text = text,
             style = if (compact) {
                 MochiTheme.textStyles.labelSmall.copy(fontWeight = FontWeight.SemiBold)

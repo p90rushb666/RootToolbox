@@ -56,9 +56,16 @@ import ui.feice.mochi.basic.MochiItem
 import ui.feice.mochi.basic.MochiSearchBar
 import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.Text
+import ui.feice.mochi.effect.content.MochiBlurText
+import ui.feice.mochi.effect.content.MochiBlurVisibility
+import ui.feice.mochi.effect.content.MochiBlurTransitions
+import ui.feice.mochi.effect.scroll.mochiVelocityBlur
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListButton
+import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListIconTile
+import ui.feice.mochi.list.MochiListLeadingStyle
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.list.rows
@@ -80,9 +87,6 @@ fun KeysScreen(
 ) {
     LaunchedEffect(Unit) { viewModel.ensureKeysLoaded() }
     val listState = rememberLazyListState()
-    val canScroll = listState.canScrollForward || listState.canScrollBackward
-    val libraryRefresh: (suspend () -> Unit)? = if (canScroll) ({ viewModel.refreshKeys() }) else null
-
     var query by remember { mutableStateOf("") }
     // 筛选与排序（4B）：默认排序 = 收藏置顶 + 可用优先 + 最近更新在前。
     var sortMode by remember { mutableStateOf(KeySort.DEFAULT) }
@@ -175,35 +179,22 @@ fun KeysScreen(
         }
     }
 
-    ShortContentPullRefresh(
-        enabled = !canScroll,
-        refreshing = state.keysLoading,
-        onRefresh = { viewModel.refreshKeys() },
-    ) {
     MochiLazyLargeTitleScaffold(
         title = T("密钥库"),
         subtitle = if (state.keysLoading) {
             if (state.keysTotal > 0) {
-                tf("正在加载 %s/%s 条密钥…", state.keysReady, state.keysTotal)
+                tf("加载中 %s/%s", state.keysReady, state.keysTotal)
             } else {
-                tf("正在获取密钥来源 %s/%s", state.refreshDone, state.refreshTotal.coerceAtLeast(1))
+                tf("获取中 %s/%s", state.refreshDone, state.refreshTotal.coerceAtLeast(1))
             }
         } else {
-            tf("可用 %s 条，共 %s 条", usableCount, allItems.size)
+            tf("可用 %s · 共 %s", usableCount, allItems.size)
         },
         navigationIcon = navigationIcon,
         actions = {
             // 组内必须用 MochiBarGroupItem：它与胶囊共用同一块栏玻璃；
             // 之前放 MochiBarIconButton 会各自再画一层玻璃，叠在一起出现重影。
             MochiBarGroup(navId = "keys.actions") {
-                MochiBarGroupItem(
-                    onClick = {
-                        compareMode = !compareMode
-                        compareSelected = emptyList()
-                    },
-                    navId = "keys.compare",
-                    contentKey = "compare",
-                ) { MochiLucideIcon("git-compare", contentDescription = if (compareMode) T("退出对比") else T("对比两条密钥")) }
                 MochiBarGroupItem(
                     onClick = { importLauncher.launch(arrayOf("*/*")) },
                     navId = "keys.import",
@@ -225,7 +216,6 @@ fun KeysScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
         },
-        onRefresh = libraryRefresh,
         listState = listState,
     ) {
         item(key = "mode") {
@@ -283,6 +273,14 @@ fun KeysScreen(
                     )
                 }
                 MochiChip(
+                    label = if (compareMode) tf("对比 %s/2", compareSelected.size) else T("对比"),
+                    selected = compareMode,
+                    onClick = {
+                        compareMode = !compareMode
+                        compareSelected = emptyList()
+                    },
+                )
+                MochiChip(
                     label = T("仅收藏"),
                     selected = filterFavorite,
                     onClick = { filterFavorite = !filterFavorite },
@@ -295,22 +293,23 @@ fun KeysScreen(
             }
         }
 
-        // ---- 对比模式提示条：选满两条后可开始对比 ----
+        // ---- 对比模式提示条：选满两条后可开始对比（模糊出现） ----
         if (compareMode) {
             item(key = "compare-bar") {
+                MochiBlurVisibility(visible = true, modifier = Modifier.fillMaxWidth()) {
                 MochiListCard {
                     Column(
                         Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                     ) {
-                        Text(
-                            tf("选择两条密钥进行对比（%s/2）", compareSelected.size),
+                        MochiBlurText(
+                            text = tf("选择两条密钥进行对比（%s/2）", compareSelected.size),
                             style = MochiTheme.textStyles.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            T("只支持有下载来源的条目；选中两条后逐项对比 DeviceID、证书数、到期时间与预配字段。"),
+                            T("选两条有下载来源的条目，逐项对比 DeviceID、证书、到期与预配字段。"),
                             style = MochiTheme.textStyles.footnote,
                             color = MochiTheme.colorScheme.onSurfaceVariant,
                         )
@@ -341,6 +340,7 @@ fun KeysScreen(
                         }
                     }
                 }
+            }
             }
         }
 
@@ -377,7 +377,7 @@ fun KeysScreen(
                     ) {
                         MochiActivityIndicator(size = 32.dp)
                         Spacer(Modifier.height(16.dp))
-                        Text(
+                        MochiBlurText(
                             text = progressText,
                             style = MochiTheme.textStyles.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                         )
@@ -432,8 +432,8 @@ fun KeysScreen(
                     key = "source-${source.sourceId}",
                     header = tf("%s（%s）", source.sourceTitle, visibleRows.size),
                     footer = when (source.sourceId) {
-                        KeyboxRepository.KOWX712_ID -> T("该来源的下载接口需要 Cloudflare 人机验证；点条目可在详情页跳转浏览器下载。")
-                        else -> T("点条目会先下载并校验，完成自动进入详情；确认后才写入，替换前会自动备份原文件。")
+                        KeyboxRepository.KOWX712_ID -> T("下载接口需人机验证；点条目可在详情页用浏览器打开。")
+                        else -> T("点条目先下载校验，完成自动进详情；确认后才写入并自动备份。")
                     },
                 ) {
                     if (source.error != null) {
@@ -476,8 +476,6 @@ fun KeysScreen(
                         }
                     } else {
                         rows(visibleRows, key = { it.uid }) { entry ->
-                            // 颜色必须在 Composable 上下文里先算好：drawWithContent 的 lambda 不是 @Composable
-                            val barColor = statusBarColor(entry)
                             val brand = entry.rkpBrand
                             val brandTrailing: (@Composable () -> Unit)? = if (brand != null) {
                                 { RkpBrandPill(brand = brand, compact = true) }
@@ -488,19 +486,38 @@ fun KeysScreen(
                             val isFavorite = entry.favoriteKey in favorites
                             val selectable = entry.downloadUrl != null
                             val checked = entry.uid in compareSelected
-                            Column(Modifier.fillMaxWidth()) {
+                            val scheme = MochiTheme.colorScheme
+                            val tileContainer = when (entry.status) {
+                                KeyboxStatus.USABLE -> scheme.primaryContainer
+                                KeyboxStatus.EXPIRED -> scheme.tertiaryContainer
+                                KeyboxStatus.REVOKED -> scheme.errorContainer
+                                KeyboxStatus.UNKNOWN -> scheme.surfaceVariant
+                            }
+                            val tileContent = when (entry.status) {
+                                KeyboxStatus.USABLE -> scheme.onPrimaryContainer
+                                KeyboxStatus.EXPIRED -> scheme.onTertiaryContainer
+                                KeyboxStatus.REVOKED -> scheme.onErrorContainer
+                                KeyboxStatus.UNKNOWN -> scheme.onSurfaceVariant
+                            }
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .mochiVelocityBlur(state = listState, maxBlur = 6.dp),
+                            ) {
                                 MochiListRow(
                                     title = entry.name,
                                     subtitle = subtitleOf(entry),
-                                    modifier = Modifier.drawWithContent {
-                                        drawContent()
-                                        // 左缘 3dp 状态色条：比彩色胶囊安静，也更容易一眼扫读
-                                        drawRect(
-                                            color = barColor,
-                                            size = Size(3.dp.toPx(), size.height),
-                                        )
+                                    leading = {
+                                        MochiListIconTile(
+                                            containerColor = tileContainer,
+                                            contentColor = tileContent,
+                                            size = 38.dp,
+                                        ) {
+                                            MochiLucideIcon("key", size = 20.dp)
+                                        }
                                     },
-                                    leading = { MochiLucideIcon("key") },
+                                    leadingStyle = MochiListLeadingStyle.Tile,
+                                    leadingSize = 38.dp,
                                     titleTrailing = brandTrailing,
                                     checked = compareMode && checked,
                                     enabled = !compareMode || selectable,
@@ -572,24 +589,10 @@ fun KeysScreen(
         }
 
     }
-    }
 }
 
 private fun subtitleOf(item: KeyboxItem): String {
-    val updated = item.updatedAt?.let { tf("%s 更新", formatDateTime(it)) } ?: T("更新时间未知")
+    val updated = item.updatedAt?.let { formatDateTime(it) } ?: T("更新时间未知")
     val expires = item.expiresAt?.let { tf("%s 到期", formatDate(it)) }
-    // 日期文案较长（尤其英文）：拆成两行，避免在中文「更新」/英文 Expires 中间被截断。
     return if (expires != null) "$updated\n$expires" else updated
-}
-
-/** 状态色条颜色：吊销/过期用错误色，可用用主题色，未知用描边色。 */
-@Composable
-private fun statusBarColor(item: KeyboxItem): Color {
-    val scheme = MochiTheme.colorScheme
-    return when (item.status) {
-        KeyboxStatus.REVOKED -> scheme.error
-        KeyboxStatus.EXPIRED -> scheme.error.copy(alpha = 0.65f)
-        KeyboxStatus.USABLE -> scheme.primary
-        else -> scheme.outline.copy(alpha = 0.45f)
-    }
 }

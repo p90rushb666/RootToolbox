@@ -6,12 +6,10 @@ import dev.mochi.rootbox.i18n.T
 
 import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings as AndroidSettings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -38,13 +36,13 @@ import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.BuildConfig
 import dev.mochi.rootbox.R
 import dev.mochi.rootbox.core.KeyboxExpiryPlanner
+import dev.mochi.rootbox.core.TrickyStoreScanner
 import dev.mochi.rootbox.data.AppLanguage
 import dev.mochi.rootbox.data.AppSettings
 import dev.mochi.rootbox.data.AppearanceStyle
 import dev.mochi.rootbox.i18n.recreateForLocale
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiButton
-import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiChip
 import ui.feice.mochi.basic.MochiChipGroup
 import ui.feice.mochi.basic.MochiDialog
@@ -55,16 +53,16 @@ import ui.feice.mochi.basic.MochiSearchBar
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiLucideIcon
-import ui.feice.mochi.theme.MochiTheme
 import ui.feice.mochi.list.MochiListPickerRow
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSliderRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.navigation.MochiLazyLargeTitleScaffold
+import ui.feice.mochi.theme.MochiTheme
 
 /**
- * 设置主页：按使用场景分组（外观入口 / 密钥库 / 安全与检测 / 吊销列表 / Root 与模块 / 关于）。
- * 外观的完整选项收在独立子页 [AppearanceScreen]，主页只保留当前配置摘要和入口，保持列表清爽有序。
+ * 设置主页：精简为四组 —— 外观 / 密钥库 / 安全与 Root / 通用。
+ * 外观完整选项在独立子页 [AppearanceScreen]；本页只保留摘要与入口。
  */
 @Composable
 fun SettingsScreen(
@@ -81,7 +79,6 @@ fun SettingsScreen(
     var showLanguageDialog by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { viewModel.refreshKeyboxCacheStats() }
-    // LazyListScope 的 DSL 不是 @Composable 上下文，分组标题/说明要在进入脚手架前用 context 取好。
     val context = LocalContext.current
     var notifGranted by remember { mutableStateOf(canPostNotifications(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -111,42 +108,36 @@ fun SettingsScreen(
     val appearanceHeader = stringResource(R.string.settings_appearance)
     val keyboxHeader = stringResource(R.string.settings_group_keybox)
     val securityHeader = stringResource(R.string.settings_group_security)
-    val securityFooter = stringResource(R.string.settings_group_security_footer)
-    val revocationHeader = stringResource(R.string.settings_revocation_title)
-    val revocationFooter = stringResource(R.string.settings_revocation_footer)
-    val rootHeader = stringResource(R.string.settings_group_root)
-    val languageHeader = stringResource(R.string.settings_group_language)
-    val aboutHeader = stringResource(R.string.settings_group_about)
+    val generalHeader = stringResource(R.string.settings_group_general)
 
-    // 设置项搜索：按关键词（空格分隔任一词命中即可）过滤分组与行；不区分大小写，支持部分匹配。
+    // 设置项搜索：空格分隔任一词命中即可，中英文都可以搜。
     val q = query.trim()
     fun hit(keys: String): Boolean {
         if (q.isEmpty()) return true
-        // 中英文关键词都可命中：原文与英文词条分别匹配。
         return listOf(keys, T(keys)).any { text ->
             text.split(' ').any { k -> k.isNotBlank() && (k.contains(q, ignoreCase = true) || q.contains(k, ignoreCase = true)) }
         }
     }
-    val appearanceHit = hit(T("外观 主题 风格 配色 材质 顶栏 玻璃 种子"))
-    val targetHit = hit(T("替换目标 写入 路径"))
-    val archivedHit = hit(T("显示归档 归档 过期 吊销"))
-    val greenHit = hit(T("三绿 标识 评级"))
+    val appearanceHit = hit(T("外观 主题 风格 配色 材质 顶栏 玻璃 动效 种子 圆角"))
+    val targetHit = hit(T("替换目标 路径 写入"))
+    val archivedHit = hit(T("归档 过期 吊销"))
+    val greenHit = hit(T("三绿 评级 标识"))
     val keepHit = hit(T("保留 备份 清理"))
     val reminderHit = hit(T("到期提醒 提醒 通知 提前 天数"))
-    val cacheHit = hit(T("离线缓存 缓存 清理"))
-    val credentialHit = hit(T("设备凭据 凭据 锁屏 PIN 生物识别 校验"))
-    val secureHit = hit(T("禁止截屏 截屏 录屏 截图"))
-    val detailsHit = hit(T("证书链 明细 密钥检测"))
+    val cacheHit = hit(T("缓存 离线"))
+    val credentialHit = hit(T("设备凭据 凭据 锁屏 校验"))
+    val secureHit = hit(T("禁止截屏 截屏 录屏"))
+    val detailsHit = hit(T("证书链 明细 认证"))
     val timeoutHit = hit(T("检测超时 超时"))
-    val revocationHit = hit(T("吊销列表 吊销 Google 更新"))
-    val autoRootHit = hit(T("启动时检测 自动检测 Root"))
-    val accessibilityHit = hit(T("无障碍 保活 自动恢复 Root"))
-    val aboutHit = hit(T("关于 版本 作者 许可 反馈 更新 欢迎页 欢迎 引导"))
+    val revocationHit = hit(T("吊销列表 吊销 Google"))
+    val autoRootHit = hit(T("启动检测 自动检测 Root"))
+    val accessibilityHit = hit(T("无障碍 保活"))
     val languageHit = hit(T("语言 English 中文 language locale"))
+    val aboutHit = hit(T("关于 版本 作者 许可 反馈 欢迎页 引导"))
     val keyboxGroupHit = targetHit || archivedHit || greenHit || keepHit || reminderHit || cacheHit
-    val securityGroupHit = credentialHit || secureHit || detailsHit || timeoutHit
-    val rootGroupHit = autoRootHit || accessibilityHit
-    val anyHit = appearanceHit || keyboxGroupHit || securityGroupHit || revocationHit || rootGroupHit || languageHit || aboutHit
+    val securityGroupHit = credentialHit || secureHit || detailsHit || timeoutHit || revocationHit || autoRootHit || accessibilityHit
+    val generalGroupHit = languageHit || aboutHit
+    val anyHit = appearanceHit || keyboxGroupHit || securityGroupHit || generalGroupHit
 
     MochiLazyLargeTitleScaffold(
         title = stringResource(R.string.settings_title),
@@ -170,7 +161,8 @@ fun SettingsScreen(
                 )
             }
         }
-        // ---- 外观：单个入口行 + 当前配置摘要，完整选项在子页 ----
+
+        // ---- 外观入口 ----
         if (appearanceHit) mochiListSection(key = "appearance", header = appearanceHeader) {
             row(key = "appearance-entry") {
                 MochiListRow(
@@ -189,7 +181,11 @@ fun SettingsScreen(
                 MochiListRow(
                     title = stringResource(R.string.settings_target),
                     subtitle = stringResource(R.string.settings_target_desc),
-                    value = stringResource(R.string.settings_view),
+                    value = when (state.targetPath) {
+                        TrickyStoreScanner.TS_TARGET -> "Tricky Store"
+                        TrickyStoreScanner.OMK_TARGET -> "Oh My Keymint"
+                        else -> stringResource(R.string.settings_view)
+                    },
                     chevron = true,
                     onClick = onOpenTargets,
                 )
@@ -225,13 +221,11 @@ fun SettingsScreen(
                 MochiListRow(
                     title = stringResource(R.string.settings_expiry_reminder),
                     subtitle = when {
-                        !settings.keyboxExpiryReminder ->
-                            stringResource(R.string.settings_expiry_reminder_desc)
-                        state.expiryReminderNextAt != null ->
-                            stringResource(
-                                R.string.settings_expiry_reminder_next,
-                                KeyboxExpiryPlanner.formatDateTime(state.expiryReminderNextAt),
-                            )
+                        !settings.keyboxExpiryReminder -> stringResource(R.string.settings_expiry_reminder_desc)
+                        state.expiryReminderNextAt != null -> stringResource(
+                            R.string.settings_expiry_reminder_next,
+                            KeyboxExpiryPlanner.formatDateTime(state.expiryReminderNextAt),
+                        )
                         state.currentMeta?.earliestExpiry != null &&
                             state.currentMeta.earliestExpiry <= System.currentTimeMillis() ->
                             stringResource(R.string.settings_expiry_reminder_expired)
@@ -255,29 +249,29 @@ fun SettingsScreen(
                     },
                 )
             }
-            if (reminderHit) if (settings.keyboxExpiryReminder) {
-                if (!notifGranted) {
-                    row(key = "expiry-reminder-permission") {
-                        MochiListRow(
-                            title = stringResource(R.string.settings_expiry_reminder_permission_title),
-                            subtitle = stringResource(R.string.settings_expiry_reminder_permission_desc),
-                            destructive = true,
-                            trailing = {
-                                MochiButton(
-                                    onClick = {
-                                        runCatching {
-                                            context.startActivity(
-                                                Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                                    .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName),
-                                            )
-                                        }
-                                    },
-                                    style = MochiButtonStyle.Tonal,
-                                ) { Text(stringResource(R.string.settings_expiry_reminder_permission_grant)) }
-                            },
-                        )
-                    }
+            if (reminderHit && settings.keyboxExpiryReminder && !notifGranted) {
+                row(key = "expiry-reminder-permission") {
+                    MochiListRow(
+                        title = stringResource(R.string.settings_expiry_reminder_permission_title),
+                        subtitle = stringResource(R.string.settings_expiry_reminder_permission_desc),
+                        destructive = true,
+                        trailing = {
+                            MochiButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                                .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName),
+                                        )
+                                    }
+                                },
+                                style = ui.feice.mochi.basic.MochiButtonStyle.Tonal,
+                            ) { Text(stringResource(R.string.settings_expiry_reminder_permission_grant)) }
+                        },
+                    )
                 }
+            }
+            if (reminderHit && settings.keyboxExpiryReminder) {
                 row(key = "expiry-reminder-days") {
                     Column(
                         Modifier
@@ -289,10 +283,7 @@ fun SettingsScreen(
                             style = MochiTheme.textStyles.bodyLarge,
                         )
                         Spacer(Modifier.height(10.dp))
-                        MochiChipGroup(
-                            wrap = true,
-                            contentPadding = PaddingValues(0.dp),
-                        ) {
+                        MochiChipGroup(wrap = true, contentPadding = PaddingValues(0.dp)) {
                             KeyboxExpiryPlanner.ALLOWED_DAYS.forEach { day ->
                                 MochiChip(
                                     label = stringResource(R.string.settings_expiry_reminder_day_chip, day),
@@ -301,12 +292,6 @@ fun SettingsScreen(
                                 )
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            stringResource(R.string.settings_expiry_reminder_days_desc),
-                            style = MochiTheme.textStyles.footnote,
-                            color = MochiTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }
@@ -330,8 +315,8 @@ fun SettingsScreen(
             }
         }
 
-        // ---- 安全与检测 ----
-        if (securityGroupHit) mochiListSection(key = "security", header = securityHeader, footer = securityFooter) {
+        // ---- 安全与 Root ----
+        if (securityGroupHit) mochiListSection(key = "security", header = securityHeader) {
             if (credentialHit) row(key = "credential") {
                 MochiListRow(
                     title = stringResource(R.string.settings_require_credential),
@@ -382,53 +367,32 @@ fun SettingsScreen(
                     },
                 )
             }
-        }
-
-        // ---- 吊销列表 ----
-        if (revocationHit) mochiListSection(key = "revocation", header = revocationHeader, footer = revocationFooter) {
-            row(key = "revocation-info") {
+            if (revocationHit) row(key = "revocation") {
                 MochiListRow(
-                    title = stringResource(R.string.settings_revocation_last_update),
+                    title = stringResource(R.string.settings_revocation_title),
                     subtitle = if (state.revocationCount > 0) {
-                        stringResource(R.string.settings_revocation_count, state.revocationCount)
+                        stringResource(R.string.settings_revocation_summary, state.revocationCount, revocationAge)
                     } else {
                         stringResource(R.string.settings_revocation_never)
                     },
-                    value = revocationAge,
+                    value = if (state.revocationUpdating) {
+                        stringResource(R.string.settings_revocation_cancel)
+                    } else {
+                        stringResource(R.string.settings_revocation_update)
+                    },
+                    enabled = !state.revocationUpdating,
+                    onClick = { showRevocationDialog = true },
                 )
             }
-            row(key = "revocation-update") {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                ) {
-                    MochiButton(
-                        onClick = {
-                            if (state.revocationUpdating) {
-                                viewModel.cancelRevocationRefresh()
-                            } else {
-                                showRevocationDialog = true
-                            }
-                        },
-                        style = MochiButtonStyle.Filled,
-                    ) {
-                        Text(
-                            stringResource(
-                                if (state.revocationUpdating) {
-                                    R.string.settings_revocation_fetching
-                                } else {
-                                    R.string.settings_revocation_fetch
-                                },
-                            ),
-                        )
-                    }
+            if (state.revocationUpdating && revocationHit) {
+                row(key = "revocation-cancel") {
+                    MochiListRow(
+                        title = stringResource(R.string.settings_revocation_fetching),
+                        destructive = true,
+                        onClick = { viewModel.cancelRevocationRefresh() },
+                    )
                 }
             }
-        }
-
-        // ---- Root 与模块 ----
-        if (rootGroupHit) mochiListSection(key = "root", header = rootHeader) {
             if (autoRootHit) row(key = "auto-root") {
                 MochiListRow(
                     title = stringResource(R.string.settings_auto_check_root),
@@ -450,9 +414,9 @@ fun SettingsScreen(
             }
         }
 
-        // ---- 语言 ----
-        if (languageHit) mochiListSection(key = "language", header = languageHeader) {
-            row(key = "language-entry") {
+        // ---- 通用：语言 / 欢迎页 / 关于 ----
+        if (generalGroupHit) mochiListSection(key = "general", header = generalHeader) {
+            if (languageHit) row(key = "language-entry") {
                 MochiListRow(
                     title = stringResource(R.string.settings_language),
                     subtitle = stringResource(R.string.settings_language_desc),
@@ -467,20 +431,16 @@ fun SettingsScreen(
                     onClick = { showLanguageDialog = true },
                 )
             }
-        }
-
-        // ---- 关于 ----
-        if (aboutHit) mochiListSection(key = "about", header = aboutHeader) {
-            row(key = "welcome") {
+            if (aboutHit) row(key = "welcome") {
                 MochiListRow(
                     title = T("重新查看欢迎页"),
-                    subtitle = T("重新播放引导：检测 su / 密钥模块 / 当前 keybox，并选择主题"),
+                    subtitle = T("重看引导与初始检测"),
                     leading = { MochiLucideIcon("rotate-cw") },
                     chevron = true,
                     onClick = { viewModel.setOnboardingDone(false) },
                 )
             }
-            row(key = "about-entry") {
+            if (aboutHit) row(key = "about-entry") {
                 MochiListRow(
                     title = stringResource(R.string.settings_about_entry),
                     subtitle = stringResource(R.string.settings_about_entry_desc),
@@ -578,7 +538,6 @@ private fun appearanceSummary(settings: AppSettings): String = when {
     settings.nothingPalette -> "Mochi · Nothing"
     settings.monet -> T("Mochi · 壁纸取色")
     else -> {
-        // 3.0 起种子色从色板任选（不再有固定命名列表）：默认仍是库的抹茶绿，其余统称自定义。
         val seedName = if (settings.keyColor == null) T("抹茶") else T("自定义")
         "Mochi · $seedName"
     }

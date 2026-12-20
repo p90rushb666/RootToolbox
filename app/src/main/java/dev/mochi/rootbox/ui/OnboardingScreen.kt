@@ -42,7 +42,6 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -684,7 +683,7 @@ private fun SafeSwapPage(t: List<MochiSpringState>) {
                         Modifier
                             .weight(1f)
                             .padding(bottom = if (last) 0.dp else 14.dp)
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(MochiRoundedRectangle(20.dp))
                             .background(if (last) scheme.primaryContainer else cardColor)
                             .padding(horizontal = 14.dp, vertical = 13.dp),
                     ) {
@@ -946,7 +945,7 @@ private fun ThemePicker(settings: AppSettings, viewModel: AppViewModel) {
 @Composable
 private fun ThemePreviewCard(theme: OnboardTheme, selected: Boolean, onClick: () -> Unit) {
     val cs = MochiTheme.colorScheme
-    val shape = RoundedCornerShape(18.dp)
+    val shape = MochiRoundedRectangle(18.dp)
     val (bg, card, bar, line, accent) = when (theme) {
         OnboardTheme.MOCHI -> PreviewPalette(
             bg = Color(0xFFF2F0F9),
@@ -983,7 +982,7 @@ private fun ThemePreviewCard(theme: OnboardTheme, selected: Boolean, onClick: ()
         Column(
             Modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(MochiRoundedRectangle(14.dp))
                 .background(bg)
                 .padding(9.dp),
         ) {
@@ -993,7 +992,7 @@ private fun ThemePreviewCard(theme: OnboardTheme, selected: Boolean, onClick: ()
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(MochiRoundedRectangle(9.dp))
                     .background(card)
                     .padding(7.dp),
             ) {

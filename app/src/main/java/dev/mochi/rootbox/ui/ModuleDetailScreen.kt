@@ -148,8 +148,8 @@ fun ModuleDetailScreen(
         mochiListSection(
             key = "version",
             header = T("版本与安装包"),
-            footer = T("版本信息来自 GitHub Release，只在手动刷新时查询；下载前建议先刷新一次。") +
-                T("文件只下载到应用私有目录，不会自动刷入 /data/adb。"),
+            footer = T("版本来自 GitHub Release，仅手动刷新；下载前建议刷新。") +
+                T("只下载到私有目录，不会刷入 /data/adb。"),
         ) {
             row(key = "tag") {
                 MochiListRow(

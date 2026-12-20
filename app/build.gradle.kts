@@ -87,7 +87,7 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
-    // mochi-compose 0.5.0 的 Android 制品编译基线为 Compose BOM 2026.02.00（Compose 1.10.3）；
+    // mochi-compose 0.6.6 的 Android 制品编译基线为 Compose BOM 2026.02.00（Compose 1.10.3）；
     // 本项目固定用 Compose 1.10.6 运行（同属 1.10 线；Compose 1.12 会要求 AGP 9.1 与 compileSdk 37）。
     val composeVersion = "1.10.6"
     implementation("androidx.compose.ui:ui:$composeVersion")
@@ -103,12 +103,12 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("org.jetbrains.kotlinx:kotlinx-collections-immutable:0.5.2")
 
-    implementation("io.github.feice11:mochi-compose:0.5.0")
-    implementation("io.github.feice11:mochi-icons:0.5.0")
+    implementation("io.github.feice11:mochi-compose:0.6.6")
+    implementation("io.github.feice11:mochi-icons:0.6.6")
     // 3.0 外观系统：iPhone 系统语义色 / 控件配色（MochiIosTheme 同一套常量）与 Nothing 配色；
     // 运行时只换根部 MochiTheme 的 colors / LocalMochiControlPalette / materials，不替换界面树。
-    implementation("io.github.feice11:mochi-ios:0.5.0")
-    implementation("io.github.feice11:mochi-nothing:0.5.0")
+    implementation("io.github.feice11:mochi-ios:0.6.6")
+    implementation("io.github.feice11:mochi-nothing:0.6.6")
 
     // 纯 JVM 单测（app/src/test，JUnit 4）：日志脱敏、路径校验、版本比较、模块文件名等纯逻辑。
     // 运行：./gradlew :app:testDebugUnitTest（CI 同此命令）。

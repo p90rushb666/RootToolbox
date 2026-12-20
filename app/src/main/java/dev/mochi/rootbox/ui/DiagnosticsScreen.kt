@@ -215,7 +215,7 @@ fun DiagnosticsScreen(
         mochiListSection(
             key = "export",
             header = T("导出与反馈"),
-            footer = T("诊断包为 zip，内含环境摘要、全部日志与上次崩溃报告；日志入库前已脱敏，不含 keybox 私钥与证书原文。"),
+            footer = T("zip 内含环境摘要、全部日志与上次崩溃；日志已脱敏。"),
         ) {
             row(key = "feedback") {
                 MochiListRow(
@@ -251,7 +251,7 @@ fun DiagnosticsScreen(
         mochiListSection(
             key = "actions",
             header = T("维护"),
-            footer = T("日志保存在内存里，最多 600 条；崩溃报告会额外写入应用私有目录。"),
+            footer = T("日志保留内存中最近 600 条；崩溃报告另存私有目录。"),
         ) {
             row(key = "clear") {
                 MochiListRow(
@@ -281,7 +281,7 @@ fun DiagnosticsScreen(
             mochiListSection(
                 key = "crash",
                 header = T("上次崩溃"),
-                footer = T("导出诊断包或复制日志时会一并包含这段内容。"),
+                footer = T("导出或复制日志时会包含这段内容。"),
             ) {
                 row(key = "crash-body") {
                     MochiListRow(

@@ -67,6 +67,7 @@ import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.MochiProgressRing
 import ui.feice.mochi.basic.MochiStepSlider
 import ui.feice.mochi.basic.Text
+import ui.feice.mochi.effect.content.MochiBlurText
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListRow
@@ -234,7 +235,7 @@ fun DexoptScreen(
         mochiListSection(
             key = "scope",
             header = T("编译范围"),
-            footer = T("「用户应用」只编译第三方应用；「全部应用」额外包含系统应用，数量更多、耗时更长。"),
+            footer = T("「用户应用」仅第三方；「全部应用」含系统应用，耗时更长。"),
         ) {
             row(key = "scope-chips") {
                 MochiChipGroup(
@@ -288,7 +289,7 @@ fun DexoptScreen(
         mochiListSection(
             key = "threads",
             header = T("编译线程"),
-            footer = T("线程数通过临时 setprop dalvik.vm.dex2oat-threads 生效，编译结束后自动还原；部分 ROM 会忽略该属性。"),
+            footer = T("临时 setprop dex2oat 线程数，结束后还原；部分 ROM 会忽略。"),
         ) {
             row(key = "thread-slider") {
                 Column(
@@ -317,7 +318,7 @@ fun DexoptScreen(
         mochiListSection(
             key = "permissions",
             header = T("权限与保活"),
-            footer = T("编译中断后可以从头继续；这些权限只是降低被系统杀掉的概率，不授予也能编译。"),
+            footer = T("这些权限仅降低后台被杀概率，不授予也能编译。"),
         ) {
             row(key = "notif") {
                 MochiListRow(
@@ -388,7 +389,7 @@ fun DexoptScreen(
             mochiListSection(
                 key = "reports",
                 header = T("编译报告"),
-                footer = T("记录每次编译的范围、模式、线程与成功 / 失败数量（保留最近 50 次）。"),
+                footer = T("记录每次编译的范围、模式、线程与成败（保留 50 次）。"),
             ) {
                 // 历史数据里可能已经存在同 id 的报告（旧版本 append 不去重），
                 // 这里再用下标兜底：组合 key 必须唯一，否则下滑触发组合时直接闪退。
@@ -472,9 +473,12 @@ private fun LazyListScope.runningItem(runtime: dev.mochi.rootbox.core.DexoptRunt
                 MochiProgressRing(progress = animated, size = 34.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(runtime.currentLabel ?: T("准备中…"), style = MochiTheme.textStyles.bodyLarge)
-                    Text(
-                        tf("%s / %s，失败 %s", runtime.done + runtime.failed, runtime.total, runtime.failed),
+                    MochiBlurText(
+                        text = runtime.currentLabel ?: T("准备中…"),
+                        style = MochiTheme.textStyles.bodyLarge,
+                    )
+                    MochiBlurText(
+                        text = tf("%s / %s，失败 %s", runtime.done + runtime.failed, runtime.total, runtime.failed),
                         style = MochiTheme.textStyles.footnote,
                         color = scheme.onSurfaceVariant,
                     )

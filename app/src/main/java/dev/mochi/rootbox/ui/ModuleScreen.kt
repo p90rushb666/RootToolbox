@@ -18,6 +18,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +41,9 @@ import ui.feice.mochi.basic.MochiButtonDefaults
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiIconButton
 import ui.feice.mochi.basic.Text
+import ui.feice.mochi.effect.content.MochiBlurText
+import ui.feice.mochi.effect.content.MochiBlurTransitions
+import ui.feice.mochi.effect.content.MochiBlurVisibility
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListRow
@@ -229,7 +235,11 @@ fun ModuleScreen(
             row(key = "target") {
                 MochiListRow(
                     title = T("替换目标"),
-                    subtitle = state.targetPath ?: T("尚未确定"),
+                    subtitle = when (state.targetPath) {
+                        dev.mochi.rootbox.core.TrickyStoreScanner.TS_TARGET -> "Tricky Store"
+                        dev.mochi.rootbox.core.TrickyStoreScanner.OMK_TARGET -> "Oh My Keymint"
+                        else -> state.targetPath ?: T("尚未确定")
+                    },
                     value = T("更改"),
                     chevron = true,
                     onClick = onOpenTargets,
@@ -277,6 +287,13 @@ private fun ModuleHeroCard(
         else -> load.detail
     }
 
+    var appeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { appeared = true }
+    MochiBlurVisibility(
+        visible = appeared,
+        modifier = Modifier.fillMaxWidth(),
+        transition = MochiBlurTransitions.Appear,
+    ) {
     MochiListCard {
         Column(
             Modifier
@@ -306,13 +323,13 @@ private fun ModuleHeroCard(
                     }
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        title,
+                    MochiBlurText(
+                        text = title,
                         style = textStyles.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     )
                     Spacer(Modifier.height(2.dp))
-                    Text(
-                        subtitle,
+                    MochiBlurText(
+                        text = subtitle,
                         style = textStyles.bodySmall,
                         color = scheme.onSurfaceVariant,
                     )
@@ -412,6 +429,7 @@ private fun ModuleHeroCard(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -462,8 +480,8 @@ private fun ModuleTile(
             )
         }
         Spacer(Modifier.height(6.dp))
-        Text(
-            stateText,
+        MochiBlurText(
+            text = stateText,
             style = textStyles.footnote.copy(fontWeight = FontWeight.SemiBold),
             color = dot,
         )
