@@ -120,11 +120,6 @@ private const val SourceDexopt = "home/dexopt"
 // 否则两个 mochiNavSource 会在导航注册表里互相覆盖，导致打开式转场从错误的卡片展开。
 private const val SourceDexoptStatus = "home/dexopt-status"
 
-/** 固定健康绿：不受主题配色影响；「充足」与 Root 可用状态都用它。 */
-/* 「充足 / 临期 / 到期」三种状态色固定写死，不取 MochiTheme：主题换成任何配色，圆环、百分比与状态文字颜色都不变。 */
-private val StateGreen = Color(0xFF239A68)
-private val StateAmber = Color(0xFFCE912B)
-private val StateRed = Color(0xFFD65050)
 private const val DayMillis = 86_400_000L
 
 @Composable

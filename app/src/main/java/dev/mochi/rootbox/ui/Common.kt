@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.clickable
@@ -29,10 +30,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -53,6 +60,7 @@ import androidx.compose.foundation.shape.CircleShape
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.shape.MochiCapsule
 import ui.feice.mochi.basic.MochiActivityIndicator
+import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.effect.content.MochiBlurText
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiLucideIcon
@@ -63,7 +71,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.Alignment
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import java.util.Locale
@@ -241,45 +248,72 @@ fun formatBytes(bytes: Long?): String {
  * 以 30 天为满格；剩余不足 14 天转橙、不足 7 天转红，过期后整条变错误色并显示「已过期」。
  * 不用 MochiLinearGauge：它会强制显示 value 的整数（例如「24」），对倒计时没有意义。
  */
+/** 固定状态色（与首页 Hero 卡同一套）：充足绿 / 临期黄 / 紧急红，不受主题配色影响。 */
+internal val StateGreen = Color(0xFF239A68)
+internal val StateAmber = Color(0xFFCE912B)
+internal val StateRed = Color(0xFFD65050)
+
+/**
+ * 密钥库列表底部的到期倒计时长条：与首页 Hero 卡时间条同一套视觉（圆角底轨 + 渐变填充 + 白芯游标），
+ * 剩余时间充足绿色、临期黄色、紧急（不足 7 天或已过期）红色，颜色固定不随主题变化。
+ */
 @Composable
 fun ExpiryGauge(expiresAt: Long, nowMs: Long, modifier: Modifier = Modifier) {
     val remaining = expiresAt - nowMs
     val expired = remaining <= 0
     val fraction = (remaining.toFloat() / (30f * 86_400_000f)).coerceIn(0f, 1f)
     val scheme = MochiTheme.colorScheme
-    // 「即将到期」用主题的 tertiary 色，不再硬编码 0xFFE8A33D（浅色/深色主题下都协调）。
-    val color = when {
-        expired -> scheme.error
-        remaining < 7L * 86_400_000L -> scheme.error
-        remaining < 14L * 86_400_000L -> scheme.tertiary
-        else -> scheme.primary
+    val cardColor = MochiListDefaults.colors().container
+    val accent = when {
+        expired || remaining < 7L * 86_400_000L -> StateRed
+        remaining < 14L * 86_400_000L -> StateAmber
+        else -> StateGreen
     }
-    val shape = MochiTheme.shapes.full
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
-        Box(
+        Canvas(
             Modifier
                 .weight(1f)
-                .height(6.dp)
-                .clip(shape)
-                .background(scheme.surfaceVariant),
+                .height(13.dp),
         ) {
-            Box(
-                Modifier
-                    .fillMaxWidth(fraction)
-                    .fillMaxHeight()
-                    .clip(shape)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(color.copy(alpha = 0.55f), color),
-                        ),
-                    ),
+            val cy = size.height / 2f
+            val trackH = 6.dp.toPx()
+            val radius = CornerRadius(trackH / 2f, trackH / 2f)
+            drawRoundRect(
+                color = scheme.surfaceVariant,
+                topLeft = Offset(0f, cy - trackH / 2f),
+                size = Size(size.width, trackH),
+                cornerRadius = radius,
             )
+            val p = fraction.coerceIn(0f, 1f)
+            if (!expired && p > 0.002f) {
+                val w = (size.width * p).coerceAtLeast(trackH)
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(accent.copy(alpha = 0.5f), accent),
+                        startX = 0f,
+                        endX = size.width,
+                    ),
+                    topLeft = Offset(0f, cy - trackH / 2f),
+                    size = Size(w, trackH),
+                    cornerRadius = radius,
+                )
+                // 白色内芯 + 状态色描边游标，与 Hero 时间条一致
+                val kx = (size.width * p).coerceIn(0f, size.width)
+                val kr = 6.dp.toPx()
+                drawCircle(color = cardColor, radius = kr, center = Offset(kx, cy))
+                drawCircle(
+                    color = accent,
+                    radius = kr,
+                    center = Offset(kx, cy),
+                    style = Stroke(width = 3.2.dp.toPx()),
+                )
+            }
         }
         Spacer(Modifier.width(10.dp))
         Text(
             text = countdownText(remaining),
-            style = MochiTheme.textStyles.footnote,
-            color = color,
+            style = MochiTheme.textStyles.footnote.copy(fontWeight = FontWeight.SemiBold),
+            color = accent,
         )
     }
 }
