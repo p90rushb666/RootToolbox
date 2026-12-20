@@ -303,8 +303,14 @@ fun ExpiryGauge(expiresAt: Long, nowMs: Long, modifier: Modifier = Modifier) {
         Spacer(Modifier.width(10.dp))
         Text(
             text = countdownText(remaining),
-            style = MochiTheme.textStyles.footnote.copy(fontWeight = FontWeight.SemiBold),
+            // 等宽数字 + 不换行：秒数变化时文字宽度不变，左边长条不会被挤得每秒钟抖动一下。
+            style = MochiTheme.textStyles.footnote.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum",
+            ),
             color = accent,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }

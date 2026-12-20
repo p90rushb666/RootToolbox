@@ -482,10 +482,15 @@ fun KeysScreen(
                     } else {
                         rows(visibleRows, key = { it.uid }) { entry ->
                             val brand = entry.rkpBrand
-                            val brandTrailing: (@Composable () -> Unit)? = if (brand != null) {
-                                { RkpBrandPill(brand = brand, compact = true) }
-                            } else {
-                                null
+                            // 机型品牌胶囊与状态胶囊（Strong / 有效 / 已过期 / 已吊销）放在同一行并排对齐。
+                            val titleTrailing: (@Composable () -> Unit) = {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (brand != null) RkpBrandPill(brand = brand, compact = true)
+                                    StatusChip(entry)
+                                }
                             }
                             val detailState = state.keyboxDetails[entry.uid]
                             val isFavorite = entry.favoriteKey in favorites
@@ -523,7 +528,7 @@ fun KeysScreen(
                                     },
                                     leadingStyle = MochiListLeadingStyle.Tile,
                                     leadingSize = 38.dp,
-                                    titleTrailing = brandTrailing,
+                                    titleTrailing = titleTrailing,
                                     checked = compareMode && checked,
                                     enabled = !compareMode || selectable,
                                     status = {
@@ -546,18 +551,12 @@ fun KeysScreen(
                                                 }
                                                 else -> Unit
                                             }
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                // 列表只展示状态胶囊（Strong / 已过期 / 已吊销），不再展示三绿评级
-                                                StatusChip(entry)
-                                                if (!compareMode) {
-                                                    KeyboxStarButton(
-                                                        selected = isFavorite,
-                                                        onToggle = { viewModel.toggleKeyboxFavorite(entry) },
-                                                    )
-                                                }
+                                            // 状态胶囊已移到标题行与机型胶囊并排；这里只保留收藏星标（以及上方预下载提示）。
+                                            if (!compareMode) {
+                                                KeyboxStarButton(
+                                                    selected = isFavorite,
+                                                    onToggle = { viewModel.toggleKeyboxFavorite(entry) },
+                                                )
                                             }
                                         }
                                     },
