@@ -69,7 +69,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -633,17 +632,6 @@ private fun HomeEnvCard(
         animationSpec = tween(280),
         label = "env-ring-glow",
     )
-    // 刷新完成时圆环轻轻弹一下（只缩放绘制层，不影响布局高度）。
-    val ringScale = remember { Animatable(1f) }
-    var wasRefreshing by remember { mutableStateOf(false) }
-    LaunchedEffect(refreshing) {
-        if (wasRefreshing && !refreshing) {
-            ringScale.snapTo(1f)
-            ringScale.animateTo(1.055f, tween(durationMillis = 130, easing = FastOutSlowInEasing))
-            ringScale.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 260f))
-        }
-        wasRefreshing = refreshing
-    }
 
     // 每秒对齐整秒刷新一次，倒计时精确到秒。
     val now by produceState(System.currentTimeMillis(), expiry) {
@@ -690,20 +678,40 @@ private fun HomeEnvCard(
             )
         }
     }
-    // 每次刷新：圆环归零后从正上方（-90°）顺时针重新填充到当前进度（时间条同步重填）。
+    // 每次刷新：圆环归零后从正上方（-90°）顺时针重新填充到当前进度。
     LaunchedEffect(refreshing, showSkeleton, expiry) {
         if (!refreshing || showSkeleton || expiry == null) return@LaunchedEffect
         ringAnim.snapTo(0f)
         ringAnim.animateTo(
             targetValue = fractionTarget,
             animationSpec = tween(
-                durationMillis = 980,
+                durationMillis = 900,
                 easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f),
             ),
         )
     }
     val ringFraction = ringAnim.value
-    val shownPct = (ringFraction.coerceIn(0f, 1f) * 100f).roundToInt().coerceIn(0, 100)
+
+    // 横向时间条独立于刷新扫环：只在到期数据变化时平滑过渡，刷新时保持原位不动。
+    val timelineAnim = remember { Animatable(0f) }
+    LaunchedEffect(fractionTarget, showSkeleton, expiry) {
+        if (showSkeleton || expiry == null) {
+            timelineAnim.snapTo(0f)
+            return@LaunchedEffect
+        }
+        timelineAnim.animateTo(
+            targetValue = fractionTarget,
+            animationSpec = if (timelineAnim.value <= 0.001f) {
+                tween(
+                    durationMillis = 950,
+                    easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f),
+                )
+            } else {
+                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 130f)
+            },
+        )
+    }
+    val timelineFraction = timelineAnim.value
 
     val accentTarget = when {
         expiry == null -> scheme.onSurfaceVariant.copy(alpha = 0.35f)
@@ -890,12 +898,7 @@ private fun HomeEnvCard(
                         }
                         Spacer(Modifier.width(10.dp))
                         Box(
-                            Modifier
-                                .size(88.dp)
-                                .graphicsLayer {
-                                    scaleX = ringScale.value
-                                    scaleY = ringScale.value
-                                },
+                            Modifier.size(88.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Canvas(Modifier.fillMaxSize()) {
@@ -972,25 +975,13 @@ private fun HomeEnvCard(
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 if (expiry != null) {
-                                    if (refreshing || abs(ringFraction - fractionTarget) > 0.002f) {
-                                        // 刷新扫环 / 收尾弹性过渡时百分比实时跟着走，避免生硬的数字跳变
-                                        Text(
-                                            text = "$shownPct%",
-                                            style = textStyles.titleMedium.copy(
-                                                fontWeight = FontWeight.Bold,
-                                                fontFeatureSettings = "tnum",
-                                            ),
-                                            color = accent,
-                                            maxLines = 1,
-                                        )
-                                    } else {
-                                        MochiCounterText(
-                                            value = pctTarget.toLong(),
-                                            format = { "$it%" },
-                                            style = textStyles.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = accent,
-                                        )
-                                    }
+                                    // 百分比始终走数字滚动 / 模糊替换，不在刷新时换成实时计数文字
+                                    MochiCounterText(
+                                        value = pctTarget.toLong(),
+                                        format = { "$it%" },
+                                        style = textStyles.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = accent,
+                                    )
                                 } else {
                                     Text(
                                         "—",
@@ -1010,7 +1001,7 @@ private fun HomeEnvCard(
                     }
                     Spacer(Modifier.height(10.dp))
                     ExpiryTimeline(
-                        fraction = ringFraction,
+                        fraction = timelineFraction,
                         accent = accent,
                         issuedAt = meta?.earliestIssuedAt,
                         expiry = expiry,
@@ -1025,7 +1016,6 @@ private fun HomeEnvCard(
                         backupColor = backupColor,
                         reminderLabel = reminderLabel,
                         reminderColor = reminderColor,
-                        refreshing = refreshing,
                     )
                 }
             }
@@ -1061,23 +1051,7 @@ private fun HealthSnapshotRow(
     backupColor: Color,
     reminderLabel: String,
     reminderColor: Color,
-    refreshing: Boolean,
 ) {
-    // 刷新时四个状态点按顺序轮流呼吸（三角波，0.45 → 1 → 0.45），像指示灯在巡检。
-    val phase by rememberInfiniteTransition(label = "snap-pulse").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1100, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "snap-pulse-phase",
-    )
-    fun pulseAlpha(index: Int): Float {
-        if (!refreshing) return 1f
-        val t = ((phase + index * 0.22f) % 1f)
-        return 0.45f + 0.55f * (1f - abs(t * 2f - 1f))
-    }
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
@@ -1085,19 +1059,18 @@ private fun HealthSnapshotRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        SnapshotDotItem(T("SELinux"), selLabel, selColor, Modifier.alpha(pulseAlpha(0)))
-        SnapshotDotItem(T("认证"), authLabel, authColor, Modifier.alpha(pulseAlpha(1)))
-        SnapshotDotItem(T("备份"), backupLabel, backupColor, Modifier.alpha(pulseAlpha(2)))
-        SnapshotDotItem(T("提醒"), reminderLabel, reminderColor, Modifier.alpha(pulseAlpha(3)))
+        SnapshotDotItem(T("SELinux"), selLabel, selColor)
+        SnapshotDotItem(T("认证"), authLabel, authColor)
+        SnapshotDotItem(T("备份"), backupLabel, backupColor)
+        SnapshotDotItem(T("提醒"), reminderLabel, reminderColor)
     }
 }
 
 @Composable
-private fun SnapshotDotItem(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+private fun SnapshotDotItem(label: String, value: String, color: Color) {
     val scheme = MochiTheme.colorScheme
     val textStyles = MochiTheme.textStyles
     Row(
-        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
