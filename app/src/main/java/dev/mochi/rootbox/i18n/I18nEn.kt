@@ -258,6 +258,7 @@ object I18nEn {
         "不能（非三绿）" to "No (not 3-green)",
         "不自动联网；点「检查更新」才扫描模块。" to "Offline; tap Check for updates to scan modules.",
         "不读取 keybox.xml、不需要 Root；证书不上传，仅联网核对吊销列表。" to "Does not read keybox.xml or require Root; certificates are not uploaded, and only the revocation list is checked online.",
+        "不足 1 天" to "Under 1 day",
         "与当前设备对比" to "Compare with current device",
         "与替换前对比（仅本次会话）" to "Compared with before replacement (this session only)",
         "与来源索引一致" to "Matches source index",
@@ -310,10 +311,10 @@ object I18nEn {
         "全量 AOT 编译，占用空间最大、启动最快" to "Full AOT compilation; largest footprint, fastest startup",
         "公钥" to "Public key",
         "公钥位数" to "Public key size",
-        "共 %s 个备份" to "%s backups",
     )
 
     private fun part2(): Map<String, String> = mapOf(
+        "共 %s 个备份" to "%s backups",
         "共 %s 条 · 更新于 %s" to "%s entries · updated %s",
         "共 %s 项中有 %s 项不同" to "%s of %s fields differ",
         "关于" to "About",
@@ -370,6 +371,7 @@ object I18nEn {
         "删除这个备份？" to "Delete this backup?",
         "删除这个文件？" to "Delete this file?",
         "到密钥检测页查看完整原因" to "View full reason on the Key Attestation page",
+        "到期" to "Expires",
         "到期 %s" to "Expires %s",
         "到期 %s · 剩 %s" to "Expires %s · %s left",
         "到期提醒" to "Expiry reminder",
@@ -384,7 +386,10 @@ object I18nEn {
         "刷新索引与版本信息" to "Refresh index and versions",
         "前台服务需要在通知栏显示进度" to "The foreground service needs to show progress in the notification bar",
         "前往下载" to "Download",
+        "剩 %s" to "%s left",
         "剩 %s 分钟" to "%s minutes left",
+        "剩 %s 天" to "%s days left",
+        "剩 %s 天 %s" to "%s days %s left",
         "剩 %s 天 %s 小时" to "%s days %s hours left",
         "剩 %s 小时 %s 分钟" to "%s hours %s minutes left",
         "剩余 %s" to "Left %s",
@@ -609,14 +614,14 @@ object I18nEn {
         "已复制错误日志" to "Copied error logs",
         "已复制问题反馈模板" to "Feedback template copied",
         "已安装" to "Installed",
+    )
+
+    private fun part3(): Map<String, String> = mapOf(
         "已安装 %s" to "Installed %s",
         "已安装%s" to "Installed %s",
         "已安装%s · 未运行" to "Installed %s · not running",
         "已安装%s · 运行中" to "Installed %s · running",
         "已安装模块（%s）" to "Installed modules (%s)",
-    )
-
-    private fun part3(): Map<String, String> = mapOf(
         "已安装模块，但未检测到运行中的密钥服务；可尝试重启设备。" to "Module installed, but no running key service was detected; try rebooting the device.",
         "已安装的模块被标记为禁用或待卸载，不会生效。" to "The installed module is marked disabled or pending removal and will not take effect.",
         "已完成 %s / %s，剩余 %s 个应用" to "Completed %s / %s, %s apps remaining",
@@ -912,14 +917,14 @@ object I18nEn {
         "未确定" to "Not set",
         "未确认" to "Unconfirmed",
         "未编译，点开开始" to "Not compiled; tap to start",
+    )
+
+    private fun part4(): Map<String, String> = mapOf(
         "未获得 Root 权限" to "Root access not granted",
         "未获得 Root 权限，无法检测模块运行状态。" to "Root access not granted; cannot detect module running state.",
         "未获得 Root 权限，无法读取 /data/adb" to "Root access not granted; cannot read /data/adb",
         "未获得 Root 权限，无法读取 /data/adb/modules" to "Root access not granted; cannot read /data/adb/modules",
         "未获得 Root 权限，无法读取备份目录" to "Root access not granted; cannot read backup directories",
-    )
-
-    private fun part4(): Map<String, String> = mapOf(
         "未记录" to "Not recorded",
         "未识别" to "Unrecognized",
         "未读取" to "Not read",
@@ -1171,6 +1176,7 @@ object I18nEn {
         "等级=%s 引导=%s 安全级别=%s 吊销=%s" to "level=%s boot=%s securityLevel=%s revocation=%s",
         "筛选后共 %s 条，只显示最近 200 条；复制与导出仍包含全部日志。新的在最上面。" to "%s entries match the filter; showing only the latest 200. Copy and export still include all logs. Newest on top.",
         "筛选：%s（%s 条）" to "Filter: %s (%s entries)",
+        "签发" to "Issued",
         "签发时上报的 Verified Boot 状态；orange 表示已解锁" to "Verified Boot state at issuance; orange means unlocked",
         "签发服务" to "Issuing service",
         "签发服务审批：%s" to "Issuing service approval: %s",
@@ -1214,15 +1220,15 @@ object I18nEn {
         "继续" to "Continue",
         "维护" to "Maintenance",
         "缓存 离线" to "cache offline",
+    )
+
+    private fun part5(): Map<String, String> = mapOf(
         "缓存已超过 6 小时，下载前建议再刷新一次" to "Cache is over 6 hours old; refresh once before downloading",
         "编译中" to "Compiling",
         "编译中 %s/%s" to "Compiling %s/%s",
         "编译中断后可以从头继续；这些权限只是降低被系统杀掉的概率，不授予也能编译。" to "Compilation resumes from the beginning if interrupted; these permissions only reduce the chance of the system killing it, and compilation works without them.",
         "编译完成" to "Compilation complete",
         "编译报告" to "Compile report",
-    )
-
-    private fun part5(): Map<String, String> = mapOf(
         "编译模式" to "Compile mode",
         "编译线程" to "Compile threads",
         "编译范围" to "Compile scope",

@@ -3,6 +3,7 @@ package dev.mochi.rootbox.ui
 import dev.mochi.rootbox.i18n.T
 import dev.mochi.rootbox.i18n.tf
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -45,8 +46,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -56,6 +59,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 import kotlin.math.roundToInt
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
@@ -63,6 +67,8 @@ import dev.mochi.rootbox.core.AttestationVerdict
 import dev.mochi.rootbox.core.CheckTone
 import dev.mochi.rootbox.core.DiagLog
 import dev.mochi.rootbox.core.HealthReport
+import dev.mochi.rootbox.core.KeyboxMeta
+import dev.mochi.rootbox.core.RootInfo
 import dev.mochi.rootbox.data.AppSettings
 import kotlinx.coroutines.delay
 import ui.feice.mochi.basic.MochiActivityIndicator
@@ -70,6 +76,8 @@ import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.content.MochiBlurText
+import ui.feice.mochi.effect.content.MochiBlurVisibility
+import ui.feice.mochi.effect.content.MochiCounterText
 import ui.feice.mochi.effect.elastic.mochiPressDeform
 import ui.feice.mochi.effect.glow.mochiPressGlow
 import ui.feice.mochi.effect.glow.rememberMochiGlowState
@@ -162,220 +170,15 @@ fun HomeScreen(
         },
         listState = listState,
     ) {
-        // Root 权限 + 当前 keybox 合并成一张卡片：右侧圆环显示剩余有效期百分比，左下倒计时精确到秒。
+        // 运行环境 + 当前 keybox 有效期（Hero 卡）：渐变圆环 + 每秒倒计时 + 签发→到期时间条。
         item(key = "env-card") {
-            val meta = state.currentMeta
-            val expiry = meta?.earliestExpiry
-            val loading = state.rootChecking || state.keyboxLoading
-            val granted = root?.granted == true
-            val rkpBrand = remember(meta?.rkpManufacturer) { meta?.rkpBrand }
-            val now by produceState(System.currentTimeMillis(), expiry, loading) {
-                if (loading || expiry == null) return@produceState
-                while (true) {
-                    delay(1_000)
-                    value = System.currentTimeMillis()
-                }
-            }
-            val remaining = if (expiry != null) expiry - now else 0L
-            val expired = expiry != null && remaining <= 0L
-            val span = if (expiry != null) {
-                val start = meta?.earliestIssuedAt
-                if (start != null && expiry > start) expiry - start else 30L * DayMillis
-            } else 0L
-            val fraction = when {
-                expiry == null -> null
-                expired -> 0f
-                span > 0L -> (remaining.toFloat() / span.toFloat()).coerceIn(0f, 1f)
-                else -> 0f
-            }
-            val accent = when {
-                expiry == null -> scheme.onSurfaceVariant.copy(alpha = 0.35f)
-                expired || remaining < 7L * DayMillis -> StateRed
-                remaining < 14L * DayMillis -> StateAmber
-                else -> StateGreen
-            }
-            val pillText = when {
-                expiry == null -> T("未读取")
-                expired -> T("已过期")
-                remaining < 7L * DayMillis -> T("紧急")
-                remaining < 14L * DayMillis -> T("临期")
-                else -> T("充足")
-            }
-            val pillContainer = when {
-                expiry == null -> scheme.surfaceVariant
-                expired || remaining < 7L * DayMillis -> StateRed.copy(alpha = 0.16f)
-                remaining < 14L * DayMillis -> StateAmber.copy(alpha = 0.16f)
-                else -> StateGreen.copy(alpha = 0.16f)
-            }
-            val pillContent = when {
-                expiry == null -> scheme.onSurfaceVariant
-                expired || remaining < 7L * DayMillis -> StateRed
-                remaining < 14L * DayMillis -> StateAmber
-                else -> StateGreen
-            }
-            val rootPillContainer = if (granted) StateGreen.copy(alpha = 0.16f) else StateRed.copy(alpha = 0.16f)
-            val rootPillContent = if (granted) StateGreen else StateRed
-            val rootTitle = when {
-                granted -> T("Root 已授权")
-                root == null -> T("Root 未检测")
-                else -> T("Root 未授权")
-            }
-            val rootSubtitle = when {
-                granted -> root?.uid ?: T("已获得 root shell")
-                root == null -> T("尚未检测")
-                else -> root.message ?: T("请在 Root 管理器中允许")
-            }
-            val keyboxSubtitle = when {
-                loading -> ""
-                !granted -> T("需要 Root 权限")
-                expiry == null -> state.currentError ?: T("未读取到当前 keybox")
-                expired -> tf("已于 %s 过期", formatDate(expiry))
-                else -> tf("到期 %s · 剩 %s", formatDate(expiry), countdownText(remaining))
-            }
-
-            MochiListCard(
-                modifier = Modifier
-                    .mochiNavSource(SourceEnvironment, cardCorner, cardColor)
-                    .clickable { onOpenEnvironment() },
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (loading) {
-                        val pulse by rememberInfiniteTransition(label = "env-skeleton")
-                            .animateFloat(
-                                initialValue = 0.45f,
-                                targetValue = 0.95f,
-                                animationSpec = infiniteRepeatable(
-                                    animation = tween(820, easing = FastOutSlowInEasing),
-                                    repeatMode = RepeatMode.Reverse,
-                                ),
-                                label = "env-skeleton-alpha",
-                            )
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .alpha(pulse),
-                        ) {
-                            SkeletonBar(52.dp, 8.dp)
-                            Spacer(Modifier.height(9.dp))
-                            SkeletonBar(128.dp, 16.dp)
-                            Spacer(Modifier.height(8.dp))
-                            SkeletonBar(92.dp, 10.dp)
-                            Spacer(Modifier.height(14.dp))
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(1.dp)
-                                    .background(scheme.surfaceVariant),
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            SkeletonBar(78.dp, 11.dp)
-                            Spacer(Modifier.height(7.dp))
-                            SkeletonBar(172.dp, 10.dp)
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            KeyboxExpiryRing(
-                                fraction = null,
-                                color = StateGreen,
-                                loading = true,
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            SkeletonBar(30.dp, 8.dp)
-                        }
-                    } else {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                T("运行环境"),
-                                style = textStyles.labelSmall,
-                                color = scheme.onSurfaceVariant.copy(alpha = 0.72f),
-                            )
-                            Spacer(Modifier.height(5.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(7.dp)
-                                        .background(
-                                            if (granted) StateGreen else StateRed,
-                                            CircleShape,
-                                        ),
-                                )
-                                Text(
-                                    rootTitle,
-                                    style = textStyles.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                )
-                                StatusPill(
-                                    text = if (granted) T("可用") else T("受限"),
-                                    containerColor = rootPillContainer,
-                                    contentColor = rootPillContent,
-                                )
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                rootSubtitle,
-                                style = textStyles.bodySmall,
-                                color = scheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(1.dp)
-                                    .background(scheme.surfaceVariant),
-                            )
-                            Spacer(Modifier.height(11.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    T("当前 keybox"),
-                                    style = textStyles.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                )
-                                StatusPill(
-                                    text = pillText,
-                                    containerColor = pillContainer,
-                                    contentColor = pillContent,
-                                )
-                                if (rkpBrand != null) {
-                                    RkpBrandPill(
-                                        brand = rkpBrand,
-                                        modifier = Modifier.weight(1f, fill = false),
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(5.dp))
-                            Text(
-                                keyboxSubtitle,
-                                style = textStyles.bodySmall,
-                                color = scheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            KeyboxExpiryRing(
-                                fraction = fraction,
-                                color = accent,
-                                loading = false,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                T("有效期"),
-                                style = textStyles.labelSmall,
-                                color = scheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
+            HomeEnvCard(
+                root = root,
+                meta = state.currentMeta,
+                currentError = state.currentError,
+                loading = state.rootChecking || state.keyboxLoading,
+                onClick = onOpenEnvironment,
+            )
         }
 
         // 编译进行中 / 有上次任务时，在首页顶部醒目展示进度，点进 dex2oat 页。
@@ -755,74 +558,457 @@ private fun HomeGridCard(
 }
 
 /**
- * 92dp 圆环：中心只显示百分比。
+ * 首页 Hero 卡：运行环境 + 当前 keybox 有效期。
  *
- * 加载中只画底轨、不提前填充；拿到到期时间后，用缓出曲线（非线性）从 0 动画到目标百分比，
- * 之后每秒倒计时只会极轻微地平滑变化。
+ * 视觉层级：右侧 104dp 渐变圆环（中心百分比用数字滚动、下方剩余天数），左侧 Root 状态与 keybox 信息，
+ * 底部「签发 → 到期」时间进度条。倒计时精确到秒，每秒整秒对齐刷新；
+ * 文字替换走 MochiBlurText / MochiCounterText，加载完成 / 重新检测时卡片内容与骨架模糊切换。
  */
 @Composable
-private fun KeyboxExpiryRing(
-    fraction: Float?,
-    color: Color,
+private fun HomeEnvCard(
+    root: RootInfo?,
+    meta: KeyboxMeta?,
+    currentError: String?,
     loading: Boolean,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val track = MochiTheme.colorScheme.surfaceVariant
-    val animated = remember { Animatable(0f) }
-    LaunchedEffect(fraction, loading) {
+    val scheme = MochiTheme.colorScheme
+    val textStyles = MochiTheme.textStyles
+    val cardColor = MochiListDefaults.colors().container
+    val cardCorner = MochiListDefaults.SectionCorner
+    val granted = root?.granted == true
+    val expiry = meta?.earliestExpiry
+    val rkpBrand = remember(meta?.rkpManufacturer) { meta?.rkpBrand }
+
+    // 每秒对齐整秒刷新一次，倒计时精确到秒。
+    val now by produceState(System.currentTimeMillis(), expiry, loading) {
+        if (loading || expiry == null) return@produceState
+        while (true) {
+            val cur = System.currentTimeMillis()
+            delay(1_000L - (cur % 1_000L) + 6L)
+            value = System.currentTimeMillis()
+        }
+    }
+    val remaining = if (expiry != null) expiry - now else 0L
+    val expired = expiry != null && remaining <= 0L
+
+    // 百分比基于「签发 → 到期」跨度；只在到期时间变化时重算，避免每秒重启圆环动画。
+    val span = remember(expiry, meta?.earliestIssuedAt) {
+        val start = meta?.earliestIssuedAt
+        if (expiry != null && start != null && expiry > start) expiry - start else 30L * DayMillis
+    }
+    val fractionTarget = remember(expiry, span, loading, expired) {
         when {
-            loading -> animated.snapTo(0f)
-            fraction != null -> animated.animateTo(
-                targetValue = fraction.coerceIn(0f, 1f),
+            loading || expiry == null || expired -> 0f
+            span > 0L -> ((expiry - System.currentTimeMillis()).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+            else -> 0f
+        }
+    }
+    val ringAnim = remember { Animatable(0f) }
+    LaunchedEffect(fractionTarget, loading) {
+        if (loading || expiry == null) {
+            ringAnim.snapTo(0f)
+        } else {
+            ringAnim.animateTo(
+                targetValue = fractionTarget,
                 animationSpec = tween(
                     durationMillis = 950,
                     easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f),
                 ),
             )
-            else -> animated.snapTo(0f)
         }
     }
+    val ringFraction = ringAnim.value
 
-    Box(
-        modifier = modifier.size(92.dp),
-        contentAlignment = Alignment.Center,
+    val accentTarget = when {
+        expiry == null -> scheme.onSurfaceVariant.copy(alpha = 0.35f)
+        expired || remaining < 7L * DayMillis -> StateRed
+        remaining < 14L * DayMillis -> StateAmber
+        else -> StateGreen
+    }
+    val accent by animateColorAsState(accentTarget, tween(420), label = "env-accent")
+
+    val pillText = when {
+        expiry == null -> T("未读取")
+        expired -> T("已过期")
+        remaining < 7L * DayMillis -> T("紧急")
+        remaining < 14L * DayMillis -> T("临期")
+        else -> T("充足")
+    }
+    val pillContainer = when {
+        expiry == null -> scheme.surfaceVariant
+        expired || remaining < 7L * DayMillis -> StateRed.copy(alpha = 0.16f)
+        remaining < 14L * DayMillis -> StateAmber.copy(alpha = 0.16f)
+        else -> StateGreen.copy(alpha = 0.16f)
+    }
+    val pillContent = when {
+        expiry == null -> scheme.onSurfaceVariant
+        expired || remaining < 7L * DayMillis -> StateRed
+        remaining < 14L * DayMillis -> StateAmber
+        else -> StateGreen
+    }
+    val rootPillContainer = if (granted) StateGreen.copy(alpha = 0.16f) else StateRed.copy(alpha = 0.16f)
+    val rootPillContent = if (granted) StateGreen else StateRed
+    val rootTitle = when {
+        granted -> T("Root 已授权")
+        root == null -> T("Root 未检测")
+        else -> T("Root 未授权")
+    }
+    val rootSubtitle = when {
+        granted -> root?.uid ?: T("已获得 root shell")
+        root == null -> T("尚未检测")
+        else -> root.message ?: T("请在 Root 管理器中允许")
+    }
+    val keyboxLine = when {
+        !granted -> T("需要 Root 权限")
+        expiry == null -> currentError ?: T("未读取到当前 keybox")
+        else -> null
+    }
+    val totalSec = (remaining.coerceAtLeast(0L)) / 1000L
+    val daysLeft = (remaining.coerceAtLeast(0L)) / DayMillis
+    val ringSmall = when {
+        expiry == null -> T("未读取")
+        expired -> T("已过期")
+        daysLeft >= 1L -> tf("剩 %s 天", daysLeft)
+        else -> T("不足 1 天")
+    }
+    val pctTarget = (fractionTarget * 100f).roundToInt().coerceIn(0, 100)
+
+    MochiListCard(
+        modifier = modifier
+            .mochiNavSource(SourceEnvironment, cardCorner, cardColor)
+            .clickable { onClick() },
+        showDividers = false,
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val stroke = 8.dp.toPx()
-            val inset = stroke / 2f
-            val arcSize = Size(size.width - stroke, size.height - stroke)
-            val topLeft = Offset(inset, inset)
-            val strokeStyle = Stroke(width = stroke, cap = StrokeCap.Round)
-            drawArc(
-                color = track,
-                startAngle = -90f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = strokeStyle,
-            )
-            if (!loading && fraction != null) {
-                val shown = animated.value.coerceIn(0f, 1f)
-                if (shown > 0.004f) {
-                    drawArc(
-                        color = color,
-                        startAngle = -90f,
-                        sweepAngle = 360f * shown,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = strokeStyle,
+        Box(Modifier.fillMaxWidth()) {
+            MochiBlurVisibility(visible = loading, modifier = Modifier.fillMaxWidth()) {
+                HomeEnvSkeleton()
+            }
+            MochiBlurVisibility(visible = !loading, modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(8.dp)
+                                        .background(if (granted) StateGreen else StateRed, CircleShape),
+                                )
+                                MochiBlurText(
+                                    text = rootTitle,
+                                    style = textStyles.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                )
+                                StatusPill(
+                                    text = if (granted) T("可用") else T("受限"),
+                                    containerColor = rootPillContainer,
+                                    contentColor = rootPillContent,
+                                )
+                            }
+                            Spacer(Modifier.height(5.dp))
+                            Text(
+                                rootSubtitle,
+                                style = textStyles.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                            Spacer(Modifier.height(15.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    T("当前 keybox"),
+                                    style = textStyles.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    maxLines = 1,
+                                )
+                                StatusPill(
+                                    text = pillText,
+                                    containerColor = pillContainer,
+                                    contentColor = pillContent,
+                                )
+                                if (rkpBrand != null) {
+                                    RkpBrandPill(
+                                        brand = rkpBrand,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            if (expiry != null) {
+                                MochiBlurText(
+                                    text = tf("到期 %s", formatDate(expiry)),
+                                    style = textStyles.bodySmall,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                // 剩余时间精确到秒：数字逐位滚动，单位字符做模糊替换。
+                                MochiCounterText(
+                                    value = totalSec,
+                                    format = { sec -> remainingClockText(sec) },
+                                    style = textStyles.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = scheme.onSurface,
+                                )
+                            } else {
+                                Text(
+                                    keyboxLine.orEmpty(),
+                                    style = textStyles.bodySmall,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
+                            Canvas(Modifier.fillMaxSize()) {
+                                val stroke = 10.dp.toPx()
+                                val inset = stroke / 2f
+                                val arcSize = Size(size.width - stroke, size.height - stroke)
+                                val topLeft = Offset(inset, inset)
+                                val strokeStyle = Stroke(width = stroke, cap = StrokeCap.Round)
+                                drawArc(
+                                    color = scheme.surfaceVariant,
+                                    startAngle = -90f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = strokeStyle,
+                                )
+                                val shown = ringFraction.coerceIn(0f, 1f)
+                                if (expiry != null && shown > 0.004f) {
+                                    drawArc(
+                                        brush = Brush.linearGradient(
+                                            colors = listOf(accent.copy(alpha = 0.42f), accent),
+                                            start = Offset(0f, 0f),
+                                            end = Offset(size.width, size.height),
+                                        ),
+                                        startAngle = -90f,
+                                        sweepAngle = 360f * shown,
+                                        useCenter = false,
+                                        topLeft = topLeft,
+                                        size = arcSize,
+                                        style = strokeStyle,
+                                    )
+                                }
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (expiry != null) {
+                                    MochiCounterText(
+                                        value = pctTarget.toLong(),
+                                        format = { "$it%" },
+                                        style = textStyles.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = accent,
+                                    )
+                                } else {
+                                    Text(
+                                        "—",
+                                        style = textStyles.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = accent,
+                                    )
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                MochiBlurText(
+                                    text = ringSmall,
+                                    style = textStyles.labelSmall,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    ExpiryTimeline(
+                        fraction = ringFraction,
+                        accent = accent,
+                        issuedAt = meta?.earliestIssuedAt,
+                        expiry = expiry,
+                        showKnob = expiry != null,
                     )
                 }
             }
         }
-        if (!loading && fraction != null) {
-            Text(
-                text = "${(animated.value.coerceIn(0f, 1f) * 100f).roundToInt()}%",
-                style = MochiTheme.textStyles.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = color,
+    }
+}
+
+/** 「剩 88 天 06:12:33」/ 不足一天时「剩 06:12:33」；倒计时每秒变化。 */
+private fun remainingClockText(totalSec: Long): String {
+    val sec = totalSec.coerceAtLeast(0L)
+    val days = sec / 86_400L
+    val hours = (sec % 86_400L) / 3_600L
+    val minutes = (sec % 3_600L) / 60L
+    val seconds = sec % 60L
+    val clock = String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
+    return if (days > 0L) tf("剩 %s 天 %s", days, clock) else tf("剩 %s", clock)
+}
+
+/** 「签发 → 到期」时间进度条：底轨 + 渐变填充 + 白色游标圆点，两端标注日期。 */
+@Composable
+private fun ExpiryTimeline(
+    fraction: Float,
+    accent: Color,
+    issuedAt: Long?,
+    expiry: Long?,
+    showKnob: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MochiTheme.colorScheme
+    val textStyles = MochiTheme.textStyles
+    val cardColor = MochiListDefaults.colors().container
+    Column(modifier.fillMaxWidth()) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(scheme.surfaceVariant),
+        )
+        Spacer(Modifier.height(14.dp))
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(14.dp),
+        ) {
+            val cy = size.height / 2f
+            val trackH = 6.dp.toPx()
+            val radius = CornerRadius(trackH / 2f, trackH / 2f)
+            drawRoundRect(
+                color = scheme.surfaceVariant,
+                topLeft = Offset(0f, cy - trackH / 2f),
+                size = Size(size.width, trackH),
+                cornerRadius = radius,
             )
+            val p = fraction.coerceIn(0f, 1f)
+            if (expiry != null && p > 0.002f) {
+                val w = (size.width * p).coerceAtLeast(trackH)
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(accent.copy(alpha = 0.5f), accent),
+                        startX = 0f,
+                        endX = size.width,
+                    ),
+                    topLeft = Offset(0f, cy - trackH / 2f),
+                    size = Size(w, trackH),
+                    cornerRadius = radius,
+                )
+            }
+            if (showKnob) {
+                val kx = (size.width * p).coerceIn(0f, size.width)
+                val kr = 6.5.dp.toPx()
+                drawCircle(color = cardColor, radius = kr, center = Offset(kx, cy))
+                drawCircle(
+                    color = accent,
+                    radius = kr,
+                    center = Offset(kx, cy),
+                    style = Stroke(width = 3.5.dp.toPx()),
+                )
+            }
+        }
+        Spacer(Modifier.height(9.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TimelineDateLabel(label = T("签发"), value = issuedAt?.let(::formatDate) ?: "—")
+            TimelineDateLabel(label = T("到期"), value = expiry?.let(::formatDate) ?: "—")
+        }
+    }
+}
+
+@Composable
+private fun TimelineDateLabel(label: String, value: String) {
+    val scheme = MochiTheme.colorScheme
+    val textStyles = MochiTheme.textStyles
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(label, style = textStyles.labelSmall, color = scheme.onSurfaceVariant)
+        MochiBlurText(
+            text = value,
+            style = textStyles.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = scheme.onSurface,
+            maxLines = 1,
+        )
+    }
+}
+
+/** 加载骨架：与 Hero 卡结构一致（左侧文案条 + 右侧圆环轨道 + 底部时间条）。 */
+@Composable
+private fun HomeEnvSkeleton() {
+    val scheme = MochiTheme.colorScheme
+    val pulse by rememberInfiniteTransition(label = "env-skeleton")
+        .animateFloat(
+            initialValue = 0.45f,
+            targetValue = 0.95f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(820, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "env-skeleton-alpha",
+        )
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(18.dp)
+            .alpha(pulse),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                SkeletonBar(122.dp, 16.dp)
+                Spacer(Modifier.height(8.dp))
+                SkeletonBar(96.dp, 11.dp)
+                Spacer(Modifier.height(16.dp))
+                SkeletonBar(140.dp, 13.dp)
+                Spacer(Modifier.height(8.dp))
+                SkeletonBar(164.dp, 11.dp)
+            }
+            Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val stroke = 10.dp.toPx()
+                    drawArc(
+                        color = scheme.surfaceVariant,
+                        startAngle = -90f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = Offset(stroke / 2f, stroke / 2f),
+                        size = Size(size.width - stroke, size.height - stroke),
+                        style = Stroke(width = stroke, cap = StrokeCap.Round),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(scheme.surfaceVariant),
+        )
+        Spacer(Modifier.height(14.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(MochiRoundedRectangle(3.dp))
+                .background(scheme.surfaceVariant),
+        )
+        Spacer(Modifier.height(9.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            SkeletonBar(78.dp, 10.dp)
+            SkeletonBar(78.dp, 10.dp)
         }
     }
 }
