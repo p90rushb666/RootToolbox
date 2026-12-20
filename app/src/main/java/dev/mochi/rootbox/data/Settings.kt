@@ -78,6 +78,11 @@ data class AppSettings(
     /** 省电流畅模式：关闭液态玻璃、模糊与多余动效，优先流畅与省电。 */
     val powerSaver: Boolean = false,
     /**
+     * 密钥库快速滑动时的逐行运动模糊。默认开启；
+     * 如果觉得滑动不够跟手，可在「外观与主题 → 材质」里关掉。
+     */
+    val scrollBlur: Boolean = true,
+    /**
      * 用户是否曾经把「无障碍保活」手动开启过。
      * 只有为 true 时，[autoRestoreAccessibility] 才允许在被系统关闭后自动恢复 ——
      * 「第一次必须由用户手动开启」，从未开启过时不会用 root 静默打开。
@@ -138,6 +143,7 @@ class SettingsStore(context: Context) {
         },
         reduceMotion = safe(false) { prefs.getBoolean(KEY_REDUCE_MOTION, false) },
         powerSaver = safe(false) { prefs.getBoolean(KEY_POWER_SAVER, false) },
+        scrollBlur = safe(true) { prefs.getBoolean(KEY_SCROLL_BLUR, true) },
         accessibilityEverEnabled = safe(false) { prefs.getBoolean(KEY_ACCESSIBILITY_EVER, false) },
     )
 
@@ -186,6 +192,7 @@ class SettingsStore(context: Context) {
             putString(KEY_APP_LANGUAGE, settings.appLanguage.name)
             putBoolean(KEY_REDUCE_MOTION, settings.reduceMotion)
             putBoolean(KEY_POWER_SAVER, settings.powerSaver)
+            putBoolean(KEY_SCROLL_BLUR, settings.scrollBlur)
             putBoolean(KEY_ACCESSIBILITY_EVER, settings.accessibilityEverEnabled)
         }
     }
@@ -209,6 +216,7 @@ class SettingsStore(context: Context) {
         const val KEY_ONBOARDING_DONE = "onboarding_done"
         const val KEY_REDUCE_MOTION = "reduce_motion"
         const val KEY_POWER_SAVER = "power_saver"
+        const val KEY_SCROLL_BLUR = "scroll_blur"
         const val KEY_ACCESSIBILITY_EVER = "accessibility_ever_enabled"
         const val KEY_APPEARANCE_STYLE = "appearance_style"
         const val KEY_NOTHING_PALETTE = "nothing_palette"

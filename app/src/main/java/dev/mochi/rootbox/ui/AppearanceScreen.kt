@@ -253,6 +253,13 @@ fun AppearanceScreen(
                     trailing = { MochiSwitch(settings.reduceMotion, { viewModel.setReduceMotion(it) }) },
                 )
             }
+            row(key = "scroll-blur") {
+                MochiListRow(
+                    title = stringResource(R.string.settings_scroll_blur),
+                    subtitle = stringResource(R.string.settings_scroll_blur_desc),
+                    trailing = { MochiSwitch(settings.scrollBlur, { viewModel.setScrollBlur(it) }) },
+                )
+            }
             row(key = "predictive") {
                 MochiListRow(
                     title = stringResource(R.string.settings_predictive_back),

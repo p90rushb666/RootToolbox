@@ -85,6 +85,8 @@ fun KeysScreen(
     navigationIcon: (@Composable () -> Unit)?,
     showToast: (String) -> Unit,
     openBrowser: (String) -> Boolean,
+    /** 快速滑动时的逐行运动模糊；默认关，打开后每行会多一层离屏 GPU 模糊。 */
+    scrollBlur: Boolean = false,
     onOpenPreview: () -> Unit = {},
     onOpenDetail: (KeyboxItem) -> Unit = {},
     onOpenCompare: (KeyboxItem, KeyboxItem) -> Unit = { _, _ -> },
@@ -512,13 +514,19 @@ fun KeysScreen(
                             Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    // 普通慢滑不触发逐行 GPU 模糊，只在快速滑动时出现；
-                                    // 半径比默认略收一点，减少每帧离屏模糊的开销。
-                                    .mochiVelocityBlur(
-                                        state = listState,
-                                        maxBlur = 5.dp,
-                                        deadZoneVelocity = 1200.dp,
-                                        fullBlurVelocity = 4200.dp,
+                                    .then(
+                                        // 逐行 GPU 模糊（每行一层离屏 RenderEffect）是滑动时最大的绘制开销，
+                                        // 默认不挂；在「外观与主题 → 材质」里打开后才恢复快速滑动的拖影。
+                                        if (scrollBlur) {
+                                            Modifier.mochiVelocityBlur(
+                                                state = listState,
+                                                maxBlur = 5.dp,
+                                                deadZoneVelocity = 1200.dp,
+                                                fullBlurVelocity = 4200.dp,
+                                            )
+                                        } else {
+                                            Modifier
+                                        },
                                     ),
                             ) {
                                 MochiListRow(

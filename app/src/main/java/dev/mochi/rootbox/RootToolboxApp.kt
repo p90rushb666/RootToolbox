@@ -538,6 +538,7 @@ private fun KeysTab(
                         navigationIcon = null,
                         showToast = showToast,
                         openBrowser = openBrowser,
+                        scrollBlur = settings.scrollBlur,
                         onOpenPreview = { nav.push(RoutePreview) },
                         onOpenDetail = { item -> nav.push("$RouteKeyboxDetail:${item.uid}") },
                         onOpenCompare = { a, b -> nav.push("$RouteKeyboxCompare:${a.uid}|${b.uid}") },

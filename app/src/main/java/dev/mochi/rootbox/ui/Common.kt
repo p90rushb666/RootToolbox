@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -36,6 +37,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -260,46 +262,67 @@ fun ExpiryGauge(expiresAt: Long, nowMs: Long, modifier: Modifier = Modifier) {
         remaining < 14L * 86_400_000L -> StateAmber
         else -> StateGreen
     }
+    // 渐变画刷与几何量缓存到 drawWithCache：滚动时每帧只重放绘制，不再每帧 new 一个渐变 shader；
+    // 读的是 rememberUpdatedState 的 State，数值每秒变化时缓存会跟着失效。
+    val fractionState = rememberUpdatedState(fraction)
+    val accentState = rememberUpdatedState(accent)
+    val expiredState = rememberUpdatedState(expired)
+    val trackState = rememberUpdatedState(scheme.surfaceVariant)
+    val knobState = rememberUpdatedState(cardColor)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier) {
-        Canvas(
+        Box(
             Modifier
                 .weight(1f)
-                .height(13.dp),
-        ) {
-            val cy = size.height / 2f
-            val trackH = 6.dp.toPx()
-            val radius = CornerRadius(trackH / 2f, trackH / 2f)
-            drawRoundRect(
-                color = scheme.surfaceVariant,
-                topLeft = Offset(0f, cy - trackH / 2f),
-                size = Size(size.width, trackH),
-                cornerRadius = radius,
-            )
-            val p = fraction.coerceIn(0f, 1f)
-            if (!expired && p > 0.002f) {
-                val w = (size.width * p).coerceAtLeast(trackH)
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(accent.copy(alpha = 0.5f), accent),
-                        startX = 0f,
-                        endX = size.width,
-                    ),
-                    topLeft = Offset(0f, cy - trackH / 2f),
-                    size = Size(w, trackH),
-                    cornerRadius = radius,
-                )
-                // 白色内芯 + 状态色描边游标，与 Hero 时间条一致
-                val kx = (size.width * p).coerceIn(0f, size.width)
-                val kr = 6.dp.toPx()
-                drawCircle(color = cardColor, radius = kr, center = Offset(kx, cy))
-                drawCircle(
-                    color = accent,
-                    radius = kr,
-                    center = Offset(kx, cy),
-                    style = Stroke(width = 3.2.dp.toPx()),
-                )
-            }
-        }
+                .height(13.dp)
+                .drawWithCache {
+                    val p = fractionState.value.coerceIn(0f, 1f)
+                    val ac = accentState.value
+                    val exp = expiredState.value
+                    val track = trackState.value
+                    val knob = knobState.value
+                    val cy = size.height / 2f
+                    val trackH = 6.dp.toPx()
+                    val radius = CornerRadius(trackH / 2f, trackH / 2f)
+                    val full = size.width
+                    val w = (full * p).coerceAtLeast(trackH)
+                    val kx = (full * p).coerceIn(0f, full)
+                    val kr = 6.dp.toPx()
+                    val strokeW = 3.2.dp.toPx()
+                    val brush = if (!exp && p > 0.002f) {
+                        Brush.horizontalGradient(
+                            colors = listOf(ac.copy(alpha = 0.5f), ac),
+                            startX = 0f,
+                            endX = full,
+                        )
+                    } else {
+                        null
+                    }
+                    onDrawBehind {
+                        drawRoundRect(
+                            color = track,
+                            topLeft = Offset(0f, cy - trackH / 2f),
+                            size = Size(full, trackH),
+                            cornerRadius = radius,
+                        )
+                        if (brush != null) {
+                            drawRoundRect(
+                                brush = brush,
+                                topLeft = Offset(0f, cy - trackH / 2f),
+                                size = Size(w, trackH),
+                                cornerRadius = radius,
+                            )
+                            // 白色内芯 + 状态色描边游标，与 Hero 时间条一致
+                            drawCircle(color = knob, radius = kr, center = Offset(kx, cy))
+                            drawCircle(
+                                color = ac,
+                                radius = kr,
+                                center = Offset(kx, cy),
+                                style = Stroke(width = strokeW),
+                            )
+                        }
+                    }
+                },
+        )
         Spacer(Modifier.width(10.dp))
         Text(
             text = countdownText(remaining),

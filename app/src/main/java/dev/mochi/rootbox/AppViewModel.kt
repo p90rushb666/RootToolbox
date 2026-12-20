@@ -2145,6 +2145,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setPowerSaver(enabled: Boolean) = updateSettings { it.copy(powerSaver = enabled) }
 
+    fun setScrollBlur(enabled: Boolean) = updateSettings { it.copy(scrollBlur = enabled) }
+
     /** 应用内语言切换：持久化后由界面调用 recreate，资源与 T/tf 词条同时切换。 */
     fun setAppLanguage(language: AppLanguage) = updateSettings { it.copy(appLanguage = language) }
 
