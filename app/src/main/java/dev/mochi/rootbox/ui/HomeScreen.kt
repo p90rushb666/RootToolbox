@@ -10,10 +10,12 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -52,7 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -68,7 +69,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.core.AttestationResult
@@ -605,7 +609,8 @@ private fun HomeEnvCard(
 
     // 只有还没有任何 keybox 数据时才显示骨架；刷新时继续展示旧数据，不闪现骨架。
     val showSkeleton = loading && meta == null
-    // 已有数据时点刷新：不换骨架、不改高度，用圆环内转圈 + 卡片流光 + 信息轻微变淡提示正在刷新。
+    // 已有数据时点刷新：不换骨架、不改高度，圆环从正上方顺时针重新填充，百分比同步计数，
+    // 弧末端带发光圆点，快照点依次呼吸；刷新完成时圆环轻弹一下收尾。
     val isRefreshingData = loading && meta != null
     var refreshing by remember { mutableStateOf(false) }
     var refreshStartedAt by remember { mutableStateOf(0L) }
@@ -614,7 +619,7 @@ private fun HomeEnvCard(
             refreshStartedAt = System.currentTimeMillis()
             refreshing = true
         } else if (refreshing) {
-            // 最快路径刷新可能几百毫秒就完成：保证动画至少完整显示 520ms，避免一闪而过；
+            // 最快路径刷新可能几百毫秒就完成：保证扫环动画至少完整显示 520ms，避免一闪而过；
             // 刷新本身超过 520ms 时立即收起，不再额外拖延。
             val elapsed = System.currentTimeMillis() - refreshStartedAt
             val remain = 520L - elapsed
@@ -622,20 +627,23 @@ private fun HomeEnvCard(
             refreshing = false
         }
     }
-    val shimmerPhase by rememberInfiniteTransition(label = "env-shimmer").animateFloat(
-        initialValue = -0.35f,
-        targetValue = 1.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1150, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "env-shimmer-phase",
+    // 圆环背后的柔和光晕：刷新时淡入，结束时淡出。
+    val ringGlow by animateFloatAsState(
+        targetValue = if (refreshing) 1f else 0f,
+        animationSpec = tween(280),
+        label = "env-ring-glow",
     )
-    val infoAlpha by animateFloatAsState(
-        targetValue = if (refreshing) 0.48f else 1f,
-        animationSpec = tween(200),
-        label = "env-info-alpha",
-    )
+    // 刷新完成时圆环轻轻弹一下（只缩放绘制层，不影响布局高度）。
+    val ringScale = remember { Animatable(1f) }
+    var wasRefreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(refreshing) {
+        if (wasRefreshing && !refreshing) {
+            ringScale.snapTo(1f)
+            ringScale.animateTo(1.055f, tween(durationMillis = 130, easing = FastOutSlowInEasing))
+            ringScale.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 260f))
+        }
+        wasRefreshing = refreshing
+    }
 
     // 每秒对齐整秒刷新一次，倒计时精确到秒。
     val now by produceState(System.currentTimeMillis(), expiry) {
@@ -662,20 +670,40 @@ private fun HomeEnvCard(
         }
     }
     val ringAnim = remember { Animatable(0f) }
-    LaunchedEffect(fractionTarget, showSkeleton) {
+    // 数据变化（首次加载 / 替换 keybox 后 / 数值微调）：平滑过渡到目标百分比。
+    LaunchedEffect(fractionTarget, showSkeleton, refreshing, expiry) {
         if (showSkeleton || expiry == null) {
             ringAnim.snapTo(0f)
-        } else {
+            return@LaunchedEffect
+        }
+        if (!refreshing) {
             ringAnim.animateTo(
                 targetValue = fractionTarget,
-                animationSpec = tween(
-                    durationMillis = 950,
-                    easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f),
-                ),
+                animationSpec = if (ringAnim.value <= 0.001f) {
+                    tween(
+                        durationMillis = 950,
+                        easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f),
+                    )
+                } else {
+                    spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 130f)
+                },
             )
         }
     }
+    // 每次刷新：圆环归零后从正上方（-90°）顺时针重新填充到当前进度（时间条同步重填）。
+    LaunchedEffect(refreshing, showSkeleton, expiry) {
+        if (!refreshing || showSkeleton || expiry == null) return@LaunchedEffect
+        ringAnim.snapTo(0f)
+        ringAnim.animateTo(
+            targetValue = fractionTarget,
+            animationSpec = tween(
+                durationMillis = 980,
+                easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f),
+            ),
+        )
+    }
     val ringFraction = ringAnim.value
+    val shownPct = (ringFraction.coerceIn(0f, 1f) * 100f).roundToInt().coerceIn(0, 100)
 
     val accentTarget = when {
         expiry == null -> scheme.onSurfaceVariant.copy(alpha = 0.35f)
@@ -789,30 +817,10 @@ private fun HomeEnvCard(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .drawWithContent {
-                            drawContent()
-                            // 刷新中的流光扫过：只在已有内容上叠一层极淡高光，不参与测量，不会改变卡片高度。
-                            if (refreshing) {
-                                val w = size.width
-                                val sweep = w * 0.42f
-                                val cx = w * shimmerPhase
-                                drawRect(
-                                    brush = Brush.linearGradient(
-                                        colors = listOf(
-                                            Color.Transparent,
-                                            scheme.onSurface.copy(alpha = 0.06f),
-                                            Color.Transparent,
-                                        ),
-                                        start = Offset(cx - sweep, 0f),
-                                        end = Offset(cx + sweep, size.height),
-                                    ),
-                                )
-                            }
-                        }
                         .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f).alpha(infoAlpha)) {
+                        Column(Modifier.weight(1f)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -881,13 +889,38 @@ private fun HomeEnvCard(
                             }
                         }
                         Spacer(Modifier.width(10.dp))
-                        Box(Modifier.size(88.dp), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier
+                                .size(88.dp)
+                                .graphicsLayer {
+                                    scaleX = ringScale.value
+                                    scaleY = ringScale.value
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Canvas(Modifier.fillMaxSize()) {
                                 val stroke = 9.dp.toPx()
                                 val inset = stroke / 2f
                                 val arcSize = Size(size.width - stroke, size.height - stroke)
                                 val topLeft = Offset(inset, inset)
                                 val strokeStyle = Stroke(width = stroke, cap = StrokeCap.Round)
+                                val center = Offset(size.width / 2f, size.height / 2f)
+                                // 刷新时圆环背后的柔和状态色光晕
+                                if (ringGlow > 0.01f) {
+                                    val glowRadius = size.width * 0.62f
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                accent.copy(alpha = 0.26f * ringGlow),
+                                                Color.Transparent,
+                                            ),
+                                            center = center,
+                                            radius = glowRadius,
+                                        ),
+                                        radius = glowRadius,
+                                        center = center,
+                                    )
+                                }
                                 drawArc(
                                     color = scheme.surfaceVariant,
                                     startAngle = -90f,
@@ -912,49 +945,66 @@ private fun HomeEnvCard(
                                         size = arcSize,
                                         style = strokeStyle,
                                     )
+                                    // 弧末端发光圆点：跟着进度顺时针跑，刷新时更亮
+                                    val angleRad = Math.toRadians((-90f + 360f * shown).toDouble())
+                                    val radius = (size.width - stroke) / 2f
+                                    val tip = Offset(
+                                        center.x + radius * cos(angleRad).toFloat(),
+                                        center.y + radius * sin(angleRad).toFloat(),
+                                    )
+                                    val haloAlpha = if (refreshing) 0.34f else 0.16f
+                                    drawCircle(
+                                        color = accent.copy(alpha = haloAlpha),
+                                        radius = 8.dp.toPx(),
+                                        center = tip,
+                                    )
+                                    drawCircle(
+                                        color = accent,
+                                        radius = 4.2.dp.toPx(),
+                                        center = tip,
+                                    )
+                                    drawCircle(
+                                        color = cardColor,
+                                        radius = 1.9.dp.toPx(),
+                                        center = tip,
+                                    )
                                 }
                             }
-                            Crossfade(
-                                targetState = refreshing,
-                                animationSpec = tween(durationMillis = 180),
-                                label = "env-ring-center",
-                            ) { busy ->
-                                if (busy) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        MochiActivityIndicator(size = 22.dp, color = accent)
-                                        Spacer(Modifier.height(4.dp))
-                                        MochiBlurText(
-                                            text = T("刷新中"),
-                                            style = textStyles.labelSmall,
-                                            color = scheme.onSurfaceVariant,
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (expiry != null) {
+                                    if (refreshing || abs(ringFraction - fractionTarget) > 0.002f) {
+                                        // 刷新扫环 / 收尾弹性过渡时百分比实时跟着走，避免生硬的数字跳变
+                                        Text(
+                                            text = "$shownPct%",
+                                            style = textStyles.titleMedium.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontFeatureSettings = "tnum",
+                                            ),
+                                            color = accent,
                                             maxLines = 1,
+                                        )
+                                    } else {
+                                        MochiCounterText(
+                                            value = pctTarget.toLong(),
+                                            format = { "$it%" },
+                                            style = textStyles.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = accent,
                                         )
                                     }
                                 } else {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        if (expiry != null) {
-                                            MochiCounterText(
-                                                value = pctTarget.toLong(),
-                                                format = { "$it%" },
-                                                style = textStyles.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = accent,
-                                            )
-                                        } else {
-                                            Text(
-                                                "—",
-                                                style = textStyles.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = accent,
-                                            )
-                                        }
-                                        Spacer(Modifier.height(1.dp))
-                                        MochiBlurText(
-                                            text = ringSmall,
-                                            style = textStyles.labelSmall,
-                                            color = scheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                        )
-                                    }
+                                    Text(
+                                        "—",
+                                        style = textStyles.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = accent,
+                                    )
                                 }
+                                Spacer(Modifier.height(1.dp))
+                                MochiBlurText(
+                                    text = if (refreshing) T("刷新中") else ringSmall,
+                                    style = textStyles.labelSmall,
+                                    color = scheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
                             }
                         }
                     }
@@ -975,6 +1025,7 @@ private fun HomeEnvCard(
                         backupColor = backupColor,
                         reminderLabel = reminderLabel,
                         reminderColor = reminderColor,
+                        refreshing = refreshing,
                     )
                 }
             }
@@ -1010,7 +1061,23 @@ private fun HealthSnapshotRow(
     backupColor: Color,
     reminderLabel: String,
     reminderColor: Color,
+    refreshing: Boolean,
 ) {
+    // 刷新时四个状态点按顺序轮流呼吸（三角波，0.45 → 1 → 0.45），像指示灯在巡检。
+    val phase by rememberInfiniteTransition(label = "snap-pulse").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "snap-pulse-phase",
+    )
+    fun pulseAlpha(index: Int): Float {
+        if (!refreshing) return 1f
+        val t = ((phase + index * 0.22f) % 1f)
+        return 0.45f + 0.55f * (1f - abs(t * 2f - 1f))
+    }
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
@@ -1018,18 +1085,19 @@ private fun HealthSnapshotRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        SnapshotDotItem(T("SELinux"), selLabel, selColor)
-        SnapshotDotItem(T("认证"), authLabel, authColor)
-        SnapshotDotItem(T("备份"), backupLabel, backupColor)
-        SnapshotDotItem(T("提醒"), reminderLabel, reminderColor)
+        SnapshotDotItem(T("SELinux"), selLabel, selColor, Modifier.alpha(pulseAlpha(0)))
+        SnapshotDotItem(T("认证"), authLabel, authColor, Modifier.alpha(pulseAlpha(1)))
+        SnapshotDotItem(T("备份"), backupLabel, backupColor, Modifier.alpha(pulseAlpha(2)))
+        SnapshotDotItem(T("提醒"), reminderLabel, reminderColor, Modifier.alpha(pulseAlpha(3)))
     }
 }
 
 @Composable
-private fun SnapshotDotItem(label: String, value: String, color: Color) {
+private fun SnapshotDotItem(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
     val scheme = MochiTheme.colorScheme
     val textStyles = MochiTheme.textStyles
     Row(
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
