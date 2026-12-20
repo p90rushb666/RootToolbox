@@ -15,6 +15,7 @@ import java.util.Locale
 object Formats {
 
     private val DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+    private val MONTH_DAY = DateTimeFormatter.ofPattern("MM-dd")
     private val DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
     private val DATE_TIME_SECONDS = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
     private val CLOCK_MILLIS = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
@@ -23,6 +24,10 @@ object Formats {
 
     fun date(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
         Instant.ofEpochMilli(epochMillis).atZone(zone).format(DATE)
+
+    /** MM-dd：首页状态快照的「下次提醒」日期。 */
+    fun monthDay(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+        Instant.ofEpochMilli(epochMillis).atZone(zone).format(MONTH_DAY)
 
     fun dateTime(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
         Instant.ofEpochMilli(epochMillis).atZone(zone).format(DATE_TIME)

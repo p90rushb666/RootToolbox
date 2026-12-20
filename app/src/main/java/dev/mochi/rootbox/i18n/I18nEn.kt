@@ -45,6 +45,7 @@ object I18nEn {
         "%s 个更新" to "%s updates",
         "%s 个模块，检查于 %s" to "%s modules, checked at %s",
         "%s 个软件与模块" to "%s apps & modules",
+        "%s 份" to "%s",
         "%s 位" to "%s bits",
         "%s 分钟前" to "%s min ago",
         "%s 到期" to "Expires %s",
@@ -142,6 +143,7 @@ object I18nEn {
         "Root 管理方式" to "Root manager",
         "Root、密钥模块、keybox、认证、备份与提醒状态汇总" to "Summary of Root, key modules, keybox, attestation, backups and reminders",
         "Root：%s / %s" to "Root: %s / %s",
+        "SELinux" to "SELinux",
         "SHA-256 不一致（设备 %s / 本地 %s）" to "SHA-256 mismatch (device %s / local %s)",
         "SHA-256 与来源索引不一致（索引 %s… / 实际 %s…）。" to "SHA-256 does not match the source index (index %s… / actual %s…).",
         "SHA-256 未知（该文件下载于旧版本）" to "SHA-256 unknown (downloaded by an older version)",
@@ -309,11 +311,11 @@ object I18nEn {
         "全部来源" to "All sources",
         "全量" to "Full",
         "全量 AOT 编译，占用空间最大、启动最快" to "Full AOT compilation; largest footprint, fastest startup",
-        "公钥" to "Public key",
-        "公钥位数" to "Public key size",
     )
 
     private fun part2(): Map<String, String> = mapOf(
+        "公钥" to "Public key",
+        "公钥位数" to "Public key size",
         "共 %s 个备份" to "%s backups",
         "共 %s 条 · 更新于 %s" to "%s entries · updated %s",
         "共 %s 项中有 %s 项不同" to "%s of %s fields differ",
@@ -374,6 +376,7 @@ object I18nEn {
         "到期" to "Expires",
         "到期 %s" to "Expires %s",
         "到期 %s · 剩 %s" to "Expires %s · %s left",
+        "到期 %s · 剩 %s 天 %s" to "Expires %s · %s days %s left",
         "到期提醒" to "Expiry reminder",
         "到期提醒 提醒 通知 提前 天数" to "expiry reminder notification lead days",
         "到期时间未知" to "Expiry time unknown",
@@ -523,6 +526,7 @@ object I18nEn {
         "安装预览" to "Install preview",
         "完成" to "Done",
         "完整目标路径" to "Full target path",
+        "宽容" to "Permissive",
         "密钥不存在" to "Keybox does not exist",
         "密钥信息" to "Keybox info",
         "密钥对比" to "Keybox comparison",
@@ -610,13 +614,13 @@ object I18nEn {
         "已复制%s" to "Copied %s",
         "已复制%s日志" to "Copied %s logs",
         "已复制体检报告" to "Health report copied",
+    )
+
+    private fun part3(): Map<String, String> = mapOf(
         "已复制环境摘要" to "Environment summary copied",
         "已复制错误日志" to "Copied error logs",
         "已复制问题反馈模板" to "Feedback template copied",
         "已安装" to "Installed",
-    )
-
-    private fun part3(): Map<String, String> = mapOf(
         "已安装 %s" to "Installed %s",
         "已安装%s" to "Installed %s",
         "已安装%s · 未运行" to "Installed %s · not running",
@@ -678,6 +682,7 @@ object I18nEn {
         "引导加载程序已锁定" to "Bootloader locked",
         "引导加载程序状态未知" to "Bootloader state unknown",
         "引导加载程序：%s → %s" to "Bootloader: %s → %s",
+        "强制" to "Enforcing",
         "归档 过期 吊销" to "archive expired revoked",
         "当前 %s" to "Current %s",
         "当前 keybox" to "Current keybox",
@@ -716,6 +721,7 @@ object I18nEn {
         "打开失败：%s" to "Failed to open: %s",
         "打开密钥检测" to "Open Key Attestation",
         "打开已下载文件" to "Open downloaded file",
+        "扫描中" to "Scanning",
         "扫描提示" to "Scan tips",
         "扫描时记录的 SHA-256 与当前文件不一致（期望 %s… / 实际 %s…），已中止。" to "The SHA-256 recorded during the scan no longer matches the current file (expected %s… / actual %s…); aborted.",
         "扫描目录：" to "Scan directories: ",
@@ -743,6 +749,7 @@ object I18nEn {
         "接口返回异常：%s" to "API returned an error: %s",
         "接口返回异常：%s: %s" to "API error: %s: %s",
         "提示" to "Tip",
+        "提醒" to "Remind",
         "搜索文件名、品牌、SHA-256 或特征" to "Search name, brand, SHA-256 or traits",
         "搜索结果" to "Search results",
         "搜索结果 · %s" to "Search results · %s",
@@ -888,6 +895,7 @@ object I18nEn {
         "未命中吊销记录" to "No revocation match",
         "未命中吊销记录，但列表已过期（%s 天前更新），建议获取最新吊销列表" to "No revocation match, but the list is stale (updated %s days ago). Fetch the latest revocation list.",
         "未声明" to "Not declared",
+        "未备份" to "None",
         "未安装" to "Not installed",
         "未安装密钥模块" to "No key module installed",
         "未开启" to "Off",
@@ -909,6 +917,9 @@ object I18nEn {
         "未检测，点开开始" to "Not checked; tap to start",
         "未生效" to "Not yet valid",
         "未知" to "Unknown",
+    )
+
+    private fun part4(): Map<String, String> = mapOf(
         "未知 major type %s" to "Unknown major type %s",
         "未知根证书" to "Unknown root certificate",
         "未知算法" to "Unknown algorithm",
@@ -917,9 +928,6 @@ object I18nEn {
         "未确定" to "Not set",
         "未确认" to "Unconfirmed",
         "未编译，点开开始" to "Not compiled; tap to start",
-    )
-
-    private fun part4(): Map<String, String> = mapOf(
         "未获得 Root 权限" to "Root access not granted",
         "未获得 Root 权限，无法检测模块运行状态。" to "Root access not granted; cannot detect module running state.",
         "未获得 Root 权限，无法读取 /data/adb" to "Root access not granted; cannot read /data/adb",
@@ -1212,6 +1220,9 @@ object I18nEn {
         "线程设置未生效，该 ROM 可能忽略 dalvik.vm.dex2oat-threads" to "Thread setting did not take effect; this ROM may ignore dalvik.vm.dex2oat-threads",
         "终端证书不应有CA约束" to "Leaf certificate must not have CA constraints",
         "结构异常" to "Structure invalid",
+    )
+
+    private fun part5(): Map<String, String> = mapOf(
         "结构无效：%s" to "Invalid structure: %s",
         "结构有效" to "Structure valid",
         "结构：%s" to "Structure: %s",
@@ -1220,9 +1231,6 @@ object I18nEn {
         "继续" to "Continue",
         "维护" to "Maintenance",
         "缓存 离线" to "cache offline",
-    )
-
-    private fun part5(): Map<String, String> = mapOf(
         "缓存已超过 6 小时，下载前建议再刷新一次" to "Cache is over 6 hours old; refresh once before downloading",
         "编译中" to "Compiling",
         "编译中 %s/%s" to "Compiling %s/%s",
@@ -1256,6 +1264,7 @@ object I18nEn {
         "补丁日期：%s" to "Patch date: %s",
         "解析证书链与 RKP 预配字段" to "Parsing certificate chain and RKP provisioning fields",
         "警告与错误" to "Warnings & errors",
+        "认证" to "Auth",
         "认证密钥的私钥众所周知，证书链可以被篡改。" to "The attestation key's private key is publicly known, so the certificate chain can be forged.",
         "认证对象：%s" to "Attested entity: %s",
         "认证已通过，但引导加载程序处于非锁定状态；若目标应用仍检测到解锁，请检查 TrickyStore 的生效范围并重启。" to "Attestation passed, but the bootloader is not locked. If target apps still detect an unlocked bootloader, check TrickyStore's scope and reboot.",

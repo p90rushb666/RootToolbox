@@ -3,6 +3,7 @@ package dev.mochi.rootbox.ui
 import dev.mochi.rootbox.i18n.T
 import dev.mochi.rootbox.i18n.tf
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -18,6 +19,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -63,9 +66,12 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
+import dev.mochi.rootbox.core.AttestationResult
 import dev.mochi.rootbox.core.AttestationVerdict
+import dev.mochi.rootbox.core.BackupScan
 import dev.mochi.rootbox.core.CheckTone
 import dev.mochi.rootbox.core.DiagLog
+import dev.mochi.rootbox.core.Formats
 import dev.mochi.rootbox.core.HealthReport
 import dev.mochi.rootbox.core.KeyboxMeta
 import dev.mochi.rootbox.core.RootInfo
@@ -76,7 +82,6 @@ import ui.feice.mochi.basic.MochiBarGroup
 import ui.feice.mochi.basic.MochiBarGroupItem
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.content.MochiBlurText
-import ui.feice.mochi.effect.content.MochiBlurVisibility
 import ui.feice.mochi.effect.content.MochiCounterText
 import ui.feice.mochi.effect.elastic.mochiPressDeform
 import ui.feice.mochi.effect.glow.mochiPressGlow
@@ -170,13 +175,18 @@ fun HomeScreen(
         },
         listState = listState,
     ) {
-        // 运行环境 + 当前 keybox 有效期（Hero 卡）：渐变圆环 + 每秒倒计时 + 签发→到期时间条。
+        // 运行环境 + 当前 keybox 有效期（H1 紧凑 Hero 卡）：渐变圆环 + 每秒倒计时 + 时间条 + 状态快照点。
         item(key = "env-card") {
             HomeEnvCard(
                 root = root,
                 meta = state.currentMeta,
                 currentError = state.currentError,
                 loading = state.rootChecking || state.keyboxLoading,
+                attestation = state.attestation,
+                backups = state.backups,
+                backupsLoading = state.backupsLoading,
+                reminderEnabled = settings.keyboxExpiryReminder,
+                reminderNextAt = state.expiryReminderNextAt,
                 onClick = onOpenEnvironment,
             )
         }
@@ -558,18 +568,25 @@ private fun HomeGridCard(
 }
 
 /**
- * 首页 Hero 卡：运行环境 + 当前 keybox 有效期。
+ * 首页 Hero 卡（H1 紧凑版）+ 安全状态快照点（S3 内嵌）。
  *
- * 视觉层级：右侧 104dp 渐变圆环（中心百分比用数字滚动、下方剩余天数），左侧 Root 状态与 keybox 信息，
- * 底部「签发 → 到期」时间进度条。倒计时精确到秒，每秒整秒对齐刷新；
- * 文字替换走 MochiBlurText / MochiCounterText，加载完成 / 重新检测时卡片内容与骨架模糊切换。
+ * 布局：右侧 88dp 渐变圆环（百分比数字滚动 + 剩余天数），左侧 Root 状态与 keybox 信息，
+ * 底部「签发 → 到期」时间条，再下面一行状态点（SELinux / 认证 / 备份 / 下次提醒）。
+ * 倒计时精确到秒；只有首次加载且还没有 keybox 数据时才显示骨架，
+ * 手动刷新时保留现有内容原地更新，避免骨架与内容高度不一致导致卡片上下弹跳。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HomeEnvCard(
     root: RootInfo?,
     meta: KeyboxMeta?,
     currentError: String?,
     loading: Boolean,
+    attestation: AttestationResult?,
+    backups: BackupScan?,
+    backupsLoading: Boolean,
+    reminderEnabled: Boolean,
+    reminderNextAt: Long?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -581,9 +598,12 @@ private fun HomeEnvCard(
     val expiry = meta?.earliestExpiry
     val rkpBrand = remember(meta?.rkpManufacturer) { meta?.rkpBrand }
 
+    // 只有还没有任何 keybox 数据时才显示骨架；刷新时继续展示旧数据，不闪现骨架。
+    val showSkeleton = loading && meta == null
+
     // 每秒对齐整秒刷新一次，倒计时精确到秒。
-    val now by produceState(System.currentTimeMillis(), expiry, loading) {
-        if (loading || expiry == null) return@produceState
+    val now by produceState(System.currentTimeMillis(), expiry) {
+        if (expiry == null) return@produceState
         while (true) {
             val cur = System.currentTimeMillis()
             delay(1_000L - (cur % 1_000L) + 6L)
@@ -598,16 +618,16 @@ private fun HomeEnvCard(
         val start = meta?.earliestIssuedAt
         if (expiry != null && start != null && expiry > start) expiry - start else 30L * DayMillis
     }
-    val fractionTarget = remember(expiry, span, loading, expired) {
+    val fractionTarget = remember(expiry, span, showSkeleton, expired) {
         when {
-            loading || expiry == null || expired -> 0f
+            showSkeleton || expiry == null || expired -> 0f
             span > 0L -> ((expiry - System.currentTimeMillis()).toFloat() / span.toFloat()).coerceIn(0f, 1f)
             else -> 0f
         }
     }
     val ringAnim = remember { Animatable(0f) }
-    LaunchedEffect(fractionTarget, loading) {
-        if (loading || expiry == null) {
+    LaunchedEffect(fractionTarget, showSkeleton) {
+        if (showSkeleton || expiry == null) {
             ringAnim.snapTo(0f)
         } else {
             ringAnim.animateTo(
@@ -675,21 +695,65 @@ private fun HomeEnvCard(
     }
     val pctTarget = (fractionTarget * 100f).roundToInt().coerceIn(0, 100)
 
+    // ---- 安全状态快照点（S3）：数据全部来自现有状态，不额外触发检测 ----
+    val selinux = root?.selinux?.trim().orEmpty()
+    val selLabel = when {
+        selinux.equals("Enforcing", ignoreCase = true) -> T("强制")
+        selinux.equals("Permissive", ignoreCase = true) -> T("宽容")
+        else -> T("未知")
+    }
+    val selColor = when {
+        selinux.equals("Enforcing", ignoreCase = true) -> StateGreen
+        selinux.equals("Permissive", ignoreCase = true) -> StateAmber
+        else -> scheme.outline
+    }
+    val authLabel = when {
+        attestation == null -> T("未检测")
+        attestation.valid -> T("通过")
+        attestation.verdict == AttestationVerdict.UNVERIFIED -> T("未校验")
+        else -> T("未通过")
+    }
+    val authColor = when {
+        attestation == null -> scheme.outline
+        attestation.valid -> StateGreen
+        attestation.verdict == AttestationVerdict.UNVERIFIED -> StateAmber
+        else -> StateRed
+    }
+    val backupLabel = when {
+        backups != null -> if (backups.entries.isEmpty()) T("未备份") else tf("%s 份", backups.entries.size)
+        backupsLoading -> T("扫描中")
+        else -> T("未备份")
+    }
+    val backupColor = when {
+        backups?.entries?.isNotEmpty() == true -> StateGreen
+        backups != null -> StateAmber
+        else -> scheme.outline
+    }
+    val reminderLabel = when {
+        !reminderEnabled -> T("未开启")
+        reminderNextAt != null -> Formats.monthDay(reminderNextAt)
+        else -> T("已开启")
+    }
+    val reminderColor = if (reminderEnabled) scheme.primary else scheme.outline
+
     MochiListCard(
         modifier = modifier
             .mochiNavSource(SourceEnvironment, cardCorner, cardColor)
             .clickable { onClick() },
         showDividers = false,
     ) {
-        Box(Modifier.fillMaxWidth()) {
-            MochiBlurVisibility(visible = loading, modifier = Modifier.fillMaxWidth()) {
+        Crossfade(
+            targetState = showSkeleton,
+            animationSpec = tween(durationMillis = 220),
+            label = "env-card",
+        ) { skeleton ->
+            if (skeleton) {
                 HomeEnvSkeleton()
-            }
-            MochiBlurVisibility(visible = !loading, modifier = Modifier.fillMaxWidth()) {
+            } else {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(18.dp),
+                        .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -713,14 +777,14 @@ private fun HomeEnvCard(
                                     contentColor = rootPillContent,
                                 )
                             }
-                            Spacer(Modifier.height(5.dp))
+                            Spacer(Modifier.height(4.dp))
                             Text(
                                 rootSubtitle,
                                 style = textStyles.bodySmall,
                                 color = scheme.onSurfaceVariant,
                                 maxLines = 1,
                             )
-                            Spacer(Modifier.height(15.dp))
+                            Spacer(Modifier.height(10.dp))
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -742,21 +806,14 @@ private fun HomeEnvCard(
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(5.dp))
                             if (expiry != null) {
-                                MochiBlurText(
-                                    text = tf("到期 %s", formatDate(expiry)),
-                                    style = textStyles.bodySmall,
-                                    color = scheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                // 剩余时间精确到秒：数字逐位滚动，单位字符做模糊替换。
+                                // 到期日期与精确到秒的剩余时间合并一行：数字逐位滚动，符号与单位模糊替换。
                                 MochiCounterText(
                                     value = totalSec,
-                                    format = { sec -> remainingClockText(sec) },
+                                    format = { sec -> envExpiryLine(expiry, sec) },
                                     style = textStyles.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = scheme.onSurface,
+                                    color = scheme.onSurfaceVariant,
                                 )
                             } else {
                                 Text(
@@ -767,10 +824,10 @@ private fun HomeEnvCard(
                                 )
                             }
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
+                        Spacer(Modifier.width(10.dp))
+                        Box(Modifier.size(88.dp), contentAlignment = Alignment.Center) {
                             Canvas(Modifier.fillMaxSize()) {
-                                val stroke = 10.dp.toPx()
+                                val stroke = 9.dp.toPx()
                                 val inset = stroke / 2f
                                 val arcSize = Size(size.width - stroke, size.height - stroke)
                                 val topLeft = Offset(inset, inset)
@@ -806,17 +863,17 @@ private fun HomeEnvCard(
                                     MochiCounterText(
                                         value = pctTarget.toLong(),
                                         format = { "$it%" },
-                                        style = textStyles.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                        style = textStyles.titleMedium.copy(fontWeight = FontWeight.Bold),
                                         color = accent,
                                     )
                                 } else {
                                     Text(
                                         "—",
-                                        style = textStyles.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                        style = textStyles.titleMedium.copy(fontWeight = FontWeight.Bold),
                                         color = accent,
                                     )
                                 }
-                                Spacer(Modifier.height(2.dp))
+                                Spacer(Modifier.height(1.dp))
                                 MochiBlurText(
                                     text = ringSmall,
                                     style = textStyles.labelSmall,
@@ -826,7 +883,7 @@ private fun HomeEnvCard(
                             }
                         }
                     }
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(10.dp))
                     ExpiryTimeline(
                         fraction = ringFraction,
                         accent = accent,
@@ -834,21 +891,91 @@ private fun HomeEnvCard(
                         expiry = expiry,
                         showKnob = expiry != null,
                     )
+                    HealthSnapshotRow(
+                        selLabel = selLabel,
+                        selColor = selColor,
+                        authLabel = authLabel,
+                        authColor = authColor,
+                        backupLabel = backupLabel,
+                        backupColor = backupColor,
+                        reminderLabel = reminderLabel,
+                        reminderColor = reminderColor,
+                    )
                 }
             }
         }
     }
 }
 
-/** 「剩 88 天 06:12:33」/ 不足一天时「剩 06:12:33」；倒计时每秒变化。 */
-private fun remainingClockText(totalSec: Long): String {
-    val sec = totalSec.coerceAtLeast(0L)
-    val days = sec / 86_400L
-    val hours = (sec % 86_400L) / 3_600L
-    val minutes = (sec % 3_600L) / 60L
-    val seconds = sec % 60L
+/** 合并行「到期 2027-03-18 · 剩 88 天 06:12:33」；不足一天省略天数，过期显示「已于 … 过期」。 */
+private fun envExpiryLine(expiry: Long, totalSec: Long): String {
+    val date = formatDate(expiry)
+    if (totalSec <= 0L) return tf("已于 %s 过期", date)
+    val days = totalSec / 86_400L
+    val hours = (totalSec % 86_400L) / 3_600L
+    val minutes = (totalSec % 3_600L) / 60L
+    val seconds = totalSec % 60L
     val clock = String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds)
-    return if (days > 0L) tf("剩 %s 天 %s", days, clock) else tf("剩 %s", clock)
+    return if (days > 0L) {
+        tf("到期 %s · 剩 %s 天 %s", date, days, clock)
+    } else {
+        tf("到期 %s · 剩 %s", date, clock)
+    }
+}
+
+/** S3：内嵌在 Hero 卡底部的安全状态点行（SELinux / 认证 / 备份 / 下次提醒）。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HealthSnapshotRow(
+    selLabel: String,
+    selColor: Color,
+    authLabel: String,
+    authColor: Color,
+    backupLabel: String,
+    backupColor: Color,
+    reminderLabel: String,
+    reminderColor: Color,
+) {
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        SnapshotDotItem(T("SELinux"), selLabel, selColor)
+        SnapshotDotItem(T("认证"), authLabel, authColor)
+        SnapshotDotItem(T("备份"), backupLabel, backupColor)
+        SnapshotDotItem(T("提醒"), reminderLabel, reminderColor)
+    }
+}
+
+@Composable
+private fun SnapshotDotItem(label: String, value: String, color: Color) {
+    val scheme = MochiTheme.colorScheme
+    val textStyles = MochiTheme.textStyles
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            Modifier
+                .size(6.dp)
+                .background(color, CircleShape),
+        )
+        Text(
+            label,
+            style = textStyles.labelSmall,
+            color = scheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+        MochiBlurText(
+            text = value,
+            style = textStyles.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = scheme.onSurface,
+            maxLines = 1,
+        )
+    }
 }
 
 /** 「签发 → 到期」时间进度条：底轨 + 渐变填充 + 白色游标圆点，两端标注日期。 */
@@ -871,11 +998,11 @@ private fun ExpiryTimeline(
                 .height(1.dp)
                 .background(scheme.surfaceVariant),
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
         Canvas(
             Modifier
                 .fillMaxWidth()
-                .height(14.dp),
+                .height(13.dp),
         ) {
             val cy = size.height / 2f
             val trackH = 6.dp.toPx()
@@ -912,7 +1039,7 @@ private fun ExpiryTimeline(
                 )
             }
         }
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(7.dp))
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -942,7 +1069,10 @@ private fun TimelineDateLabel(label: String, value: String) {
     }
 }
 
-/** 加载骨架：与 Hero 卡结构一致（左侧文案条 + 右侧圆环轨道 + 底部时间条）。 */
+/**
+ * 加载骨架：尺寸与 H1 内容一一对应（同内边距、同 88dp 圆环、同时间条与状态点行高度），
+ * 这样冷启动骨架切到真实内容时卡片高度不变，不会上下弹跳。
+ */
 @Composable
 private fun HomeEnvSkeleton() {
     val scheme = MochiTheme.colorScheme
@@ -959,22 +1089,22 @@ private fun HomeEnvSkeleton() {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(18.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp)
             .alpha(pulse),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                SkeletonBar(122.dp, 16.dp)
-                Spacer(Modifier.height(8.dp))
-                SkeletonBar(96.dp, 11.dp)
-                Spacer(Modifier.height(16.dp))
-                SkeletonBar(140.dp, 13.dp)
-                Spacer(Modifier.height(8.dp))
-                SkeletonBar(164.dp, 11.dp)
+                SkeletonBar(118.dp, 24.dp)
+                Spacer(Modifier.height(4.dp))
+                SkeletonBar(96.dp, 16.dp)
+                Spacer(Modifier.height(11.dp))
+                SkeletonBar(138.dp, 20.dp)
+                Spacer(Modifier.height(5.dp))
+                SkeletonBar(168.dp, 16.dp)
             }
-            Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(88.dp), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) {
-                    val stroke = 10.dp.toPx()
+                    val stroke = 9.dp.toPx()
                     drawArc(
                         color = scheme.surfaceVariant,
                         startAngle = -90f,
@@ -987,14 +1117,14 @@ private fun HomeEnvSkeleton() {
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(10.dp))
         Box(
             Modifier
                 .fillMaxWidth()
                 .height(1.dp)
                 .background(scheme.surfaceVariant),
         )
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
         Box(
             Modifier
                 .fillMaxWidth()
@@ -1002,13 +1132,20 @@ private fun HomeEnvSkeleton() {
                 .clip(MochiRoundedRectangle(3.dp))
                 .background(scheme.surfaceVariant),
         )
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(7.dp))
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            SkeletonBar(78.dp, 10.dp)
-            SkeletonBar(78.dp, 10.dp)
+            SkeletonBar(78.dp, 14.dp)
+            SkeletonBar(78.dp, 14.dp)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SkeletonBar(64.dp, 16.dp)
+            SkeletonBar(50.dp, 16.dp)
+            SkeletonBar(56.dp, 16.dp)
+            SkeletonBar(66.dp, 16.dp)
         }
     }
 }
