@@ -974,6 +974,7 @@ object I18nEn {
         "查询失败" to "Query failed",
         "查询失败：%s" to "Query failed: %s",
         "查询版本 %s/%s" to "Querying version %s/%s",
+        "栏、菜单与弹窗实时模糊背景" to "Live blur behind bars, menus and dialogs",
         "校验 SHA-256、证书链与 RKP 字段，不通过不允许写入" to "Checks SHA-256, certificate chain and RKP fields; no write if validation fails",
         "校验写入结果" to "Verifying written result",
         "校验失败" to "Verification failed",
@@ -1106,6 +1107,7 @@ object I18nEn {
         "浅色" to "Light",
         "浏览器打开下载" to "Open download in browser",
         "浏览软件与模块" to "Browse apps & modules",
+        "液态玻璃" to "Liquid glass",
         "深色" to "Dark",
         "清理" to "Clean up",
         "清理 %s 个，%s 个失败" to "Cleaned %s, failed %s",
@@ -1218,11 +1220,11 @@ object I18nEn {
         "紧急" to "Urgent",
         "约 %s 张" to "~%s certs",
         "线程数通过临时 setprop dalvik.vm.dex2oat-threads 生效，编译结束后自动还原；部分 ROM 会忽略该属性。" to "Thread count takes effect via temporary setprop dalvik.vm.dex2oat-threads and is restored after compilation; some ROMs ignore this property.",
-        "线程设置未生效，该 ROM 可能忽略 dalvik.vm.dex2oat-threads" to "Thread setting did not take effect; this ROM may ignore dalvik.vm.dex2oat-threads",
-        "终端证书不应有CA约束" to "Leaf certificate must not have CA constraints",
     )
 
     private fun part5(): Map<String, String> = mapOf(
+        "线程设置未生效，该 ROM 可能忽略 dalvik.vm.dex2oat-threads" to "Thread setting did not take effect; this ROM may ignore dalvik.vm.dex2oat-threads",
+        "终端证书不应有CA约束" to "Leaf certificate must not have CA constraints",
         "结构异常" to "Structure invalid",
         "结构无效：%s" to "Invalid structure: %s",
         "结构有效" to "Structure valid",

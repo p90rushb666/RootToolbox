@@ -797,7 +797,8 @@ private fun ThemePage(
                         }
                     }
                 }
-                if (settings.appearanceStyle != AppearanceStyle.IOS) {
+                // 只有 Mochi 取色才受壁纸 / 种子色影响；iOS 与 Nothing 是固定色板，不显示壁纸取色。
+                if (settings.isMochiPalette) {
                     MochiListRow(
                         title = T("壁纸取色"),
                         subtitle = T("用系统壁纸自动生成配色"),
@@ -805,6 +806,12 @@ private fun ThemePage(
                         trailing = { MochiSwitch(settings.monet, { viewModel.setMonet(it) }) },
                     )
                 }
+                MochiListRow(
+                    title = T("液态玻璃"),
+                    subtitle = T("栏、菜单与弹窗实时模糊背景"),
+                    leading = { MochiLucideIcon("droplet") },
+                    trailing = { MochiSwitch(settings.liquidGlass, { viewModel.setLiquidGlass(it) }) },
+                )
             }
         }
     }

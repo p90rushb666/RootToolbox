@@ -41,7 +41,7 @@ fun AppearanceScreen(
     val colorsFooter = stringResource(R.string.settings_seed_palette_footer)
     val materialsHeader = stringResource(R.string.settings_materials)
     val materialsFooter = stringResource(R.string.settings_materials_footer)
-    val isMochi = settings.appearanceStyle == AppearanceStyle.MOCHI && !settings.nothingPalette
+    val isMochi = settings.isMochiPalette
 
     MochiLazyLargeTitleScaffold(
         title = stringResource(R.string.appearance_title),

@@ -64,7 +64,8 @@ class RkpBrandTest {
         assertEquals("OnePlus", RkpBrandCatalog.resolve("OnePlus Technology (Shenzhen) Co., Ltd.")?.name)
         assertEquals(0xFFEB0028, RkpBrandCatalog.resolve("OnePlus")?.color)
         assertEquals("Nubia", RkpBrandCatalog.resolve("nubia")?.name)
-        assertEquals(0xFFE60012, RkpBrandCatalog.resolve("nubia")?.color)
+        // 与 OnePlus 红（0xFFEB0028）必须明显不同色，胶囊上才分得清
+        assertEquals(0xFFC026D3, RkpBrandCatalog.resolve("nubia")?.color)
         val realme = RkpBrandCatalog.resolve("realme")
         assertEquals("Realme", realme?.name)
         assertEquals(0xFFE7AE00, realme?.color)

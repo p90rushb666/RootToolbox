@@ -43,7 +43,9 @@ object RkpBrandCatalog {
         // 主要国产厂商
         BrandSpec("xiaomi", "Xiaomi", 0xFFFF6900, listOf("xiaomi", "redmi", "poco", "black shark", "blackshark")),
         BrandSpec("oneplus", "OnePlus", 0xFFEB0028, listOf("oneplus", "one plus")),
-        BrandSpec("nubia", "Nubia", 0xFFE60012, listOf("nubia")),
+        // Nubia 官方红与 OnePlus 红几乎同色（ΔE≈9），胶囊上分不清，改用品牌衍生品红 #C026D3：
+        // 与 OnePlus 红、华为深红、TCL / Lenovo 红都拉开色相，浅色与深色主题下都清晰可读。
+        BrandSpec("nubia", "Nubia", 0xFFC026D3, listOf("nubia")),
         BrandSpec("oppo", "OPPO", 0xFF009B5F, listOf("oppo")),
         BrandSpec("vivo", "vivo", 0xFF415FFF, listOf("vivo")),
         // iQOO 官方 Logo 为橙黄色：偏橙一点，和小米的橙、Realme 的金黄拉开层次。

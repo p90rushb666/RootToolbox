@@ -83,7 +83,11 @@ data class AppSettings(
      * 「第一次必须由用户手动开启」，从未开启过时不会用 root 静默打开。
      */
     val accessibilityEverEnabled: Boolean = false,
-)
+) {
+    /** 当前是否使用 Mochi 取色（iOS 与 Nothing 配色为固定色板，壁纸取色 / 种子色算法不生效）。 */
+    val isMochiPalette: Boolean
+        get() = appearanceStyle == AppearanceStyle.MOCHI && !nothingPalette
+}
 
 class SettingsStore(context: Context) {
 
