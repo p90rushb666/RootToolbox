@@ -1,7 +1,7 @@
 # Root 工具箱（RootToolbox）
 
 <p align="center">
-  <img src="docs/icon.png" width="184" alt="Root 工具箱图标" />
+  <img src="docs/icon-v3.png" width="200" alt="Root 工具箱图标" />
 </p>
 
 [![Stars](https://img.shields.io/github/stars/p90rushb666/RootToolbox?style=for-the-badge&logo=github&label=Stars&color=FFB300)](https://github.com/p90rushb666/RootToolbox/stargazers)
