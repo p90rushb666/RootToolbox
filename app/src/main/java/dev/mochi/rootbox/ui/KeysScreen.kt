@@ -5,7 +5,10 @@ import dev.mochi.rootbox.i18n.tf
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,8 +16,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Size
@@ -64,7 +70,6 @@ import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListButton
 import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListCard
-import ui.feice.mochi.list.MochiListIconTile
 import ui.feice.mochi.list.MochiListLeadingStyle
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
@@ -508,12 +513,20 @@ fun KeysScreen(
                                     title = entry.name,
                                     subtitle = subtitleOf(entry),
                                     leading = {
-                                        MochiListIconTile(
-                                            containerColor = tileContainer,
-                                            contentColor = tileContent,
-                                            size = 38.dp,
+                                        // B 方案：圆形环徽章——柔状态色圆底 + 细状态色描边环 + 钥匙图标
+                                        Box(
+                                            Modifier
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .background(tileContainer)
+                                                .border(1.8.dp, tileContent.copy(alpha = 0.5f), CircleShape),
+                                            contentAlignment = Alignment.Center,
                                         ) {
-                                            MochiLucideIcon("key", size = 20.dp)
+                                            MochiLucideIcon(
+                                                "key",
+                                                tint = tileContent,
+                                                size = 19.dp,
+                                            )
                                         }
                                     },
                                     leadingStyle = MochiListLeadingStyle.Tile,
