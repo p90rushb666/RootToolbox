@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -29,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Size
@@ -102,8 +102,10 @@ fun KeysScreen(
     var compareMode by remember { mutableStateOf(false) }
     var compareSelected by remember { mutableStateOf(listOf<String>()) }
 
-    // 整页只起一个秒级时钟：到期时间轴倒计时共用，避免每条各起一个计时器。
-    val nowMs by produceState(System.currentTimeMillis()) {
+    // 整页共用一个秒级时钟。这里只持有 State、不读 value：时钟在每条下方的
+    // TimedExpiryGauge 自己的重组作用域里读取，否则每秒都会重组整个页面
+    // （连带筛选、排序和全部可见行）。
+    val expiryClock = produceState(System.currentTimeMillis()) {
         while (true) {
             delay(1_000)
             value = System.currentTimeMillis()
@@ -129,31 +131,41 @@ fun KeysScreen(
         }
     }
 
-    val allItems = state.allItems
-    val usableCount = allItems.count { it.usable }
+    val allItems = remember(state.sources) { state.sources.flatMap { it.items } }
+    val usableCount = remember(allItems) { allItems.count { it.usable } }
     val favorites = state.keyboxFavorites
-    val hasActiveFilter = filterFavorite || filterRkp
     val clearFiltersAndQuery: () -> Unit = {
         filterFavorite = false
         filterRkp = false
         query = ""
     }
-    val matchesQuery: (KeyboxItem, String) -> Boolean = { item, q ->
-        q.isBlank() ||
-            item.name.contains(q, ignoreCase = true) ||
-            item.uid.contains(q, ignoreCase = true) ||
-            item.sha256.orEmpty().contains(q, ignoreCase = true) ||
-            item.rkpBrand?.name.orEmpty().contains(q, ignoreCase = true) ||
-            item.detail.contains(q, ignoreCase = true)
-    }
-    val matchesFilters: (KeyboxItem) -> Boolean = { item ->
-        (!filterFavorite || item.favoriteKey in favorites) &&
-            (!filterRkp || item.isRkp)
+    val trimmedQuery = query.trim()
+    // 筛选与排序只跟数据、搜索词和筛选选项有关，缓存起来：
+    // 勾选对比、展开菜单、每秒倒计时等引起的重组不再重扫、重排整份列表。
+    val rowsBySource = remember(
+        state.sources, state.showArchived, favorites, filterFavorite, filterRkp, sortMode, trimmedQuery,
+    ) {
+        val comparator = keyboxComparator(sortMode, favorites)
+        state.sources.associate { source ->
+            val visible = source.items
+                .asSequence()
+                .filter { state.showArchived || it.usable }
+                .filter { (!filterFavorite || it.favoriteKey in favorites) && (!filterRkp || it.isRkp) }
+                .filter { item ->
+                    trimmedQuery.isEmpty() ||
+                        item.name.contains(trimmedQuery, ignoreCase = true) ||
+                        item.uid.contains(trimmedQuery, ignoreCase = true) ||
+                        item.sha256.orEmpty().contains(trimmedQuery, ignoreCase = true) ||
+                        item.rkpBrand?.name.orEmpty().contains(trimmedQuery, ignoreCase = true) ||
+                        item.detail.contains(trimmedQuery, ignoreCase = true)
+                }
+                .sortedWith(comparator)
+                .toList()
+            source.sourceId to visible
+        }
     }
     // 全局是否还有可见条目：筛选 / 搜索一个都没命中时只显示一块空态，而不是每个来源各一块。
-    val anyVisible = allItems.any {
-        (state.showArchived || it.usable) && matchesFilters(it) && matchesQuery(it, query.trim())
-    }
+    val anyVisible = rowsBySource.values.any { it.isNotEmpty() }
 
     // 点击条目后先在列表行内预下载（解析完成才进入详情页）；这里记住正在等待的条目 uid。
     var pendingOpenUid by remember { mutableStateOf<String?>(null) }
@@ -425,13 +437,8 @@ fun KeysScreen(
             }
         } else {
             state.sources.forEach { source ->
-                val q = query.trim()
-                val visibleRows = allItems
-                    .filter { it.sourceId == source.sourceId }
-                    .filter { state.showArchived || it.usable }
-                    .filter(matchesFilters)
-                    .filter { matchesQuery(it, q) }
-                    .sortedWith(keyboxComparator(sortMode, favorites))
+                val q = trimmedQuery
+                val visibleRows = rowsBySource[source.sourceId].orEmpty()
 
                 mochiListSection(
                     key = "source-${source.sourceId}",
@@ -482,6 +489,8 @@ fun KeysScreen(
                     } else {
                         rows(visibleRows, key = { it.uid }) { entry ->
                             val brand = entry.rkpBrand
+                            // 两行日期格式化比组合本身还贵，按字段记住，重组时不再重复解析。
+                            val subtitle = remember(entry.updatedAt, entry.expiresAt) { subtitleOf(entry) }
                             // 机型品牌胶囊与状态胶囊（Strong / 有效 / 已过期 / 已吊销）放在同一行并排对齐。
                             val titleTrailing: (@Composable () -> Unit) = {
                                 Row(
@@ -503,18 +512,26 @@ fun KeysScreen(
                             Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    .mochiVelocityBlur(state = listState, maxBlur = 6.dp),
+                                    // 普通慢滑不触发逐行 GPU 模糊，只在快速滑动时出现；
+                                    // 半径比默认略收一点，减少每帧离屏模糊的开销。
+                                    .mochiVelocityBlur(
+                                        state = listState,
+                                        maxBlur = 5.dp,
+                                        deadZoneVelocity = 1200.dp,
+                                        fullBlurVelocity = 4200.dp,
+                                    ),
                             ) {
                                 MochiListRow(
                                     title = entry.name,
-                                    subtitle = subtitleOf(entry),
+                                    subtitle = subtitle,
                                     leading = {
                                         // B 方案：圆形环徽章——柔机型品牌色圆底 + 细品牌色描边环 + 加粗钥匙图标
                                         Box(
+                                            // 图标不会超出 38dp，圆形底和描边自己按 CircleShape 绘制，
+                                            // 去掉 clip 省一层每行的裁剪图层。
                                             Modifier
                                                 .size(38.dp)
-                                                .clip(CircleShape)
-                                                .background(tileContainer)
+                                                .background(tileContainer, CircleShape)
                                                 .border(1.8.dp, tileContent.copy(alpha = 0.5f), CircleShape),
                                             contentAlignment = Alignment.Center,
                                         ) {
@@ -577,9 +594,9 @@ fun KeysScreen(
                                     },
                                 )
                                 entry.expiresAt?.let { expiry ->
-                                    ExpiryGauge(
+                                    TimedExpiryGauge(
                                         expiresAt = expiry,
-                                        nowMs = nowMs,
+                                        clock = expiryClock,
                                         modifier = Modifier
                                             .padding(horizontal = 16.dp)
                                             .padding(bottom = 12.dp),
@@ -593,6 +610,12 @@ fun KeysScreen(
         }
 
     }
+}
+
+/** 订阅整页秒级时钟的到期长条：只在自身重组作用域里读时钟，避免整页每秒重组。 */
+@Composable
+private fun TimedExpiryGauge(expiresAt: Long, clock: State<Long>, modifier: Modifier = Modifier) {
+    ExpiryGauge(expiresAt = expiresAt, nowMs = clock.value, modifier = modifier)
 }
 
 private fun subtitleOf(item: KeyboxItem): String {
