@@ -199,15 +199,6 @@ fun RkpBrandPill(
     }
 }
 
-@Composable
-fun GreenChip(rating: GreenRating) {
-    val scheme = MochiTheme.colorScheme
-    when (rating) {
-        GreenRating.THREE_GREEN -> StatusPill(T("三绿"), scheme.primaryContainer, scheme.onPrimaryContainer)
-        GreenRating.NOT_THREE -> StatusPill(T("非三绿"), scheme.secondaryContainer, scheme.onSecondaryContainer)
-        GreenRating.UNVERIFIED -> StatusPill(T("三绿未验证"), scheme.surfaceVariant, scheme.onSurfaceVariant)
-    }
-}
 
 /** 三绿评级的简短结论（对比页 / 详情报告共用）。 */
 fun greenVerdictText(rating: GreenRating): String = when (rating) {

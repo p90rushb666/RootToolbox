@@ -20,8 +20,6 @@
     <string name="settings_keep_backups_desc">每个目录保留最近 N 个 .bak</string>
     <string name="settings_show_archived">默认显示归档</string>
     <string name="settings_show_archived_desc">默认显示过期与已吊销条目</string>
-    <string name="settings_green_badge">显示三绿标识</string>
-    <string name="settings_green_badge_desc">列表标注三绿评级</string>
 
     <string name="settings_group_security">安全与 Root</string>
     <string name="settings_group_security_footer">写入前校验设备凭据：每次真正落盘前验证一次锁屏 PIN / 图案 / 生物识别。禁止截屏：给窗口加 FLAG_SECURE，截屏与录屏都会变成黑屏。检测超时：个别设备 Keystore 可能卡住，超时后显示「无法检测」。</string>

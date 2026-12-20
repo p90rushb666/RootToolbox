@@ -20,8 +20,6 @@
     <string name="settings_keep_backups_desc">Keep latest N .bak files per folder</string>
     <string name="settings_show_archived">Show archived by default</string>
     <string name="settings_show_archived_desc">Show expired and revoked entries by default</string>
-    <string name="settings_green_badge">Show 3-green badge</string>
-    <string name="settings_green_badge_desc">Show 3-green rating in list</string>
 
     <string name="settings_group_security">Security &amp; Root</string>
     <string name="settings_group_security_footer">Credential before write: asks for your lock-screen PIN, pattern or biometrics before each write. Block screenshots: adds FLAG_SECURE to the window, so screenshots and recordings turn black. Check timeout: Keystore may hang on some devices; after the timeout the result shows \"Unable to check\".</string>

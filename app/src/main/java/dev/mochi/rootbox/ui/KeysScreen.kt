@@ -85,7 +85,6 @@ fun KeysScreen(
     navigationIcon: (@Composable () -> Unit)?,
     showToast: (String) -> Unit,
     openBrowser: (String) -> Boolean,
-    showGreenBadge: Boolean = true,
     onOpenPreview: () -> Unit = {},
     onOpenDetail: (KeyboxItem) -> Unit = {},
     onOpenCompare: (KeyboxItem, KeyboxItem) -> Unit = { _, _ -> },
@@ -551,7 +550,7 @@ fun KeysScreen(
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                if (showGreenBadge) GreenChip(entry.green)
+                                                // 列表只展示状态胶囊（Strong / 已过期 / 已吊销），不再展示三绿评级
                                                 StatusChip(entry)
                                                 if (!compareMode) {
                                                     KeyboxStarButton(

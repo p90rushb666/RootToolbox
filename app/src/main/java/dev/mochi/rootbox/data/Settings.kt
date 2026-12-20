@@ -47,8 +47,6 @@ data class AppSettings(
     val serifTitles: Boolean = false,
     val predictiveBack: Boolean = true,
     val autoCheckRoot: Boolean = true,
-    /** Show the 三绿 badge on keybox rows. */
-    val showGreenBadge: Boolean = true,
     val showArchivedByDefault: Boolean = false,
     /** Last confirmed keybox.xml path; reused on the next launch instead of asking again. */
     val savedTarget: String? = null,
@@ -113,7 +111,6 @@ class SettingsStore(context: Context) {
         serifTitles = safe(false) { prefs.getBoolean(KEY_SERIF_TITLES, false) },
         predictiveBack = safe(true) { prefs.getBoolean(KEY_PREDICTIVE, true) },
         autoCheckRoot = safe(true) { prefs.getBoolean(KEY_AUTO_ROOT, true) },
-        showGreenBadge = safe(true) { prefs.getBoolean(KEY_GREEN_BADGE, true) },
         showArchivedByDefault = safe(false) { prefs.getBoolean(KEY_ARCHIVED, false) },
         savedTarget = safe(null) { prefs.getString(KEY_TARGET, null)?.takeIf { it.isNotBlank() } },
         keepBackups = safe(5) { prefs.getInt(KEY_KEEP_BACKUPS, 5).coerceIn(1, 50) },
@@ -171,7 +168,6 @@ class SettingsStore(context: Context) {
             putBoolean(KEY_SERIF_TITLES, settings.serifTitles)
             putBoolean(KEY_PREDICTIVE, settings.predictiveBack)
             putBoolean(KEY_AUTO_ROOT, settings.autoCheckRoot)
-            putBoolean(KEY_GREEN_BADGE, settings.showGreenBadge)
             putBoolean(KEY_ARCHIVED, settings.showArchivedByDefault)
             putString(KEY_TARGET, settings.savedTarget)
             putInt(KEY_KEEP_BACKUPS, settings.keepBackups)
@@ -196,7 +192,6 @@ class SettingsStore(context: Context) {
         const val KEY_COLOR = "key_color"
         const val KEY_PREDICTIVE = "predictive_back"
         const val KEY_AUTO_ROOT = "auto_check_root"
-        const val KEY_GREEN_BADGE = "show_green_badge"
         const val KEY_ARCHIVED = "show_archived"
         const val KEY_TARGET = "saved_target"
         const val KEY_KEEP_BACKUPS = "keep_backups"

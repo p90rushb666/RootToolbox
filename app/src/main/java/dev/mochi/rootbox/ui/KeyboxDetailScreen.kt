@@ -95,7 +95,6 @@ fun KeyboxDetailScreen(
     navigationIcon: @Composable () -> Unit,
     showToast: (String) -> Unit,
     openBrowser: (String) -> Boolean,
-    showGreenBadge: Boolean = true,
     requireCredential: Boolean = true,
     onCompareWithDevice: () -> Unit = {},
     onOpenAttestation: () -> Unit = {},
@@ -282,7 +281,6 @@ fun KeyboxDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 StatusChip(item)
-                                if (showGreenBadge) GreenChip(item.green)
                             }
                         }
                     }

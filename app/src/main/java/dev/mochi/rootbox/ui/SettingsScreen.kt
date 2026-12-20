@@ -121,7 +121,6 @@ fun SettingsScreen(
     val appearanceHit = hit(T("外观 主题 风格 配色 材质 顶栏 玻璃 动效 种子 圆角"))
     val targetHit = hit(T("替换目标 路径 写入"))
     val archivedHit = hit(T("归档 过期 吊销"))
-    val greenHit = hit(T("三绿 评级 标识"))
     val keepHit = hit(T("保留 备份 清理"))
     val reminderHit = hit(T("到期提醒 提醒 通知 提前 天数"))
     val cacheHit = hit(T("缓存 离线"))
@@ -134,7 +133,7 @@ fun SettingsScreen(
     val accessibilityHit = hit(T("无障碍 保活"))
     val languageHit = hit(T("语言 English 中文 language locale"))
     val aboutHit = hit(T("关于 版本 作者 许可 反馈 欢迎页 引导"))
-    val keyboxGroupHit = targetHit || archivedHit || greenHit || keepHit || reminderHit || cacheHit
+    val keyboxGroupHit = targetHit || archivedHit || keepHit || reminderHit || cacheHit
     val securityGroupHit = credentialHit || secureHit || detailsHit || timeoutHit || revocationHit || autoRootHit || accessibilityHit
     val generalGroupHit = languageHit || aboutHit
     val anyHit = appearanceHit || keyboxGroupHit || securityGroupHit || generalGroupHit
@@ -197,13 +196,6 @@ fun SettingsScreen(
                     trailing = {
                         MochiSwitch(settings.showArchivedByDefault, { viewModel.setShowArchivedDefault(it) })
                     },
-                )
-            }
-            if (greenHit) row(key = "green-badge") {
-                MochiListRow(
-                    title = stringResource(R.string.settings_green_badge),
-                    subtitle = stringResource(R.string.settings_green_badge_desc),
-                    trailing = { MochiSwitch(settings.showGreenBadge, { viewModel.setShowGreenBadge(it) }) },
                 )
             }
             if (keepHit) row(key = "keep-backups") {

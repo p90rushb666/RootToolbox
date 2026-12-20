@@ -2085,7 +2085,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAutoCheckRoot(enabled: Boolean) = updateSettings { it.copy(autoCheckRoot = enabled) }
 
-    fun setShowGreenBadge(enabled: Boolean) = updateSettings { it.copy(showGreenBadge = enabled) }
 
     /** 打开 / 关闭当前 keybox 的到期本地提醒。 */
     fun setKeyboxExpiryReminder(enabled: Boolean) {
