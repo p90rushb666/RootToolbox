@@ -66,6 +66,7 @@ import ui.feice.mochi.effect.content.MochiBlurText
 import ui.feice.mochi.effect.content.MochiBlurVisibility
 import ui.feice.mochi.effect.content.MochiBlurTransitions
 import ui.feice.mochi.effect.scroll.mochiVelocityBlur
+import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListButton
 import ui.feice.mochi.list.MochiListDefaults
@@ -524,6 +525,7 @@ fun KeysScreen(
                                         ) {
                                             MochiLucideIcon(
                                                 "key",
+                                                style = MochiIconStyle.Filled,
                                                 tint = tileContent,
                                                 size = 19.dp,
                                             )
