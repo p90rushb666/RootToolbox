@@ -492,19 +492,10 @@ fun KeysScreen(
                             val isFavorite = entry.favoriteKey in favorites
                             val selectable = entry.downloadUrl != null
                             val checked = entry.uid in compareSelected
-                            val scheme = MochiTheme.colorScheme
-                            val tileContainer = when (entry.status) {
-                                KeyboxStatus.USABLE -> scheme.primaryContainer
-                                KeyboxStatus.EXPIRED -> scheme.tertiaryContainer
-                                KeyboxStatus.REVOKED -> scheme.errorContainer
-                                KeyboxStatus.UNKNOWN -> scheme.surfaceVariant
-                            }
-                            val tileContent = when (entry.status) {
-                                KeyboxStatus.USABLE -> scheme.onPrimaryContainer
-                                KeyboxStatus.EXPIRED -> scheme.onTertiaryContainer
-                                KeyboxStatus.REVOKED -> scheme.onErrorContainer
-                                KeyboxStatus.UNKNOWN -> scheme.onSurfaceVariant
-                            }
+                            // 图标颜色跟随机型（RKP 品牌）固定品牌色，不随主题变化；非 RKP 用固定中性灰蓝。
+                            val iconAccent = brand?.let { Color(it.color) } ?: Color(0xFF6C7A86)
+                            val tileContainer = iconAccent.copy(alpha = 0.16f)
+                            val tileContent = iconAccent
                             Column(
                                 Modifier
                                     .fillMaxWidth()
@@ -514,7 +505,7 @@ fun KeysScreen(
                                     title = entry.name,
                                     subtitle = subtitleOf(entry),
                                     leading = {
-                                        // B 方案：圆形环徽章——柔状态色圆底 + 细状态色描边环 + 钥匙图标
+                                        // B 方案：圆形环徽章——柔机型品牌色圆底 + 细品牌色描边环 + 加粗钥匙图标
                                         Box(
                                             Modifier
                                                 .size(38.dp)
