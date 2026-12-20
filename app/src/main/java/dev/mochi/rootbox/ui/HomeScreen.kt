@@ -8,8 +8,10 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -43,11 +45,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -181,7 +186,7 @@ fun HomeScreen(
                 root = root,
                 meta = state.currentMeta,
                 currentError = state.currentError,
-                loading = state.rootChecking || state.keyboxLoading,
+                loading = state.rootChecking || state.scanning || state.keyboxLoading,
                 attestation = state.attestation,
                 backups = state.backups,
                 backupsLoading = state.backupsLoading,
@@ -600,6 +605,37 @@ private fun HomeEnvCard(
 
     // 只有还没有任何 keybox 数据时才显示骨架；刷新时继续展示旧数据，不闪现骨架。
     val showSkeleton = loading && meta == null
+    // 已有数据时点刷新：不换骨架、不改高度，用圆环内转圈 + 卡片流光 + 信息轻微变淡提示正在刷新。
+    val isRefreshingData = loading && meta != null
+    var refreshing by remember { mutableStateOf(false) }
+    var refreshStartedAt by remember { mutableStateOf(0L) }
+    LaunchedEffect(isRefreshingData) {
+        if (isRefreshingData) {
+            refreshStartedAt = System.currentTimeMillis()
+            refreshing = true
+        } else if (refreshing) {
+            // 最快路径刷新可能几百毫秒就完成：保证动画至少完整显示 520ms，避免一闪而过；
+            // 刷新本身超过 520ms 时立即收起，不再额外拖延。
+            val elapsed = System.currentTimeMillis() - refreshStartedAt
+            val remain = 520L - elapsed
+            if (remain > 0L) delay(remain)
+            refreshing = false
+        }
+    }
+    val shimmerPhase by rememberInfiniteTransition(label = "env-shimmer").animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1150, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "env-shimmer-phase",
+    )
+    val infoAlpha by animateFloatAsState(
+        targetValue = if (refreshing) 0.48f else 1f,
+        animationSpec = tween(200),
+        label = "env-info-alpha",
+    )
 
     // 每秒对齐整秒刷新一次，倒计时精确到秒。
     val now by produceState(System.currentTimeMillis(), expiry) {
@@ -753,10 +789,30 @@ private fun HomeEnvCard(
                 Column(
                     Modifier
                         .fillMaxWidth()
+                        .drawWithContent {
+                            drawContent()
+                            // 刷新中的流光扫过：只在已有内容上叠一层极淡高光，不参与测量，不会改变卡片高度。
+                            if (refreshing) {
+                                val w = size.width
+                                val sweep = w * 0.42f
+                                val cx = w * shimmerPhase
+                                drawRect(
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            scheme.onSurface.copy(alpha = 0.06f),
+                                            Color.Transparent,
+                                        ),
+                                        start = Offset(cx - sweep, 0f),
+                                        end = Offset(cx + sweep, size.height),
+                                    ),
+                                )
+                            }
+                        }
                         .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
+                        Column(Modifier.weight(1f).alpha(infoAlpha)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -858,28 +914,47 @@ private fun HomeEnvCard(
                                     )
                                 }
                             }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                if (expiry != null) {
-                                    MochiCounterText(
-                                        value = pctTarget.toLong(),
-                                        format = { "$it%" },
-                                        style = textStyles.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = accent,
-                                    )
+                            Crossfade(
+                                targetState = refreshing,
+                                animationSpec = tween(durationMillis = 180),
+                                label = "env-ring-center",
+                            ) { busy ->
+                                if (busy) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        MochiActivityIndicator(size = 22.dp, color = accent)
+                                        Spacer(Modifier.height(4.dp))
+                                        MochiBlurText(
+                                            text = T("刷新中"),
+                                            style = textStyles.labelSmall,
+                                            color = scheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                        )
+                                    }
                                 } else {
-                                    Text(
-                                        "—",
-                                        style = textStyles.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = accent,
-                                    )
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        if (expiry != null) {
+                                            MochiCounterText(
+                                                value = pctTarget.toLong(),
+                                                format = { "$it%" },
+                                                style = textStyles.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = accent,
+                                            )
+                                        } else {
+                                            Text(
+                                                "—",
+                                                style = textStyles.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = accent,
+                                            )
+                                        }
+                                        Spacer(Modifier.height(1.dp))
+                                        MochiBlurText(
+                                            text = ringSmall,
+                                            style = textStyles.labelSmall,
+                                            color = scheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                        )
+                                    }
                                 }
-                                Spacer(Modifier.height(1.dp))
-                                MochiBlurText(
-                                    text = ringSmall,
-                                    style = textStyles.labelSmall,
-                                    color = scheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
                             }
                         }
                     }
