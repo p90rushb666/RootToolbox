@@ -974,7 +974,7 @@ object I18nEn {
         "查询失败" to "Query failed",
         "查询失败：%s" to "Query failed: %s",
         "查询版本 %s/%s" to "Querying version %s/%s",
-        "栏、菜单与弹窗实时模糊背景" to "Live blur behind bars, menus and dialogs",
+        "栏、菜单与弹窗实时模糊背景；部分旧设备可能导致闪退，慎用" to "Live blur; may crash on some older devices, use with caution",
         "校验 SHA-256、证书链与 RKP 字段，不通过不允许写入" to "Checks SHA-256, certificate chain and RKP fields; no write if validation fails",
         "校验写入结果" to "Verifying written result",
         "校验失败" to "Verification failed",

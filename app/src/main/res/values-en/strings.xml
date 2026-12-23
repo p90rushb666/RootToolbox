@@ -62,7 +62,7 @@
     <string name="settings_reduce_motion">Reduce motion</string>
     <string name="settings_reduce_motion_desc">Skip or shorten transitions &amp; springs</string>
     <string name="settings_scroll_blur">Scroll motion blur</string>
-    <string name="settings_scroll_blur_desc">Motion blur when flinging the key library; per-row GPU blur, turn off for smoother scrolling</string>
+    <string name="settings_scroll_blur_desc">Fling blur; may crash on some older devices, use with caution</string>
     <string name="settings_glass_disabled_power_saver">Disabled in power saver mode</string>
     <string name="settings_topbar_power_saver">Solid fade (power saver)</string>
 
@@ -86,13 +86,13 @@
 
     <string name="settings_materials">Materials</string>
     <string name="settings_liquid_glass">Liquid glass</string>
-    <string name="settings_liquid_glass_desc">Live blur behind bars, menus &amp; dialogs</string>
+    <string name="settings_liquid_glass_desc">Live blur; may crash on some older devices, use with caution</string>
     <string name="settings_glass_optics">Glass optics</string>
     <string name="settings_glass_refract">Refract</string>
     <string name="settings_glass_frosted">Frosted</string>
     <string name="settings_legacy_full_glass">Legacy full liquid glass</string>
     <string name="settings_legacy_full_glass_desc">GLSL refraction on Android 10–12; higher power use</string>
-    <string name="settings_materials_footer">Refraction uses more GPU; switch to Frosted or turn glass off if scrolling stutters. Power Saver turns glass and blur off.</string>
+    <string name="settings_materials_footer">Refraction uses more GPU; switch to Frosted or turn glass off if scrolling stutters. Scroll motion blur is off by default. Power Saver turns glass and blur off.</string>
 
     <string name="settings_topbar_style">Top bar style</string>
     <string name="settings_topbar_gradient_blur">Gradient blur</string>

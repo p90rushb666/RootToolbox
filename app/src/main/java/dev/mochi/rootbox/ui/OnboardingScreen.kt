@@ -808,7 +808,7 @@ private fun ThemePage(
                 }
                 MochiListRow(
                     title = T("液态玻璃"),
-                    subtitle = T("栏、菜单与弹窗实时模糊背景"),
+                    subtitle = T("栏、菜单与弹窗实时模糊背景；部分旧设备可能导致闪退，慎用"),
                     leading = { MochiLucideIcon("droplet") },
                     trailing = { MochiSwitch(settings.liquidGlass, { viewModel.setLiquidGlass(it) }) },
                 )

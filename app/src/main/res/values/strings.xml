@@ -63,7 +63,7 @@
     <string name="settings_reduce_motion">减弱动效</string>
     <string name="settings_reduce_motion_desc">跳过或缩短过渡与弹簧动画</string>
     <string name="settings_scroll_blur">列表滚动动态模糊</string>
-    <string name="settings_scroll_blur_desc">快速滑动密钥库时的运动模糊；逐行 GPU 模糊，关闭更流畅</string>
+    <string name="settings_scroll_blur_desc">滑动密钥库时的运动模糊；部分旧设备可能导致闪退，慎用</string>
     <string name="settings_glass_disabled_power_saver">省电流畅模式下已关闭</string>
     <string name="settings_topbar_power_saver">实色渐隐（省电模式）</string>
 
@@ -87,13 +87,13 @@
 
     <string name="settings_materials">材质</string>
     <string name="settings_liquid_glass">液态玻璃</string>
-    <string name="settings_liquid_glass_desc">栏、菜单与弹窗实时模糊背景</string>
+    <string name="settings_liquid_glass_desc">栏、菜单与弹窗实时模糊背景；部分旧设备可能导致闪退，慎用</string>
     <string name="settings_glass_optics">玻璃光学</string>
     <string name="settings_glass_refract">折射</string>
     <string name="settings_glass_frosted">毛玻璃</string>
     <string name="settings_legacy_full_glass">低版本完整液态玻璃</string>
     <string name="settings_legacy_full_glass_desc">Android 10–12 GLSL 折射，功耗更高</string>
-    <string name="settings_materials_footer">折射光学更吃 GPU，滑动偶有卡顿时可换毛玻璃或关闭玻璃；省电模式下自动关闭。</string>
+    <string name="settings_materials_footer">折射光学更吃 GPU，滑动偶有卡顿时可换毛玻璃或关闭玻璃；滚动动态模糊默认关闭；省电模式下自动关闭玻璃与模糊。</string>
 
     <string name="settings_topbar_style">顶栏样式</string>
     <string name="settings_topbar_gradient_blur">渐变模糊</string>

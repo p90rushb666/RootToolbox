@@ -78,10 +78,10 @@ data class AppSettings(
     /** 省电流畅模式：关闭液态玻璃、模糊与多余动效，优先流畅与省电。 */
     val powerSaver: Boolean = false,
     /**
-     * 密钥库快速滑动时的逐行运动模糊。默认开启；
-     * 如果觉得滑动不够跟手，可在「外观与主题 → 材质」里关掉。
+     * 密钥库快速滑动时的逐行运动模糊。默认关闭（全新安装不启用，避免部分旧设备因逐行 GPU 模糊闪退）；
+     * 需要时可在「外观与主题 → 材质」里手动打开。
      */
-    val scrollBlur: Boolean = true,
+    val scrollBlur: Boolean = false,
     /**
      * 用户是否曾经把「无障碍保活」手动开启过。
      * 只有为 true 时，[autoRestoreAccessibility] 才允许在被系统关闭后自动恢复 ——
@@ -143,7 +143,7 @@ class SettingsStore(context: Context) {
         },
         reduceMotion = safe(false) { prefs.getBoolean(KEY_REDUCE_MOTION, false) },
         powerSaver = safe(false) { prefs.getBoolean(KEY_POWER_SAVER, false) },
-        scrollBlur = safe(true) { prefs.getBoolean(KEY_SCROLL_BLUR, true) },
+        scrollBlur = safe(false) { prefs.getBoolean(KEY_SCROLL_BLUR, false) },
         accessibilityEverEnabled = safe(false) { prefs.getBoolean(KEY_ACCESSIBILITY_EVER, false) },
     )
 
