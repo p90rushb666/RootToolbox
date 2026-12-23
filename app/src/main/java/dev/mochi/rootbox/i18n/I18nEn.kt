@@ -361,6 +361,7 @@ object I18nEn {
         "分类不存在" to "Category does not exist",
         "切到「全部」可以看到已过期与已吊销的归档" to "Switch to All to see expired and revoked archived entries",
         "列表可能已刷新" to "The list may have been refreshed",
+        "列表滚动动态模糊" to "Scroll motion blur",
         "列表过期" to "List stale",
         "刚刚" to "Just now",
         "删除" to "Delete",
@@ -613,10 +614,10 @@ object I18nEn {
         "已复制 DeviceID" to "DeviceID copied",
         "已复制 SHA-256" to "SHA-256 copied",
         "已复制%s" to "Copied %s",
-        "已复制%s日志" to "Copied %s logs",
     )
 
     private fun part3(): Map<String, String> = mapOf(
+        "已复制%s日志" to "Copied %s logs",
         "已复制体检报告" to "Health report copied",
         "已复制环境摘要" to "Environment summary copied",
         "已复制错误日志" to "Copied error logs",
@@ -916,10 +917,10 @@ object I18nEn {
         "未检测到模块目录" to "No module directory detected",
         "未检测到运行中的密钥服务" to "No key service running",
         "未检测，点开开始" to "Not checked; tap to start",
-        "未生效" to "Not yet valid",
     )
 
     private fun part4(): Map<String, String> = mapOf(
+        "未生效" to "Not yet valid",
         "未知" to "Unknown",
         "未知 major type %s" to "Unknown major type %s",
         "未知根证书" to "Unknown root certificate",
@@ -974,7 +975,6 @@ object I18nEn {
         "查询失败" to "Query failed",
         "查询失败：%s" to "Query failed: %s",
         "查询版本 %s/%s" to "Querying version %s/%s",
-        "栏、菜单与弹窗实时模糊背景；部分旧设备可能导致闪退，慎用" to "Live blur; may crash on some older devices, use with caution",
         "校验 SHA-256、证书链与 RKP 字段，不通过不允许写入" to "Checks SHA-256, certificate chain and RKP fields; no write if validation fails",
         "校验写入结果" to "Verifying written result",
         "校验失败" to "Verification failed",
@@ -1120,6 +1120,7 @@ object I18nEn {
         "清除搜索" to "Clear search",
         "清除搜索与筛选" to "Clear search and filters",
         "清除记录" to "Clear records",
+        "滑动密钥库时的运动模糊" to "Motion blur while flinging",
         "点下方按钮手动检查" to "Tap the button below to check manually",
         "点击下方「重新检测」" to "Tap Check again below",
         "点击下方「重新检测」开始" to "Tap “Check again” below to start",
@@ -1219,10 +1220,10 @@ object I18nEn {
         "索引里没有模块" to "No modules in the index",
         "紧急" to "Urgent",
         "约 %s 张" to "~%s certs",
-        "线程数通过临时 setprop dalvik.vm.dex2oat-threads 生效，编译结束后自动还原；部分 ROM 会忽略该属性。" to "Thread count takes effect via temporary setprop dalvik.vm.dex2oat-threads and is restored after compilation; some ROMs ignore this property.",
     )
 
     private fun part5(): Map<String, String> = mapOf(
+        "线程数通过临时 setprop dalvik.vm.dex2oat-threads 生效，编译结束后自动还原；部分 ROM 会忽略该属性。" to "Thread count takes effect via temporary setprop dalvik.vm.dex2oat-threads and is restored after compilation; some ROMs ignore this property.",
         "线程设置未生效，该 ROM 可能忽略 dalvik.vm.dex2oat-threads" to "Thread setting did not take effect; this ROM may ignore dalvik.vm.dex2oat-threads",
         "终端证书不应有CA约束" to "Leaf certificate must not have CA constraints",
         "结构异常" to "Structure invalid",
@@ -1413,6 +1414,7 @@ object I18nEn {
         "通过 · %s" to "Passed · %s",
         "通过，但引导加载程序未锁定" to "Passed, but bootloader is not locked",
         "通过：链内签发者公钥验签成功" to "Passed: verified with the issuer's public key in the chain",
+        "部分旧设备可能导致闪退，慎用" to "May crash on some older devices, use with caution",
         "部分检测与 Root 隐藏可能在 Permissive 下表现异常，非排障需要建议保持 Enforcing。" to "Some checks and Root hiding may behave unexpectedly under Permissive; keep Enforcing unless troubleshooting.",
         "部分项目尚未确认" to "Some items are not confirmed yet",
         "重定向次数超过 %s，已中止（可能存在重定向循环）" to "Too many redirects (over %s); aborted (possible redirect loop)",

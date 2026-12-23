@@ -63,7 +63,7 @@
     <string name="settings_reduce_motion">减弱动效</string>
     <string name="settings_reduce_motion_desc">跳过或缩短过渡与弹簧动画</string>
     <string name="settings_scroll_blur">列表滚动动态模糊</string>
-    <string name="settings_scroll_blur_desc">滑动密钥库时的运动模糊；部分旧设备可能导致闪退，慎用</string>
+    <string name="settings_scroll_blur_desc">滑动密钥库时的运动模糊\n部分旧设备可能导致闪退，慎用</string>
     <string name="settings_glass_disabled_power_saver">省电流畅模式下已关闭</string>
     <string name="settings_topbar_power_saver">实色渐隐（省电模式）</string>
 
@@ -87,7 +87,7 @@
 
     <string name="settings_materials">材质</string>
     <string name="settings_liquid_glass">液态玻璃</string>
-    <string name="settings_liquid_glass_desc">栏、菜单与弹窗实时模糊背景；部分旧设备可能导致闪退，慎用</string>
+    <string name="settings_liquid_glass_desc">部分旧设备可能导致闪退，慎用</string>
     <string name="settings_glass_optics">玻璃光学</string>
     <string name="settings_glass_refract">折射</string>
     <string name="settings_glass_frosted">毛玻璃</string>

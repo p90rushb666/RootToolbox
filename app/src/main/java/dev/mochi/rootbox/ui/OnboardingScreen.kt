@@ -808,9 +808,15 @@ private fun ThemePage(
                 }
                 MochiListRow(
                     title = T("液态玻璃"),
-                    subtitle = T("栏、菜单与弹窗实时模糊背景；部分旧设备可能导致闪退，慎用"),
+                    subtitle = T("部分旧设备可能导致闪退，慎用"),
                     leading = { MochiLucideIcon("droplet") },
                     trailing = { MochiSwitch(settings.liquidGlass, { viewModel.setLiquidGlass(it) }) },
+                )
+                MochiListRow(
+                    title = T("列表滚动动态模糊"),
+                    subtitle = T("滑动密钥库时的运动模糊") + "\n" + T("部分旧设备可能导致闪退，慎用"),
+                    leading = { MochiLucideIcon("wind") },
+                    trailing = { MochiSwitch(settings.scrollBlur, { viewModel.setScrollBlur(it) }) },
                 )
             }
         }

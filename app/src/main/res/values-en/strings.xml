@@ -62,7 +62,7 @@
     <string name="settings_reduce_motion">Reduce motion</string>
     <string name="settings_reduce_motion_desc">Skip or shorten transitions &amp; springs</string>
     <string name="settings_scroll_blur">Scroll motion blur</string>
-    <string name="settings_scroll_blur_desc">Fling blur; may crash on some older devices, use with caution</string>
+    <string name="settings_scroll_blur_desc">Motion blur while flinging\nMay crash on some older devices, use with caution</string>
     <string name="settings_glass_disabled_power_saver">Disabled in power saver mode</string>
     <string name="settings_topbar_power_saver">Solid fade (power saver)</string>
 
@@ -86,7 +86,7 @@
 
     <string name="settings_materials">Materials</string>
     <string name="settings_liquid_glass">Liquid glass</string>
-    <string name="settings_liquid_glass_desc">Live blur; may crash on some older devices, use with caution</string>
+    <string name="settings_liquid_glass_desc">May crash on some older devices, use with caution</string>
     <string name="settings_glass_optics">Glass optics</string>
     <string name="settings_glass_refract">Refract</string>
     <string name="settings_glass_frosted">Frosted</string>
