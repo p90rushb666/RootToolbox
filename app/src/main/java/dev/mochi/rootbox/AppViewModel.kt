@@ -402,8 +402,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun rescan() {
         // 单飞：扫描/模块检测进行中再点不重复起协程（按钮同时会禁用并转圈）。
-        if (_state.value.scanning || _state.value.moduleLoadChecking) return
-        viewModelScope.launch { scanModule(_state.value.root?.granted == true) }
+        if (_state.value.scanning || _state.value.moduleLoadChecking || _state.value.rootChecking) return
+        if (_state.value.root?.granted != true) {
+            // 之前可能还没授权 / 授权超时：重新检测一次 Root，别拿旧的「未授权」去查模块。
+            _state.update { it.copy(rootChecking = true) }
+            viewModelScope.launch { refreshAll() }
+        } else {
+            viewModelScope.launch { scanModule(true) }
+        }
     }
 
     private suspend fun scanModule(granted: Boolean) {
@@ -1342,7 +1348,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // ---------------------------------------------------------------- 模块加载状态
 
     fun checkModuleLoad() {
-        if (_state.value.moduleLoadChecking) return
+        // Root 检测还没结束时先不查（拿到的 root 还是 null，会误判成「未获得 Root 权限」）；
+        // refreshAll 拿到结果后会自动走 scanModule → checkModuleLoad。
+        if (_state.value.rootChecking || _state.value.moduleLoadChecking) return
         // 同步占位，避免扫描流程与进入页面同时触发两次 su 检测。
         _state.update { it.copy(moduleLoadChecking = true) }
         viewModelScope.launch {

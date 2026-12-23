@@ -119,4 +119,14 @@ class ModuleLoadCheckerTest {
         assertEquals("未安装", status.headline)
         assertFalse(status.tsResidualConfig)
     }
+
+    @Test
+    fun splitVersionHandlesBuildAndPrefix() {
+        assertEquals("v1.4.6" to "299-8154d0f-release", splitModuleVersion("1.4.6 (299-8154d0f-release)"))
+        assertEquals("v1.4.6" to "299-8154d0f-release", splitModuleVersion("v1.4.6 (299-8154d0f-release)"))
+        assertEquals("v2.0.3" to null, splitModuleVersion("2.0.3"))
+        assertEquals("v2.0.3" to null, splitModuleVersion("v2.0.3"))
+        assertEquals(null to null, splitModuleVersion(null))
+        assertEquals(null to null, splitModuleVersion("   "))
+    }
 }

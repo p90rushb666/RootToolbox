@@ -58,6 +58,7 @@ object TrickyStoreScanner {
         "/data/adb/modules_update/tricky_store",
         "/data/adb/modules/teesimulator",
         "/data/adb/modules/oh_my_keymint",
+        "/data/adb/modules_update/oh_my_keymint",
     )
 
     private val candidatePaths = listOf(
@@ -86,16 +87,20 @@ object TrickyStoreScanner {
             appendLine("  fi")
             appendLine("done")
             appendLine("echo MDPROP_START")
-            appendLine("cat /data/adb/modules/tricky_store/module.prop 2>/dev/null")
+            appendLine("cat /data/adb/modules/tricky_store/module.prop 2>/dev/null || cat /data/adb/modules_update/tricky_store/module.prop 2>/dev/null")
             appendLine("echo MDPROP_END")
             appendLine("echo OMKPROP_START")
-            appendLine("cat /data/adb/modules/oh_my_keymint/module.prop 2>/dev/null")
+            appendLine("cat /data/adb/modules/oh_my_keymint/module.prop 2>/dev/null || cat /data/adb/modules_update/oh_my_keymint/module.prop 2>/dev/null")
             appendLine("echo OMKPROP_END")
             // OMK 的 keybox 由 keymint daemon 在启动时加载，只有 daemon 在跑才说明它接管了密钥服务。
+            // pid 文件里可能是 daemon 包装脚本（oh_my_keymint/daemon）或 keymint 二进制本身，按 cmdline 核对。
             appendLine("echo OMKSTATE_START")
             appendLine("if [ -f /data/adb/omk/keymint-daemon.pid ]; then")
             appendLine("  p=\$(cat /data/adb/omk/keymint-daemon.pid 2>/dev/null)")
-            appendLine("  if [ -n \"\$p\" ] && kill -0 \"\$p\" 2>/dev/null; then echo RUNNING; else echo STALE; fi")
+            appendLine("  if [ -n \"\$p\" ] && kill -0 \"\$p\" 2>/dev/null; then")
+            appendLine("    c=\$(tr '\\0' ' ' < \"/proc/\$p/cmdline\" 2>/dev/null)")
+            appendLine("    case \"\$c\" in *oh_my_keymint/daemon*|*oh_my_keymint/keymint*|*omk/keymint*) echo RUNNING;; *) echo STALE;; esac")
+            appendLine("  else echo STALE; fi")
             appendLine("else echo ABSENT; fi")
             appendLine("echo OMKSTATE_END")
         }
