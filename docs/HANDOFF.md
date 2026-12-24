@@ -1,0 +1,221 @@
+# 交接手册（Root 工具箱 / RootToolbox）
+
+> 最后更新：2026-12-24 · 适用分支：`main` · 最新发布：`v3.0.3`
+> 接手 Agent 请先读本文件与 `AGENTS.md`、`docs/PITFALLS.md`，其余历史细节在 `.workbuddy/memory/`（本机）。
+
+## 1. 当前状态
+
+- 仓库：`https://github.com/p90rushb666/RootToolbox`（public，Apache-2.0），开发分支 `main`，CI 为 GitHub Actions `Unit tests`（push main / PR 时跑 `./gradlew :app:testDebugUnitTest`）。
+- 最新已发布版本：**v3.0.3**（`versionName = "3.0.3"`，`versionCode = 21`），对应代码 commit `67bd088`。
+  - Release：`https://github.com/p90rushb666/RootToolbox/releases/tag/v3.0.3`
+  - APK：`RootToolbox-3.0.3-release.apk`，7,708,625 字节，SHA-256 `ea38e5c5d64c4292cbd6732a9bc29c80a8466032acddd9ae54782ce9e40de45e`
+  - 上一个 Release：`v3.0.2`（`v3.0.1` 从未发布；更早 `v3.0.0`、`v2.9.1` …）
+- 本地另有迁移准备提交（`AGENTS.md`、`docs/HANDOFF.md`、`tools/`、`docs/PITFALLS.md` 等），合入前按第 11 节确认是否需要推送到 `main`。
+- CI 状态：`67bd088` 的 Unit tests 已 success（run #10）；当前测试数 **108 项**，`lintRelease` **0 error**（剩 Warning ≈38 / Hint ≈32，均为版本提示等非阻塞项）。
+
+### v3.0.3 改动概要
+
+- 全新安装默认关闭「列表滚动动态模糊」（老用户已开启的保持），欢迎页「主题与语言」和设置都加入开关/说明；
+- 液态玻璃与滚动模糊标注「部分旧设备可能导致闪退，慎用」；液态玻璃不再写功能描述、只留风险提示；滚动模糊描述分两行显示；
+- 模块页顶部状态卡按方案 B 重做：接管模块为主角（大图标、标题+状态胶囊、副标题、版本胶囊+等宽构建号单独一行），另一模块弱化成细行；冲突/待重启提示与全宽「重新检测」按钮保留；状态未知（未授权/读取失败）时不再误显示「未安装密钥模块」；
+- 模块检测加固：兼容开源版 TrickyStoreOSS（`./daemon "$MODDIR"`，进程名 `daemon`，按 exe/cwd 归属模块目录判断）；官方版按 `/proc/*/comm` 以 `TrickyStore` 开头判断；OMK 兼容 `oh_my_keymint/daemon`、模块内 `keymint`、`libs/*/keymint`、`/data/adb/omk/keymint` 等路径；`modules_update/<id>/module.prop` 视为已安装并给待重启提示；「重新检测」时未授权会重新走 Root 检测、Root 检测期间不再抢跑；检测超时 30s；
+- 密钥库滚动性能延续 3.0.1/3.0.2 优化；材质页提示玻璃折射更吃 GPU，可换毛玻璃或关闭。
+
+## 2. 环境要求与全新机器准备
+
+| 组件 | 版本 / 说明 |
+| --- | --- |
+| JDK | 17+（本机 `E:/jdk21/jdk-21.0.2`，CI 用 Temurin 21） |
+| Gradle | 项目自带 Wrapper 8.14.3（`./gradlew`，`gradle-wrapper.properties` 已锁 sha256）；本机另有离线解压版 `.toolchain/gradle-8.14.3/bin/gradle`（146MB，未入库） |
+| Android SDK | `platforms;android-36`、`build-tools;36.1.0`、`platform-tools`；`compileSdk 36` / `minSdk 29`。本机路径 `<USER_HOME>/AppData/Local/Android/Sdk` |
+| `local.properties` | 不入库；内容 `sdk.dir=...`（本机为 `C\:\\Users\\<USER>\\AppData\\Local\\Android\\Sdk`，换机器改路径即可） |
+| Python | 3.10+，脚本仅用标准库 |
+| Git | 需要 GitHub 账号凭据（本机为 `p90rushb666`，存 Windows 凭据管理器）；仓库身份 `Zyn <zyn@users.noreply.github.com>` |
+
+新机器初始化（Windows 示例）：
+
+```bash
+git clone https://github.com/p90rushb666/RootToolbox.git
+cd RootToolbox
+# 1) 把本机专用文件拷进来（见第 9 节）：keystore.properties、signing/debug.keystore、local.properties
+# 2) 配置环境变量（按实际安装位置）
+export JAVA_HOME="C:/Program Files/Java/jdk-21"      # 任意 JDK 21/17
+export ANDROID_HOME="C:/Users/<you>/AppData/Local/Android/Sdk"
+# 3) 验证（首次会下载 Gradle 与依赖）
+./gradlew :app:testDebugUnitTest :app:lintRelease :app:assembleRelease --console=plain
+```
+
+- 依赖：Compose 1.10.6、mochi-compose / mochi-icons / mochi-ios / mochi-nothing 0.6.6、AGP 8.13.2、Kotlin 2.3.21。**不要单独升级 Compose 1.12**（需 AGP 9.1 / compileSdk 37）。
+- 项目内 `gradle/verification-metadata.xml` 锁了全部依赖哈希；改依赖/AGP 要同步更新（含 CI 用的 Linux `aapt2` jar 条目），否则 GitHub Actions 会报依赖校验失败。可用 `./gradlew --write-verification-metadata sha256 ...` 生成后对比，不要把无关条目删掉。
+- **本机（WorkBuddy 环境）特殊项**：
+  - `~/.gradle/init.gradle` 把仓库镜像换成了阿里云（`repo1.maven.org` 慢）。本机升级 mochi 0.6.6 时曾临时 `mv ~/.gradle/init.gradle ~/.gradle/init.gradle.tmpbak` 并用 `-I .workbuddy/tmp/central-first.gradle`（本地 m2repo 优先）。换机器后默认仓库即可（CI 已证明 Maven Central 能解析全部依赖），一般不需要这套。
+  - 访问 github.com 直连不稳，命令前加代理：
+    `export HTTPS_PROXY=http://<LOCAL_PROXY> HTTP_PROXY=http://<LOCAL_PROXY>`
+  - Android 模拟器 AVD：`RootBoxA17`（Android 17，1080×2400 420dpi，**无 Root**）。启动：
+    `"<USER_HOME>/AppData/Local/Android/Sdk/emulator/emulator.exe" -avd RootBoxA17 -no-snapshot-load -no-boot-anim -no-audio -no-window -gpu swiftshader_indirect`
+    （后台跑，用 `adb -s emulator-5554 shell getprop sys.boot_completed` 等 `1`；adb 在 `<ADB_PATH>`，与 SDK 的 platform-tools 二选一）
+  - 真机：测试真机（序列号 `<DEVICE_SERIAL>`，1440×3200 120Hz Android 17，带 Root/OMK）之前用过，是否在线看 `adb devices`。Root 相关真实检测（OMK/TS 运行中）需要真机。
+
+## 3. 构建、测试与验证
+
+```bash
+# 一键验证（推荐）
+export JAVA_HOME="E:/jdk21/jdk-21.0.2"   # 本机
+./.toolchain/gradle-8.14.3/bin/gradle :app:testDebugUnitTest :app:lintRelease :app:assembleRelease --console=plain
+# 或任意机器：./gradlew :app:testDebugUnitTest :app:lintRelease :app:assembleRelease --console=plain
+
+# 单测统计
+grep -h -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' app/build/test-results/testDebugUnitTest/*.xml | awk -F'"' '{t+=$2;s+=$4;f+=$6;e+=$8} END{print "tests",t,"skipped",s,"failures",f,"errors",e}'
+```
+
+- 产物：`app/build/outputs/apk/release/app-release.apk`。交付前复制到根目录 `RootToolbox-<版本>-release.apk` 并 `sha256sum`。根目录历史 APK 已被 `.gitignore` 忽略、不会入库。
+- **签名（关键）**：`app/build.gradle.kts` 优先读根目录 `keystore.properties`（`storeFile=signing/debug.keystore`，`storePassword=<REDACTED>`，`keyAlias=androiddebugkey`，`keyPassword=<REDACTED>`）。这就是 3.0.x 一直使用的调试签名（证书 SHA-256 `92:91:F4:C9:2C:B2:A8:AE:13:B2:80:48:EE:5C:7B:0B:E6:D1:C1:9B:56:FC:FF:E5:48:69:2A:8D:09:61:FC:19`，与旧 `~/.android/debug.keystore` 相同）。**若这两个文件丢了，Gradle 会退回当前机器的 `~/.android/debug.keystore`，签名变了用户无法覆盖安装。**
+- 验证 APK 版本/签名：
+  ```bash
+  "<USER_HOME>/AppData/Local/Android/Sdk/build-tools/36.1.0/aapt2.exe" dump badging RootToolbox-3.0.3-release.apk | head -1
+  "E:/jdk21/jdk-21.0.2/bin/java.exe" -jar "C:/.../build-tools/36.1.0/lib/apksigner.jar" verify --print-certs RootToolbox-3.0.3-release.apk | grep -i "certificate SHA-256"
+  ```
+- 模拟器冒烟：
+  ```bash
+  ADB=.../adb.exe
+  "$ADB" -s emulator-5554 install -r RootToolbox-3.0.3-release.apk
+  "$ADB" -s emulator-5554 shell am start -n dev.mochi.rootbox/.MainActivity
+  "$ADB" -s emulator-5554 exec-out screencap -p > shot.png
+  "$ADB" -s emulator-5554 logcat -d -b crash | tail
+  ```
+  截图坐标换算：截图 1080 宽显示约 490 宽时，实际坐标 ≈ 显示坐标 × 2.2。模拟器无 Root：模块页会显示「状态未知」；要验证「OMK 运行中」状态可在 `ModuleScreen` 临时用假 `ModuleLoadStatus` 构建截图，**测完必须还原并确认最终 APK 里无假数据**（详见 `.workbuddy/memory/2026-12-23.md`）。
+- `docs/PITFALLS.md`：图标安全区、蓝屏后 AAPT 损坏、中文路径单测、release/instrumented 测试坑等，动手前扫一眼。
+
+## 4. 国际化（全量中英双语）
+
+- 运行时：`dev.mochi.rootbox.i18n.T("中文")` / `tf("格式 %s", …)` / `tp(count, "中文")`，`I18nEn.kt` 是生成文件，**不要手改**。
+- 真源：`tools/i18n/en_all.json`（中文原文 key → English，严格 UTF-8 无 BOM，JSON 按 key 排序缩进 1）。
+- 新增/修改 `T(...)` 文案流程：
+  1. 改代码（`T("…")`、`T("… %s …")` 等）；
+  2. 在 `tools/i18n/en_all.json` 增改对应词条；
+  3. `python tools/i18n/gen_en_kt.py` → 生成 `app/src/main/java/dev/mochi/rootbox/i18n/I18nEn.kt`（固定 LF）；
+  4. `python tools/i18n/verify_i18n.py` → 必须 `I18N PASS`（检查缺翻、未走 i18n 的残余中文、XML 中英 key 对齐；打印的 EXTRA 是历史废弃词条，不阻塞）。
+- XML 文案（设置项等）：`app/src/main/res/values/strings.xml` 与 `values-en/strings.xml` 必须同时加同名 key；`settings_*_desc` 里换行用 `\n`（注意列表副标题 `MochiListRow.subtitle` 最多两行）。
+- 欢迎页（`OnboardingScreen.kt`）用 `T(...)`；其它页面/设置用 `stringResource(R.string.…)`。
+- 枚举 `label` 需 `get() = T(...)`，不能在构造参数里调 `T()`（会锁死首次初始化语言）。
+
+## 5. 发布流程（用户明确说「发布」后才做）
+
+前置：工作区干净；`main` 已推送且 CI 通过；版本号已升（`app/build.gradle.kts`）；APK 在根目录。本机网络加 `HTTPS_PROXY/HTTP_PROXY=http://<LOCAL_PROXY>`。
+
+```bash
+# 0) 提交 & 推 main（带重试，自动校验远端 = HEAD）
+python tools/release/push_main.py
+# 1) 等 CI（传新 HEAD sha；退出码 0=PASS）
+python tools/release/wait_ci.py <HEAD-sha>
+# 2) 写发布文案 .toolchain/release_body_xxx.md（不进 git）
+#    顶部图标：<p align="center"><img src="https://raw.githubusercontent.com/p90rushb666/RootToolbox/main/docs/icon-v3.png" width="140" alt="Root Toolbox 图标" /></p>
+#    正文包含：## Root Toolbox vX.Y.Z、导语、### ✨ 更新内容、### 版本（版本号/versionCode、同签名可覆盖、兼容要求）、**SHA-256** 代码块（先写 __SHA256__ 占位符）、> [!WARNING] Root 提示块。
+# 3) 打 tag + 建 Release + 上传 APK（幂等、自动重试；--expected-main 填上一个已发布 main 的 sha）
+python tools/release/publish.py --tag v3.0.4 --apk RootToolbox-3.0.4-release.apk \
+  --body .toolchain/release_body_304.md --expected-main <上一版main sha>
+# 4) 把文案里的 __SHA256__ 换成真实 SHA（本地留档），然后独立核对（必须 ALL PASS）
+python tools/release/verify_release.py --tag v3.0.4 --apk RootToolbox-3.0.4-release.apk \
+  --body .toolchain/release_body_304.md --prev-tag v3.0.3
+```
+
+- Token：`publish.py` 优先用环境变量 `ROOTBOX_GH_TOKEN` / `GH_TOKEN`，否则 `git credential fill`（本机已存凭据）。脚本不会打印/落盘 token。
+- 发布顺序必须是：先确认 main 已是 HEAD（push + CI）→ 再打 tag/Release，避免 tag 指向 CI 失败的提交。
+- Release 资产只能有 1 个 APK；`verify_release.py` 会重新下载资产逐字节比对、检查 GitHub digest、Release 页面、README、CI。
+- 历史文案/脚本可在 `.toolchain/` 找到（`release_body_300/302/303.md`、`publish_v303.py` 等），`tools/release/` 是通用版。
+
+## 6. 代码地图与实现约定
+
+- 包名 `dev.mochi.rootbox`；入口 `MainActivity` / `RootToolboxApp.kt`；ViewModel：`AppViewModel.kt`（持有 `AppState`，包含 root/scan/currentMeta/moduleLoad/install/attestation/dexopt/keys 等）。
+- `core/`：`RootChecker`、`Shell`（`su -c` 封装、超时、截断保护、`suWrite`）、`TrickyStoreScanner`、`KeyboxInstaller`、`KeyboxMeta/KeyboxDetail`、`ModuleLoadChecker`、`Attestation`、`HealthReport/HealthChecker`、`KeyboxExpiryPlanner/Reminder`、`Dexopt/DexoptService`、`BackupStore`、`ModuleCatalog/ModuleUpdate`、`Http`、`DiagLog`、`OnboardingLogic` 等。
+- 密钥模块：
+  - Tricky Store 目标 `/data/adb/tricky_store/keybox.xml`（root:root）
+  - Oh My Keymint 目标 `/data/adb/omk/omkdata/keybox.xml`（真实文件 `/data/misc/keystore/omk/keybox.xml`，属主 keystore:keystore，omkdata 是指向目录的符号链接）
+  - 替换目标只保留这两个固定路径，自动跟随当前运行模块；两模块同时存在且 OMK 未运行时让用户选。
+- 检测约定：TS 官方/OSS、OMK 进程路径差异见 `ModuleLoadChecker.kt` 顶部注释；`TrickyStoreScanner.scan()` 的 OMKSTATE 同步按 cmdline 核对。改检测时务必保持两处对「谁在运行」的判断一致。
+- UI：mochi-compose 0.6.6；`ui/AppTheme.kt` 根节点套一次 `MochiTheme`；公共组件在 `ui/Common.kt`（`StatusPill`、`ExpiryGauge`、`StatusChip` 等）；主题风格 `AppearanceStyle`（MOCHI/NOTHING/IOS）。
+- 设置模型 `data/Settings.kt`（`AppSettings` + `SettingsStore`，SharedPreferences `root_toolbox_settings.xml`）；默认值改动需考虑老用户保留原值（例如 `scrollBlur` 默认 `false` 只影响全新安装）。
+- Keybox 在线索引与解析在 `data/KeyboxSources.kt`，网络封装在 `data/Http.kt`；模块下载索引在 `modules/index.json`（同时打包进 APK）。
+- 构建/依赖注意：mochi-compose 0.6.6 编译基线 Compose 1.10.3、项目用 1.10.6；AGP 8.13.2 + Gradle 8.14.3；Windows 中文路径下 `gradle.properties` 的 `-Dfile.encoding=GBK` 不能改回 UTF-8（见 PITFALLS §10）。
+
+## 7. 用户协作偏好（务必遵守）
+
+- 语言：简体中文；回复直接、有结论，先做后报。
+- 改完默认要 release APK（根目录 + 路径/大小/SHA-256）；但**推送 main / 打 tag / 发 GitHub Release 必须等用户明确说「发布」**。
+- 触发构建前若用户本轮没要求编译，先问；用户说「改完发我 release / 不用过模拟器」之类即视为已授权对应构建。
+- 有歧义或设计取舍先问；UI 重设计先给方案（历史上用 HTML 方案库：浅/深色 + 状态切换 + 对比表）让用户选编号。
+- 不要重复做无意义操作；同一逻辑不要多套实现；改前读源码，照 mochi 官方示例。
+- 不把内部自检/流程清单写给用户看。
+- 每次安全改动后：单测 + lint（+ 能截图就截图），并写当天工作日志。
+
+## 8. 本机（WorkBuddy 会话）里不可迁移的部分
+
+- WorkBuddy 平台能力：自动记忆注入、Skills（grill-me / lieflat-less-ai-tone 等）、`present_files` 预览、HTML 面板、消息内 widget。DeepSeek harness 下用普通文件 + 终端命令替代：截图存文件、方案 HTML 用浏览器/直接打开文件。
+- 原系统提示里的个人长期偏好已浓缩进本文件第 7 节与 `AGENTS.md`。
+- 历史对话不在仓库里；工程状态以 git + 本手册 + `.workbuddy/memory/` 为准。
+
+## 9. 本机专用文件清单（不入 Git，迁移时按需带走）
+
+| 路径 | 作用 | 是否必须带走 |
+| --- | --- | --- |
+| `keystore.properties`、`signing/debug.keystore` | 3.0.x 发布签名身份（升级兼容全靠它） | **必须**（否则新机器签名变了） |
+| `local.properties` | 本机 Android SDK 路径 | 换机器需按新路径重写 |
+| `.workbuddy/memory/`（含 `MEMORY.md`、`2026-*.md`） | 每日工作日志与历史决策细节 | 建议（给新 Agent 查历史） |
+| `.toolchain/`（146MB，含 gradle-8.14.3 与历史发布脚本/文案） | 离线 Gradle、发布文案模板 | 可选（新机器可只用 `./gradlew`）；至少可带走 `release_body_303.md` 做模板 |
+| `.workbuddy/tmp/en_all.json` | 已复制到 `tools/i18n/en_all.json`（入库），旧副本可不用 | 否 |
+| `.workbuddy/tmp/m2repo`（~10MB） | mochi 0.6.6 本地 Maven 缓存 | 否（CI 已证明中央仓可解析） |
+| `.workbuddy/android-pitfalls.md` | 已复制为 `docs/PITFALLS.md`（入库） | 否 |
+| 根目录 `RootToolbox-*.apk` | 历史交付包（不入库） | 否（GitHub Release 都有） |
+| `.gradle/`、`app/build/`、`.kotlin/` | 构建缓存 | 否（会自动重建） |
+
+## 10. 遗留事项 / 下一步可做（未确认，不要擅自开工）
+
+- 真机复测 3.0.3 的模块检测（OMK 运行中 / Tricky Store / TrickyStoreOSS / 刚刷未重启），上次 3.0.3 仅模拟器确认未知状态与预览方案 B 布局；真机未连接。
+- 之前讨论过但未开工的首页实用功能：模块一键安装、Tricky Store `target.txt`/`security_patch.txt` 管理、隐藏环境检测、快捷操作等。
+- 之前提过的「滚动时临时降级玻璃光学」方案未实现（用户未确认）。
+- 当前 release 仍用调试签名（README 已注明），正式分发若要换正式签名需用户决策（会断升级链）。
+
+## 11. 转移步骤（从 WorkBuddy 切到 DeepSeek harness）
+
+### 情况 A：同一台 Windows 电脑，只换 harness（最简单）
+
+1. 先确认本机准备提交已落盘：`git status` 干净、`git log -1` 含迁移准备提交；如需从别的目录访问或换机器继续，执行 `git push origin main`（会触发 CI；可在本机以 `tools/release/wait_ci.py <sha>` 确认绿色）。
+2. DeepSeek harness 打开目录 `<PROJECT_DIR>`。
+3. 告诉它先读 `AGENTS.md` 与 `docs/HANDOFF.md`；然后直接提需求（如「先跑单测确认环境」「继续做 xxx」）。
+4. 所有本机专用文件（签名、local.properties、`.workbuddy/memory`、`.toolchain`）都还在原位，不用动。DeepSeek 构建用：
+   ```bash
+   export JAVA_HOME="E:/jdk21/jdk-21.0.2"
+   ./.toolchain/gradle-8.14.3/bin/gradle :app:testDebugUnitTest :app:lintRelease :app:assembleRelease --console=plain
+   ```
+   如要用 GitHub 发布，记得带代理环境变量（见 §5）。
+
+### 情况 B：换一台电脑 / 全新环境
+
+1. **在本机**先确保迁移准备提交推到 GitHub：`python tools/release/push_main.py`（确保有 GitHub 凭据/代理）。之后代码、文档、`tools/` 都从远端可得。
+2. **在本机**把必须带走的本机文件打包（已为你在 `.workbuddy/handoff/` 做了本地归档，也可自行拷贝）：
+   - `keystore.properties` + `signing/debug.keystore`（必须；这是升级签名）
+   - `local.properties`（或到新机器重写）
+   - `.workbuddy/memory/`（建议；历史日志）
+   - 可选：`.toolchain/release_body_303.md`（发布文案模板）、`.toolchain/release_body_*.md`
+3. **新机器**安装：JDK 17+（推荐 21）、Android SDK（platforms;android-36 / build-tools;36.1.0 / platform-tools）、Git、Python；安装 Android 模拟器（可选，用于 UI 验证）或连接真机。
+4. 新机器执行：
+   ```bash
+   git clone https://github.com/p90rushb666/RootToolbox.git
+   cd RootToolbox
+   # 放入 keystore.properties、signing/debug.keystore；新建 local.properties 指向新 SDK
+   git config user.name "Zyn"; git config user.email "zyn@users.noreply.github.com"
+   export JAVA_HOME="<新 JDK 路径>"
+   ./gradlew :app:testDebugUnitTest :app:lintRelease :app:assembleRelease --console=plain
+   ```
+   然后核对签名：`apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -i "SHA-256"` 应为 `9291F4C9…FC:19`。
+5. 新 harness 首次对话：让它读 `AGENTS.md` / `docs/HANDOFF.md` / `docs/PITFALLS.md`；确认 `python tools/i18n/verify_i18n.py` 为 I18N PASS；之后按需开发/发布。
+6. 发布前配置 GitHub 凭据（`gh auth login` 或保存 git credential；或 `export ROOTBOX_GH_TOKEN=...`）。
+
+### 转移后自检清单（让新 harness 或你自己跑一遍）
+
+- [ ] `git status` 干净，`git log -1` 是预期提交，`git ls-remote origin main` 与 HEAD 一致（若已推送）。
+- [ ] `./gradlew :app:testDebugUnitTest` 通过（108 项）。
+- [ ] `./gradlew :app:assembleRelease` 成功，产出 APK 的证书 SHA-256 = `9291F4C9…FC:19`、versionName/versionCode 正确。
+- [ ] `python tools/i18n/verify_i18n.py` 输出 `I18N PASS`。
+- [ ] 模拟器或真机能装上并启动；相关页面无崩溃。
+- [ ] GitHub 账号/代理配置好（需要发布时）。
