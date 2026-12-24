@@ -10,7 +10,7 @@
   - Release：`https://github.com/p90rushb666/RootToolbox/releases/tag/v3.0.3`
   - APK：`RootToolbox-3.0.3-release.apk`，7,708,625 字节，SHA-256 `ea38e5c5d64c4292cbd6732a9bc29c80a8466032acddd9ae54782ce9e40de45e`
   - 上一个 Release：`v3.0.2`（`v3.0.1` 从未发布；更早 `v3.0.0`、`v2.9.1` …）
-- 本地另有迁移准备提交（`AGENTS.md`、`docs/HANDOFF.md`、`tools/`、`docs/PITFALLS.md` 等），合入前按第 11 节确认是否需要推送到 `main`。
+- 迁移准备提交：`915f57f`（本地，基于 `67bd088`，新增 `AGENTS.md`、`docs/HANDOFF.md`、`docs/PITFALLS.md`、`tools/i18n/`、`tools/release/` 等；**尚未推送**；需要让新机器从 GitHub 拿到它时先推 main）。
 - CI 状态：`67bd088` 的 Unit tests 已 success（run #10）；当前测试数 **108 项**，`lintRelease` **0 error**（剩 Warning ≈38 / Hint ≈32，均为版本提示等非阻塞项）。
 
 ### v3.0.3 改动概要
@@ -192,11 +192,13 @@ python tools/release/verify_release.py --tag v3.0.4 --apk RootToolbox-3.0.4-rele
 ### 情况 B：换一台电脑 / 全新环境
 
 1. **在本机**先确保迁移准备提交推到 GitHub：`python tools/release/push_main.py`（确保有 GitHub 凭据/代理）。之后代码、文档、`tools/` 都从远端可得。
-2. **在本机**把必须带走的本机文件打包（已为你在 `.workbuddy/handoff/` 做了本地归档，也可自行拷贝）：
+2. **在本机**把必须带走的本机文件打包：已生成 **`.workbuddy/handoff/rootbox-local-files-2026-12-24.zip`**（约 110KB，本机专用文件归档，可直接拷到新机器后解压到项目根目录）。里面包含：
    - `keystore.properties` + `signing/debug.keystore`（必须；这是升级签名）
    - `local.properties`（或到新机器重写）
-   - `.workbuddy/memory/`（建议；历史日志）
-   - 可选：`.toolchain/release_body_303.md`（发布文案模板）、`.toolchain/release_body_*.md`
+   - `memory/`（`.workbuddy/memory/` 副本，建议；历史日志）
+   - `release_body_303.example.md`（发布文案模板）
+   - `README.txt`（归档说明）
+   注意该 zip 含签名密钥，**不要上传到任何公开位置，用完删除/妥善保管**。
 3. **新机器**安装：JDK 17+（推荐 21）、Android SDK（platforms;android-36 / build-tools;36.1.0 / platform-tools）、Git、Python；安装 Android 模拟器（可选，用于 UI 验证）或连接真机。
 4. 新机器执行：
    ```bash
