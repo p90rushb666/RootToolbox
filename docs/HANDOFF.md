@@ -1,22 +1,21 @@
 # 交接手册（Root 工具箱 / RootToolbox）
 
-> 最后更新：2026-12-24 · 适用分支：`main` · 最新发布：`v3.0.3`（本地 `v3.1.0` 已提交、未推送）
+> 最后更新：2026-12-24 · 适用分支：`main` · 最新发布：`v3.1.0`（commit `6394f06`，tag `v3.1.0`）
 > 接手 Agent 请先读本文件与 `AGENTS.md`、`docs/PITFALLS.md`，其余历史细节在 `.workbuddy/memory/`（本机）。
 
 ## 1. 当前状态
 
 - 仓库：`https://github.com/p90rushb666/RootToolbox`（public，Apache-2.0），开发分支 `main`，CI 为 GitHub Actions `Unit tests`（push main / PR 时跑 `./gradlew :app:testDebugUnitTest`）。
-- 最新已发布版本：**v3.0.3**（`versionName = "3.0.3"`，`versionCode = 21`），对应代码 commit `67bd088`。
-  - Release：`https://github.com/p90rushb666/RootToolbox/releases/tag/v3.0.3`
-  - APK：`RootToolbox-3.0.3-release.apk`，7,708,625 字节，SHA-256 `ea38e5c5d64c4292cbd6732a9bc29c80a8466032acddd9ae54782ce9e40de45e`
-  - 上一个 Release：`v3.0.2`（`v3.0.1` 从未发布；更早 `v3.0.0`、`v2.9.1` …）
-- 迁移准备提交：`915f57f`（本地，基于 `67bd088`，新增 `AGENTS.md`、`docs/HANDOFF.md`、`docs/PITFALLS.md`、`tools/i18n/`、`tools/release/` 等；**尚未推送**；需要让新机器从 GitHub 拿到它时先推 main）。
-- CI 状态：`67bd088` 的 Unit tests 已 success（run #10）；当前本地测试数 **114 项**（20 个套件），`lintRelease` **0 error**（38 warnings / 33 hints，均为版本提示等非阻塞项）。
+- 最新已发布版本：**v3.1.0**（`versionName = "3.1.0"`，`versionCode = 23`），对应代码 commit `6394f06`，tag `v3.1.0`。
+  - Release：`https://github.com/p90rushb666/RootToolbox/releases/tag/v3.1.0`；资产 `RootToolbox-3.1.0-release.apk`，11,923,796 字节，SHA-256 `25a2c6a5d2dba28692e26d71aa3e84b1dc13e4e013b8cc2999b9337469ed9466`
+  - 上一个 Release：`v3.0.3`（commit `67bd088`，`RootToolbox-3.0.3-release.apk`，7,708,625 字节，SHA-256 `ea38e5c5d64c4292cbd6732a9bc29c80a8466032acddd9ae54782ce9e40de45e`）；更早 `v3.0.2`、`v3.0.0`、`v2.9.1` …（`v3.0.1` 从未发布）
+- 迁移准备提交：`915f57f`（基于 `67bd088`，新增 `AGENTS.md`、`docs/HANDOFF.md`、`docs/PITFALLS.md`、`tools/i18n/`、`tools/release/` 等；已随 v3.1.0 发布推送到远端 main）。
+- CI 状态：`6394f06` 的 Unit tests 已 success（run #11）；当前本地测试数 **114 项**（20 个套件），`lintRelease` **0 error**（38 warnings / 33 hints，均为版本提示等非阻塞项）。
 - 前一本地提交 `a4d9c89`（`versionName = "3.1.0"`，`versionCode = 22`）：统一设置页、首页卡片、列表与内嵌内容行的上下/左右内边距，设置通用三项及若干列表行去掉多余 leading 图标；首页、目录等描述文字放开换行，精简过长中英文文案。其改动保留在当前最终版本。
 - **v3.1.0 密钥检测补丁**：全新安装 / 清数据后没有缓存时，`RevocationStore.load` 改用 APK 内置的 Google 吊销列表快照兜底；缓存仍优先，内置快照是否过期也按 `fetchedAt` 的 24 小时阈值判断（过期只提示更新，不阻断检测），用户仍可手动联网更新。快照 `app/src/main/assets/revocation-status.json`：2026-12-24 20:25:50 +08 抓取，1824 条（`KEY_COMPROMISE` 1798 条、`SOFTWARE_FLAW` 26 条），资产 SHA-256 `1588916d555b56270a803914c2de0b81b60d774853b1326e709c177189f5cf73`；原始 Google 响应 SHA-256 `5c1372dbea87d09c5373e8f509c69ab3d2fe1af7c5ebd86563067454e67d45f4`。刷新脚本 `tools/revocation/update_bundled.py`，详见 `AGENTS.md`「内置吊销列表」。
 - 验证（2026-12-24）：单测 108 项全过（19 个套件），`lintRelease` 0 error（38 warnings / 32 hints），I18N PASS；APK 内快照与源文件逐字节一致。RootBoxA17 无 Root 模拟器用最终 APK 全新安装（先卸载再安装，清空应用数据并走完欢迎引导）后，首次密钥检测在约 3 秒内结束，不再长时间停留在「检测中」；由于 AVD 无法生成密钥，结果为 `ProviderException: Failed to generate key pair`，并非吊销列表缺失（英文设置页同时显示 `7 min ago · 1824 entries`，时间对应内置快照抓取时刻，证明读取的是内置数据而非临时联网结果）。内置快照解除了首次检测必须等待联网撤销列表的依赖，但无 Root AVD 仍不能产生真实认证结论；真机 Root/OMK 场景尚未在本轮回归。
-- 当前本地已提交、未推送的 **v3.1.0**（`versionCode = 23`，`versionName = "3.1.0"`），尚未推送 / 打 tag / 发布：首页在密钥检测之后、模块更新之前新增两卡——左「Keybox自签发（实验性）」进入设备 RKP 签发页，右「开发中......」占位；首页中文标题用 `Keybox自签发\n（实验性）`、英文用 `Keybox self-sign\n(beta)` 手动两行。
-- 交付 APK：根目录 `RootToolbox-3.1.0-release.apk`（11,923,796 B，SHA-256 `25a2c6a5d2dba28692e26d71aa3e84b1dc13e4e013b8cc2999b9337469ed9466`）。单测 114 项全过（20 套件），`lintRelease` 0 error（38 warnings / 33 hints），I18N PASS。
+- **v3.1.0 发布验证**：单测 114 项全过（20 套件），`lintRelease` 0 error（38 warnings / 33 hints），I18N PASS；发布后独立校验 ALL PASS（远端 main、annotated tag、Release 文案与 SHA、资产下载字节/GitHub digest、CI run #11、README 与工作区洁净均通过）。`verify_release.py` 已把资产区大小检查改为 GitHub 当前使用的 3 位有效数字格式（如 `11.4 MB`），并保留两位小数兼容；此前仅 `11.37 MB` 与页面 `11.4 MB` 的格式差异导致一次误报，其余检查全部通过。
+- 首页布局与交互：首页在密钥检测之后、模块更新之前新增两卡——左「Keybox自签发（实验性）」进入设备 RKP 签发页，右「开发中......」占位；首页中文标题用 `Keybox自签发\n（实验性）`、英文用 `Keybox self-sign\n(beta)` 手动两行。
 
 ### v3.1.0 改动概要
 

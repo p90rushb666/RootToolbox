@@ -8,9 +8,9 @@ Android 10+ 的 Root 工具箱（Kotlin + Jetpack Compose，界面基于 mochi-c
 
 ## 当前状态（2026-12-24）
 
-- 最新已发布 **v3.0.3**（versionName `3.0.3` / versionCode `21`，commit `67bd088`），Release 资产 `RootToolbox-3.0.3-release.apk`（7,708,625 B，SHA-256 `ea38e5c5d64c4292cbd6732a9bc29c80a8466032acddd9ae54782ce9e40de45e`）。上一个 Release 是 `v3.0.2`。
+- 最新已发布 **v3.1.0**（versionName `3.1.0` / versionCode `23`，commit `6394f06`，tag `v3.1.0`），Release：`https://github.com/p90rushb666/RootToolbox/releases/tag/v3.1.0`，资产 `RootToolbox-3.1.0-release.apk`（11,923,796 B，SHA-256 `25a2c6a5d2dba28692e26d71aa3e84b1dc13e4e013b8cc2999b9337469ed9466`）；Unit tests run #11 success，发布后独立校验 ALL PASS。上一个 Release 是 `v3.0.3`（commit `67bd088`，资产 7,708,625 B，SHA-256 `ea38e5c5d64c4292cbd6732a9bc29c80a8466032acddd9ae54782ce9e40de45e`）。
 - 3.0.3 要点：全新安装默认关闭列表滚动模糊并标注旧设备闪退提示；欢迎页加入滚动模糊开关；模块页状态卡按「方案 B」重做；模块检测兼容 TrickyStoreOSS、OMK 多种进程路径、`modules_update` 待重启安装，并修正「重新检测」沿用旧未授权状态的问题。
-- 本地已提交、未推送的 **v3.1.0**（`versionCode 23`，`versionName = "3.1.0"`）：统一设置/首页/列表等项的边距与列表左对齐，去掉设置通用项等多余 leading 图标，描述放宽换行并精简过长中英文副标题；密钥检测内置 Google 吊销列表快照（1824 条，抓取时间 `2026-12-24T20:25:50.757+08:00`；无缓存优先用内置，24 小时过期提示逻辑不变）。单测 114 项全过（20 套件），`lintRelease` 0 error（38 warnings / 33 hints），I18N PASS。根目录 `RootToolbox-3.1.0-release.apk`（11,923,796 B，SHA-256 `25a2c6a5d2dba28692e26d71aa3e84b1dc13e4e013b8cc2999b9337469ed9466`）；**未推送、未打 tag、未发布**。
+- **v3.1.0** 由 `a4d9c89`（界面统一排版 + 内置吊销列表快照）与 `6394f06`（设备 RKP 自签发 + 实时日志）组成：统一设置/首页/列表等项的边距与列表左对齐，去掉设置通用项等多余 leading 图标，描述放宽换行并精简过长中英文副标题；密钥检测内置 Google 吊销列表快照（1824 条，抓取时间 `2026-12-24T20:25:50.757+08:00`；无缓存优先用内置，24 小时过期提示逻辑不变）。单测 114 项全过（20 套件），`lintRelease` 0 error（38 warnings / 33 hints），I18N PASS。
 - **v3.1.0 Keybox 自签发（实验性）**：首页在密钥检测之后、模块更新之前新增两卡：左「Keybox自签发（实验性）」进入设备 RKP 签发页，右「开发中......」占位。新页支持 `auto` / `v2` / `v1` / `v1-native`、每次生成前确认、可选的自动覆盖当前目标（先备份、失败回滚）、导出/分享 keybox、逐协议错误及始终显示的实时脱敏运行日志（初始占位、运行中持续追加等待秒数、结束显示 finished；无展开/收起按钮，`复制日志` 在无日志时禁用）；**默认不写入设备**。确认弹窗包含「确保设备的网络可以访问Google」。内置 Duck ToolBox v0.2.3-Stable 的设备 RKP 签发组件（`duckd`，arm64-v8a，MIT；源码 commit `7b298b0d0a6952d6e603d3c3a96ff4dcc908537c`，资产 SHA-256 `e1b2e02c03ca2fce6a543e1fc43ef8cbb3812d45b3b0571209508ed23fa200e7`）。仅部分设备支持，需 Root + 联网；用户明确真机自行验证，无 Root 模拟器只验 UI。
 - 本项目使用 `docs/HANDOFF.md` 里的方式管理记忆与发布，不依赖某个特定 Agent 平台。
 
@@ -85,4 +85,4 @@ export JAVA_HOME="E:/jdk21/jdk-21.0.2"
 
 ## 签名（非常重要）
 
-所有 3.0.x～3.2.x APK 都用同一把调试签名（SHA-256 `92:91:F4:C9:…:FC:19`）。项目内 `keystore.properties` + `signing/debug.keystore`（均不入库）就是这把钥匙；没有它们时 Gradle 会退回 `~/.android/debug.keystore`（别的机器生成的是另一把，会导致用户无法覆盖安装）。**迁移时这两个文件必须一起带走，且严禁提交/公开。**
+所有 3.0.x～3.1.x APK 都用同一把调试签名（SHA-256 `92:91:F4:C9:…:FC:19`）。项目内 `keystore.properties` + `signing/debug.keystore`（均不入库）就是这把钥匙；没有它们时 Gradle 会退回 `~/.android/debug.keystore`（别的机器生成的是另一把，会导致用户无法覆盖安装）。**迁移时这两个文件必须一起带走，且严禁提交/公开。**

@@ -117,8 +117,13 @@ def main():
 
     st, _, exp_html = get(f"https://github.com/{repo}/releases/expanded_assets/{tag}", 60)
     exp = exp_html.decode("utf-8", "ignore")
-    size_txt = f"{apk_size / 1048576:.2f} MB"
-    check(f"资产区含下载链接与 {size_txt}", f"/releases/download/{tag}/{apk}" in exp and size_txt in exp)
+    # GitHub 资产区按 3 位有效数字显示大小（如 11.4 MB / 7.35 MB）；两位小数仅兼容旧页面。
+    size_txt = f"{apk_size / 1048576:.3g} MB"
+    legacy_size_txt = f"{apk_size / 1048576:.2f} MB"
+    check(
+        f"资产区含下载链接与 {size_txt}",
+        f"/releases/download/{tag}/{apk}" in exp and (size_txt in exp or legacy_size_txt in exp),
+    )
 
     st, _, page = get(f"https://github.com/{repo}/releases/tag/{tag}", 60)
     html = page.decode("utf-8", "ignore")
