@@ -70,6 +70,7 @@ import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.content.MochiBlurText
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
@@ -165,7 +166,10 @@ fun DexoptScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(
+                            horizontal = MochiListDefaults.RowPadding,
+                            vertical = MochiListDefaults.RowVerticalPadding,
+                        ),
                 ) {
                     Box(
                         Modifier.fillMaxWidth(),
@@ -260,7 +264,10 @@ fun DexoptScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(
+                            horizontal = MochiListDefaults.RowPadding,
+                            vertical = MochiListDefaults.RowVerticalPadding,
+                        ),
                 ) {
                     MochiStepSlider(
                         value = DexoptMode.entries.indexOf(ui.mode),
@@ -295,7 +302,10 @@ fun DexoptScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(
+                            horizontal = MochiListDefaults.RowPadding,
+                            vertical = MochiListDefaults.RowVerticalPadding,
+                        ),
                 ) {
                     MochiStepSlider(
                         value = DexoptThreads.entries.indexOf(ui.threads),
@@ -467,7 +477,10 @@ private fun LazyListScope.runningItem(runtime: dev.mochi.rootbox.core.DexoptRunt
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(
+                    horizontal = MochiListDefaults.RowPadding,
+                    vertical = MochiListDefaults.RowVerticalPadding,
+                ),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 MochiProgressRing(progress = animated, size = 34.dp)
@@ -524,7 +537,10 @@ private fun LazyListScope.pausedItem(
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(
+                    horizontal = MochiListDefaults.RowPadding,
+                    vertical = MochiListDefaults.RowVerticalPadding,
+                ),
         ) {
             Text(T("上次任务未完成"), style = MochiTheme.textStyles.bodyLarge)
             Text(
@@ -551,7 +567,10 @@ private fun LazyListScope.finishedItem(
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(
+                    horizontal = MochiListDefaults.RowPadding,
+                    vertical = MochiListDefaults.RowVerticalPadding,
+                ),
         ) {
             Text(T("编译完成"), style = MochiTheme.textStyles.bodyLarge)
             Text(

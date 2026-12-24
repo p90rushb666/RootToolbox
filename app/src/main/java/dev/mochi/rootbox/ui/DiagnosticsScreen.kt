@@ -46,6 +46,7 @@ import ui.feice.mochi.basic.MochiChip
 import ui.feice.mochi.basic.MochiChipGroup
 import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.icons.MochiLucideIcon
+import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.list.rows
@@ -305,7 +306,10 @@ fun DiagnosticsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(
+                            horizontal = MochiListDefaults.RowPadding,
+                            vertical = MochiListDefaults.RowVerticalPadding,
+                        ),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     // 默认横向滚动的 ChipGroup 会为按压放大预留负边距，上下叠放时会互相压住；

@@ -59,6 +59,7 @@ import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.content.MochiBlurText
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
@@ -270,7 +271,10 @@ internal fun VersionRefreshCard(
     val stale = lastCheckedAt > 0 && System.currentTimeMillis() - lastCheckedAt > staleAfterMs
     MochiListCard {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(
+                horizontal = MochiListDefaults.RowPadding,
+                vertical = MochiListDefaults.RowVerticalPadding,
+            ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -443,7 +447,10 @@ private fun CategoryHeroCard(
     val scheme = MochiTheme.colorScheme
     MochiListCard {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+            Modifier.fillMaxWidth().padding(
+                horizontal = MochiListDefaults.RowPadding,
+                vertical = MochiListDefaults.RowVerticalPadding,
+            ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -505,7 +512,10 @@ internal fun CatalogModuleRow(
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpenDetail)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(
+                horizontal = MochiListDefaults.RowPadding,
+                vertical = MochiListDefaults.RowVerticalPadding,
+            ),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ModuleAvatar(module.displayName())
@@ -543,7 +553,6 @@ internal fun CatalogModuleRow(
                         description,
                         style = textStyles.footnote,
                         color = scheme.onSurfaceVariant,
-                        maxLines = 3,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
@@ -559,7 +568,6 @@ internal fun CatalogModuleRow(
                         T("尚未查询版本，先点刷新"),
                         style = textStyles.labelSmall,
                         color = scheme.outline,
-                        maxLines = 1,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
@@ -568,7 +576,6 @@ internal fun CatalogModuleRow(
                         release.error,
                         style = textStyles.footnote,
                         color = scheme.error,
-                        maxLines = 2,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
@@ -708,7 +715,10 @@ fun ModuleDownloadsScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(
+                                horizontal = MochiListDefaults.RowPadding,
+                                vertical = MochiListDefaults.RowVerticalPadding,
+                            ),
                     ) {
                         Text(file.name, style = MochiTheme.textStyles.bodyMedium)
                         Text(

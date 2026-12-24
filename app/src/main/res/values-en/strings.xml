@@ -19,13 +19,12 @@
     <string name="settings_keep_backups_value">%1$d</string>
     <string name="settings_keep_backups_desc">Keep latest N .bak files per folder</string>
     <string name="settings_show_archived">Show archived by default</string>
-    <string name="settings_show_archived_desc">Show expired and revoked entries by default</string>
+    <string name="settings_show_archived_desc">Expired and revoked entries</string>
 
     <string name="settings_group_security">Security &amp; Root</string>
     <string name="settings_require_credential">Verify credential before write</string>
     <string name="settings_require_credential_desc">Lock screen PIN / pattern / biometric</string>
     <string name="settings_secure_screen">Block screenshots &amp; recording</string>
-    <string name="settings_secure_screen_desc">Block screenshots &amp; recording</string>
     <string name="settings_attestation_details">Show certificate chain &amp; details</string>
     <string name="settings_attestation_details_desc">Off shows only the verdict</string>
     <string name="settings_timeout">Check timeout</string>
@@ -34,7 +33,7 @@
     <string name="settings_timeout_20">20 seconds</string>
 
     <string name="settings_revocation_title">Revocation list</string>
-    <string name="settings_revocation_never">Not fetched yet; will try during attestation</string>
+    <string name="settings_revocation_never">Not fetched yet; will retry on check</string>
     <string name="settings_revocation_fetching">Fetching…</string>
     <string name="settings_revocation_dialog_title">Fetch latest revocation list</string>
     <string name="settings_revocation_dialog_message">Uses Google\'s server; VPN may be needed in mainland China. Existing cache is kept on failure.</string>
@@ -108,7 +107,7 @@
     <string name="settings_expiry_reminder_days">Days before expiry</string>
     <string name="settings_expiry_reminder_day_chip">%1$d days early</string>
     <string name="settings_expiry_reminder_permission_title">Notification permission not granted</string>
-    <string name="settings_expiry_reminder_permission_desc">Expiry reminders need notification permission</string>
+    <string name="settings_expiry_reminder_permission_desc">Reminders cannot be delivered without notification permission</string>
     <string name="settings_expiry_reminder_permission_grant">Allow</string>
     <string name="settings_expiry_reminder_denied">Notification permission not granted; expiry reminder stays off</string>
 

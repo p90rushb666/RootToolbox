@@ -1369,7 +1369,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(attestationRunning = true) }
 
             // 吊销列表的读取/联网策略由 AttestationChecker.check 负责：有缓存（哪怕过期）先用，
-            // 从没拉取过才会在检测里尝试联网拉一次（最多 8 秒）。
+            // 无缓存用内置快照；两者都不可用才尝试联网拉一次（最多 8 秒）。
             // 这里不再拦截检测 —— 列表过期时照常出结论，由结果页顶部的醒目提示告知「需要更新吊销列表」。
             val timeoutMs = _settings.value.attestationTimeoutSec * 1000L
             val result = AttestationChecker.check(getApplication(), timeoutMs)

@@ -70,6 +70,7 @@ import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiIconStyle
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
@@ -484,7 +485,12 @@ fun KeyboxDetailScreen(
             }
             is KeyboxDetailState.Error -> item(key = "detail-error") {
                 MochiListCard {
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(
+                            horizontal = MochiListDefaults.RowPadding,
+                            vertical = MochiListDefaults.RowVerticalPadding,
+                        ),
+                    ) {
                         Text(
                             T("读取失败"),
                             style = MochiTheme.textStyles.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
@@ -505,7 +511,12 @@ fun KeyboxDetailScreen(
             }
             is KeyboxDetailState.Unavailable -> item(key = "detail-unavailable") {
                 MochiListCard {
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(
+                            horizontal = MochiListDefaults.RowPadding,
+                            vertical = MochiListDefaults.RowVerticalPadding,
+                        ),
+                    ) {
                         Text(
                             T("应用内无法读取文件与预配信息"),
                             style = MochiTheme.textStyles.bodyMedium.copy(fontWeight = FontWeight.SemiBold),

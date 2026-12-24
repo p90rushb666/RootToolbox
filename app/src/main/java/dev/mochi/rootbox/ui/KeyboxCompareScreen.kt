@@ -33,6 +33,7 @@ import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
@@ -97,7 +98,12 @@ fun KeyboxCompareScreen(
         if (errorMessage != null) {
             item(key = "error") {
                 MochiListCard {
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(
+                            horizontal = MochiListDefaults.RowPadding,
+                            vertical = MochiListDefaults.RowVerticalPadding,
+                        ),
+                    ) {
                         Text(
                             T("无法完成对比"),
                             style = MochiTheme.textStyles.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
@@ -179,7 +185,10 @@ fun KeyboxCompareScreen(
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(
+                                    horizontal = MochiListDefaults.RowPadding,
+                                    vertical = MochiListDefaults.RowVerticalPadding,
+                                ),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(

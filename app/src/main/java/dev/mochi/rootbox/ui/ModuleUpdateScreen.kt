@@ -46,6 +46,7 @@ import ui.feice.mochi.basic.MochiProgressBar
 import ui.feice.mochi.basic.MochiProgressRing
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiLucideIcon
+import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
@@ -115,7 +116,10 @@ fun ModuleUpdateScreen(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(
+                            horizontal = MochiListDefaults.RowPadding,
+                            vertical = MochiListDefaults.RowVerticalPadding,
+                        ),
                 ) {
                     MochiButton(
                         onClick = { viewModel.loadModuleUpdates() },
@@ -231,7 +235,6 @@ fun ModuleUpdateScreen(
                         },
                         value = T("管理"),
                         chevron = true,
-                        leading = { MochiLucideIcon("archive") },
                         onClick = { pendingFile = file },
                     )
                 }
@@ -241,7 +244,10 @@ fun ModuleUpdateScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(
+                                horizontal = MochiListDefaults.RowPadding,
+                                vertical = MochiListDefaults.RowVerticalPadding,
+                            ),
                     ) {
                         MochiButton(
                             onClick = { confirmClear = true },
@@ -446,7 +452,10 @@ private fun CheckProgress(checked: Int, total: Int) {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(
+                horizontal = MochiListDefaults.RowPadding,
+                vertical = MochiListDefaults.RowVerticalPadding,
+            ),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (total > 0) {

@@ -36,6 +36,7 @@ import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
@@ -261,7 +262,10 @@ fun InstallPreviewScreen(
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(
+                                    horizontal = MochiListDefaults.RowPadding,
+                                    vertical = MochiListDefaults.RowVerticalPadding,
+                                ),
                         ) {
                             Text(
                                 T("无法继续"),
@@ -282,7 +286,10 @@ fun InstallPreviewScreen(
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(
+                                    horizontal = MochiListDefaults.RowPadding,
+                                    vertical = MochiListDefaults.RowVerticalPadding,
+                                ),
                         ) {
                             Text(T("提示"), style = MochiTheme.textStyles.bodyLarge)
                             Text(

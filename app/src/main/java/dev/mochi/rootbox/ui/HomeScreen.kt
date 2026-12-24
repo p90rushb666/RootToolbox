@@ -161,7 +161,7 @@ fun HomeScreen(
     Box(Modifier.fillMaxSize()) {
         MochiLazyLargeTitleScaffold(
         title = T("Root 工具箱"),
-        subtitle = T("Tricky Store / OMK keybox 管理"),
+        subtitle = T("Tricky Store / OMK 密钥管理"),
         actions = {
             MochiBarGroup(navId = "home.actions") {
                 MochiBarGroupItem(
@@ -564,7 +564,6 @@ private fun HomeGridCard(
             summary,
             style = textStyles.bodySmall,
             color = scheme.onSurfaceVariant,
-            maxLines = 2,
             modifier = Modifier.padding(top = 4.dp),
         )
     }
@@ -812,7 +811,10 @@ private fun HomeEnvCard(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
+                        .padding(
+                            horizontal = MochiListDefaults.RowPadding,
+                            vertical = MochiListDefaults.RowVerticalPadding,
+                        ),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -841,7 +843,6 @@ private fun HomeEnvCard(
                                 rootSubtitle,
                                 style = textStyles.bodySmall,
                                 color = scheme.onSurfaceVariant,
-                                maxLines = 1,
                             )
                             Spacer(Modifier.height(10.dp))
                             Row(
@@ -880,7 +881,6 @@ private fun HomeEnvCard(
                                     keyboxLine.orEmpty(),
                                     style = textStyles.bodySmall,
                                     color = scheme.onSurfaceVariant,
-                                    maxLines = 1,
                                 )
                             }
                         }
@@ -1193,7 +1193,10 @@ private fun HomeEnvSkeleton() {
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp)
+            .padding(
+                horizontal = MochiListDefaults.RowPadding,
+                vertical = MochiListDefaults.RowVerticalPadding,
+            )
             .alpha(pulse),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

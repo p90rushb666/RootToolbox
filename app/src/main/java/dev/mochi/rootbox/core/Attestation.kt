@@ -69,7 +69,7 @@ data class AttestationResult(
     val challenge: String? = null,
     /** 吊销校验结论，例如「校验通过（列表更新于 …）」「已吊销：KEY_COMPROMISE」。 */
     val revocation: String? = null,
-    /** 吊销列表的拉取时间；null 表示还没有缓存。 */
+    /** 吊销列表的拉取时间（内置快照取抓取时间）；null 表示缓存和内置快照都不可用。 */
     val revocationAt: Long? = null,
     /** 缓存是否超过 24 小时。 */
     val revocationStale: Boolean = true,
@@ -166,8 +166,8 @@ object AttestationChecker {
     /** 冷启动或手动点「重新检测」时调用；超时返回错误结果而不是一直转圈。 */
     suspend fun check(context: Context, timeoutMs: Long): AttestationResult = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()
-        // 吊销列表缓存优先：有缓存（哪怕过期）就直接用，检测不会因为联网而变慢；
-        // 只有从来没拉取过（首次安装 / 清数据）时才联网拉一次（最多 8 秒）。
+        // 吊销列表优先用本地缓存；全新安装 / 清数据后没有缓存时用 APK 内置快照。
+        // 两者都不可用时才联网拉一次（最多 8 秒）；内置快照是否过期由 runCheck 按 24 小时判定。
         // 联网在 IO 协程里完成，不能放在 Keystore 执行器线程里 runBlocking ——
         // 那会把 Keystore 线程白白占住最多 8 秒。
         val cached = RevocationStore.load(context)
@@ -536,8 +536,8 @@ object AttestationChecker {
     )
 
     /**
-     * 只做本地查询：列表来自 [RevocationStore] 的缓存，命中即已吊销。
-     * 没有缓存时给出「未校验」，不假装通过。
+     * 只做本地查询：列表来自 [RevocationStore] 的缓存或内置快照，命中即已吊销。
+     * 两者都不可用时给出「未校验」，不假装通过。
      *
      * Google 吊销列表收录的是**签发链上的 keybox 证书 / 中间证书**，而不是每次由 TEE
      * 重新生成的叶证书（叶证书序列号每次都不同，只查叶永远查不到被吊销的 keybox）。

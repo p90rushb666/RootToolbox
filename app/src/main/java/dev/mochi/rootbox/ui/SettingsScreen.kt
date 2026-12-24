@@ -53,6 +53,7 @@ import ui.feice.mochi.basic.MochiSearchBar
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiLucideIcon
+import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListPickerRow
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.MochiListSliderRow
@@ -268,7 +269,10 @@ fun SettingsScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(
+                                horizontal = MochiListDefaults.RowPadding,
+                                vertical = MochiListDefaults.RowVerticalPadding,
+                            ),
                     ) {
                         Text(
                             stringResource(R.string.settings_expiry_reminder_days),
@@ -319,7 +323,6 @@ fun SettingsScreen(
             if (secureHit) row(key = "secure-screen") {
                 MochiListRow(
                     title = stringResource(R.string.settings_secure_screen),
-                    subtitle = stringResource(R.string.settings_secure_screen_desc),
                     trailing = { MochiSwitch(settings.secureScreen, { viewModel.setSecureScreen(it) }) },
                 )
             }
@@ -427,7 +430,6 @@ fun SettingsScreen(
                 MochiListRow(
                     title = T("重新查看欢迎页"),
                     subtitle = T("重看引导与初始检测"),
-                    leading = { MochiLucideIcon("rotate-cw") },
                     chevron = true,
                     onClick = { viewModel.setOnboardingDone(false) },
                 )

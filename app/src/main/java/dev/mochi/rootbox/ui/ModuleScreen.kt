@@ -47,6 +47,7 @@ import ui.feice.mochi.effect.content.MochiBlurTransitions
 import ui.feice.mochi.effect.content.MochiBlurVisibility
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
@@ -194,7 +195,10 @@ fun ModuleScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(
+                                horizontal = MochiListDefaults.RowPadding,
+                                vertical = MochiListDefaults.RowVerticalPadding,
+                            ),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("SHA-256", style = MochiTheme.textStyles.bodyLarge)
@@ -229,7 +233,6 @@ fun ModuleScreen(
                         else -> tf("共 %s 个备份", backupCount)
                     },
                     chevron = true,
-                    leading = { MochiLucideIcon("archive") },
                     onClick = onOpenBackups,
                 )
             }

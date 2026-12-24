@@ -13,19 +13,18 @@
 
     <string name="settings_group_keybox">密钥库</string>
     <string name="settings_target">替换目标</string>
-    <string name="settings_target_desc">自动跟随正在运行的密钥模块</string>
+    <string name="settings_target_desc">跟随当前启用的密钥模块</string>
     <string name="settings_view">查看</string>
     <string name="settings_keep_backups">保留最近备份</string>
     <string name="settings_keep_backups_value">%1$d 个</string>
     <string name="settings_keep_backups_desc">每个目录保留最近 N 个 .bak</string>
     <string name="settings_show_archived">默认显示归档</string>
-    <string name="settings_show_archived_desc">默认显示过期与已吊销条目</string>
+    <string name="settings_show_archived_desc">包含过期与已吊销条目</string>
 
     <string name="settings_group_security">安全与 Root</string>
     <string name="settings_require_credential">写入前校验设备凭据</string>
     <string name="settings_require_credential_desc">锁屏 PIN / 图案 / 生物识别</string>
     <string name="settings_secure_screen">禁止截屏与录屏</string>
-    <string name="settings_secure_screen_desc">阻止截屏与录屏</string>
     <string name="settings_attestation_details">显示证书链与明细</string>
     <string name="settings_attestation_details_desc">关闭只显示结论</string>
     <string name="settings_timeout">检测超时</string>
@@ -34,7 +33,7 @@
     <string name="settings_timeout_20">20 秒</string>
 
     <string name="settings_revocation_title">吊销列表</string>
-    <string name="settings_revocation_never">尚未获取，检测时会自动尝试</string>
+    <string name="settings_revocation_never">尚未获取，检测时重试</string>
     <string name="settings_revocation_fetching">正在获取…</string>
     <string name="settings_revocation_dialog_title">获取最新吊销列表</string>
     <string name="settings_revocation_dialog_message">访问 Google 服务器获取；国内网络可能需要 VPN。失败会保留现有缓存。</string>
@@ -43,7 +42,7 @@
     <string name="revocation_never_updated">从未更新</string>
 
     <string name="settings_auto_check_root">启动时检测</string>
-    <string name="settings_auto_check_root_desc">重新打开 App 时检测 Root 与密钥</string>
+    <string name="settings_auto_check_root_desc">重新打开时检测 Root 与密钥</string>
     <string name="settings_auto_accessibility">自动恢复无障碍保活</string>
     <string name="settings_auto_accessibility_desc">进程保活，不读取屏幕内容</string>
 
@@ -109,7 +108,7 @@
     <string name="settings_expiry_reminder_days">提前提醒天数</string>
     <string name="settings_expiry_reminder_day_chip">提前 %1$d 天</string>
     <string name="settings_expiry_reminder_permission_title">通知权限未授予</string>
-    <string name="settings_expiry_reminder_permission_desc">到期提醒需要通知权限才能送达</string>
+    <string name="settings_expiry_reminder_permission_desc">未授予通知权限，提醒无法送达</string>
     <string name="settings_expiry_reminder_permission_grant">去开启</string>
     <string name="settings_expiry_reminder_denied">未授予通知权限，到期提醒未开启</string>
 

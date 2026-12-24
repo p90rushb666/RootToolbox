@@ -167,7 +167,6 @@ fun AboutScreen(
                     subtitle = "https://github.com/p90rushb666/RootToolbox",
                     value = T("打开"),
                     chevron = true,
-                    leading = { MochiLucideIcon("code-xml") },
                     onClick = { open("https://github.com/p90rushb666/RootToolbox") },
                 )
             }
@@ -177,7 +176,6 @@ fun AboutScreen(
                     subtitle = T("在 GitHub Issues 反馈（诊断页可复制反馈模板）"),
                     value = T("打开"),
                     chevron = true,
-                    leading = { MochiLucideIcon("circle-exclamation-point") },
                     onClick = { open("https://github.com/p90rushb666/RootToolbox/issues") },
                 )
             }

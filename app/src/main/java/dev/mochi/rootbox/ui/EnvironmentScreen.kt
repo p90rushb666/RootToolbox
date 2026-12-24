@@ -30,6 +30,7 @@ import ui.feice.mochi.basic.MochiEmptyState
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.list.MochiListButton
+import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
@@ -129,7 +130,10 @@ private fun EnvFieldRow(field: EnvField) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(
+                    horizontal = MochiListDefaults.RowPadding,
+                    vertical = MochiListDefaults.RowVerticalPadding,
+                ),
         ) {
             Text(field.label, style = MochiTheme.textStyles.bodyLarge)
             Spacer(Modifier.height(3.dp))

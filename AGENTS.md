@@ -10,6 +10,7 @@ Android 10+ 的 Root 工具箱（Kotlin + Jetpack Compose，界面基于 mochi-c
 
 - 最新已发布 **v3.0.3**（versionName `3.0.3` / versionCode `21`，commit `67bd088`），Release 资产 `RootToolbox-3.0.3-release.apk`（7,708,625 B，SHA-256 `ea38e5c5d64c4292cbd6732a9bc29c80a8466032acddd9ae54782ce9e40de45e`）。上一个 Release 是 `v3.0.2`。
 - 3.0.3 要点：全新安装默认关闭列表滚动模糊并标注旧设备闪退提示；欢迎页加入滚动模糊开关；模块页状态卡按「方案 B」重做；模块检测兼容 TrickyStoreOSS、OMK 多种进程路径、`modules_update` 待重启安装，并修正「重新检测」沿用旧未授权状态的问题。
+- 本地有已提交、未推送的 **v3.1.0**（`versionCode 22`）：统一设置/首页/列表等项的边距与列表左对齐，去掉设置通用项等多余 leading 图标，描述放宽换行并精简过长中英文副标题；密钥检测内置 Google 吊销列表快照（1824 条，抓取时间 `2026-12-24T20:25:50.757+08:00`；无缓存优先用内置，24 小时过期提示逻辑不变）。单测 108 项全过、`lintRelease` 0 error、I18N PASS。根目录 `RootToolbox-3.1.0-release.apk`（7,737,120 B，SHA-256 `9a1638e0f7b0b1b4b37dae20161c6d83377ee33b111e9a1e5df252b54253065a`）；**未推送、未打 tag、未发布**。
 - 本项目使用 `docs/HANDOFF.md` 里的方式管理记忆与发布，不依赖某个特定 Agent 平台。
 
 ## 硬性约定（用户明确要求，务必遵守）
@@ -58,6 +59,11 @@ export JAVA_HOME="E:/jdk21/jdk-21.0.2"
 - 新增/改 `T(...)` 文案：改 `tools/i18n/en_all.json` → `python tools/i18n/gen_en_kt.py` → `python tools/i18n/verify_i18n.py`，必须 `I18N PASS`。
 - 设置项文案改 `res/values/strings.xml` 与 `res/values-en/strings.xml`，key 必须成对。
 - 枚举的 `label` 用 getter 实时 `T(...)`，**不要在枚举构造参数里调 `T()`**（静态初始化会锁死首次语言）。
+
+## 内置吊销列表（发布新版前刷新）
+
+- APK 内置快照：`app/src/main/assets/revocation-status.json`（`{fetchedAt, entries:{serial: reason}}`，2026-12-24 抓取 1824 条）。`RevocationStore.load` 先读本地缓存，无缓存才用内置；24 小时是否过期统一由 `fetchedAt` 判断，过期只提示更新、不阻断检测。
+- 刷新：`python tools/revocation/update_bundled.py`（默认联网拉 Google）；网络受限时先保存 `https://android.googleapis.com/attestation/status` 原始响应，再运行 `python tools/revocation/update_bundled.py --input status.json --fetched-at-ms <抓取毫秒时间戳>`。脚本只用标准库，先更新快照再编译发布；不要手改资产。
 
 ## 发布（仅用户明确要求时）
 

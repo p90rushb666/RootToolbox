@@ -16,15 +16,17 @@ import java.util.Locale
  *
  * 策略（按需求确定）：
  * - 缓存优先：有缓存就立即用它判定，检测不会因为联网而变慢；
+ * - 全新安装 / 清数据后没有缓存时，使用 APK 内置的 Google 快照兜底，
+ *   首次检测不必联网等待；内置快照同样在抓取超过 24 小时后提示更新；
  * - 24 小时后视为过期，页面提示「需要获取最新吊销列表」，但不阻止继续查看结论；
- * - 完全没有缓存时（首次安装 / 清数据）才在检测时联网拉一次；
  * - 用户可在设置或检测页手动「获取最新吊销列表」，失败时保留原缓存；
- * - 不再内置出厂快照，数据只来自联网结果与本地缓存。
+ * - 发布新版前用 `tools/revocation/update_bundled.py` 刷新内置快照。
  */
 object RevocationStore {
 
     private const val STATUS_URL = "https://android.googleapis.com/attestation/status"
     private const val CACHE_FILE = "revocation-status.json"
+    private const val BUNDLED_ASSET = "revocation-status.json"
     private const val CONNECT_TIMEOUT_MS = 8_000
     private const val READ_TIMEOUT_MS = 12_000
 
@@ -54,10 +56,21 @@ object RevocationStore {
         File(context.filesDir, CACHE_FILE)
 
     @Synchronized
-    fun load(context: Context): Snapshot? = runCatching {
+    fun load(context: Context): Snapshot? = loadCache(context) ?: loadBundled(context)
+
+    private fun loadCache(context: Context): Snapshot? = runCatching {
         val file = cacheFile(context)
         if (!file.isFile) return null
-        val root = JSONObject(file.readText())
+        parseStored(file.readText())
+    }.getOrNull()
+
+    private fun loadBundled(context: Context): Snapshot? = runCatching {
+        context.assets.open(BUNDLED_ASSET).bufferedReader(Charsets.UTF_8).use { parseStored(it.readText()) }
+    }.getOrNull()
+
+    /** 解析本地缓存和内置快照共用的格式：`entries` 的值直接是吊销原因。 */
+    private fun parseStored(text: String): Snapshot? {
+        val root = JSONObject(text)
         val fetchedAt = root.optLong("fetchedAt", 0L)
         val entries = root.optJSONObject("entries") ?: return null
         val map = buildMap {
@@ -66,8 +79,8 @@ object RevocationStore {
                 put(serial.lowercase(Locale.US), reason)
             }
         }
-        if (map.isEmpty()) null else Snapshot(fetchedAt, map)
-    }.getOrNull()
+        return if (map.isEmpty()) null else Snapshot(fetchedAt, map)
+    }
 
     /**
      * 联网拉取并写入缓存；失败抛异常，原缓存不动。支持协程取消（取消时断开连接）。

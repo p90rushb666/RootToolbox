@@ -45,6 +45,7 @@ import ui.feice.mochi.basic.MochiDialogAction
 import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiLucideIcon
+import ui.feice.mochi.list.MochiListDefaults
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
@@ -222,7 +223,10 @@ fun AttestationScreen(
                             Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    .padding(
+                                        horizontal = MochiListDefaults.RowPadding,
+                                        vertical = MochiListDefaults.RowVerticalPadding,
+                                    ),
                             ) {
                                 CertLine(T("使用者"), cert.subject)
                                 CertLine(T("不早于"), AttestationChecker.formatTime(cert.notBefore))
@@ -349,7 +353,6 @@ fun AttestationScreen(
                     subtitle = KEY_ATTESTATION_PROJECT,
                     value = T("打开"),
                     chevron = true,
-                    leading = { MochiLucideIcon("shield-check") },
                     onClick = {
                         if (!openExternalUrl(context, KEY_ATTESTATION_PROJECT)) {
                             showToast(T("没有可打开链接的应用"))
@@ -466,7 +469,10 @@ private fun WrappedValueRow(title: String, value: String, monospace: Boolean = f
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(
+                horizontal = MochiListDefaults.RowPadding,
+                vertical = MochiListDefaults.RowVerticalPadding,
+            ),
     ) {
         Text(title, style = MochiTheme.textStyles.bodyLarge)
         Text(

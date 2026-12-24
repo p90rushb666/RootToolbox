@@ -320,7 +320,10 @@ fun KeysScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .padding(
+                                horizontal = MochiListDefaults.RowPadding,
+                                vertical = MochiListDefaults.RowVerticalPadding,
+                            ),
                     ) {
                         MochiBlurText(
                             text = tf("选择两条密钥进行对比（%s/2）", compareSelected.size),
@@ -571,7 +574,6 @@ fun KeysScreen(
                                                         text = T("下载失败，点此重试"),
                                                         style = MochiTheme.textStyles.labelSmall,
                                                         color = MochiTheme.colorScheme.error,
-                                                        maxLines = 1,
                                                     )
                                                 }
                                                 else -> Unit

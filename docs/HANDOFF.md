@@ -1,6 +1,6 @@
 # 交接手册（Root 工具箱 / RootToolbox）
 
-> 最后更新：2026-12-24 · 适用分支：`main` · 最新发布：`v3.0.3`
+> 最后更新：2026-12-24 · 适用分支：`main` · 最新发布：`v3.0.3`（本地 `v3.1.0` 已提交、未推送）
 > 接手 Agent 请先读本文件与 `AGENTS.md`、`docs/PITFALLS.md`，其余历史细节在 `.workbuddy/memory/`（本机）。
 
 ## 1. 当前状态
@@ -12,6 +12,10 @@
   - 上一个 Release：`v3.0.2`（`v3.0.1` 从未发布；更早 `v3.0.0`、`v2.9.1` …）
 - 迁移准备提交：`915f57f`（本地，基于 `67bd088`，新增 `AGENTS.md`、`docs/HANDOFF.md`、`docs/PITFALLS.md`、`tools/i18n/`、`tools/release/` 等；**尚未推送**；需要让新机器从 GitHub 拿到它时先推 main）。
 - CI 状态：`67bd088` 的 Unit tests 已 success（run #10）；当前测试数 **108 项**，`lintRelease` **0 error**（剩 Warning ≈38 / Hint ≈32，均为版本提示等非阻塞项）。
+- 本地已提交、未推送的 **v3.1.0**（`versionCode = 22`，`versionName = "3.1.0"`），尚未推送 / 打 tag / 发布。界面要点：统一设置页、首页卡片、列表与内嵌内容行的上下/左右内边距（采用 mochi-compose 的 `MochiListDefaults.RowPadding` 与 `RowVerticalPadding`），设置通用三项及若干列表行去掉多余 leading 图标以保持左对齐；首页、目录等描述文字放开换行，精简设置/首页/下载目录/dex2oat 权限项的中英文过长文案（英文长标题缩短，避免折叠顶栏与按钮行截断）。已在无 Root 的 RootBoxA17 模拟器冒烟首页、设置、关于、模块更新、下载目录、dex2oat，并核对中英文。
+- **v3.1.0 密钥检测补丁**：全新安装 / 清数据后没有缓存时，`RevocationStore.load` 改用 APK 内置的 Google 吊销列表快照兜底；缓存仍优先，内置快照是否过期也按 `fetchedAt` 的 24 小时阈值判断（过期只提示更新，不阻断检测），用户仍可手动联网更新。快照 `app/src/main/assets/revocation-status.json`：2026-12-24 20:25:50 +08 抓取，1824 条（`KEY_COMPROMISE` 1798 条、`SOFTWARE_FLAW` 26 条），资产 SHA-256 `1588916d555b56270a803914c2de0b81b60d774853b1326e709c177189f5cf73`；原始 Google 响应 SHA-256 `5c1372dbea87d09c5373e8f509c69ab3d2fe1af7c5ebd86563067454e67d45f4`。刷新脚本 `tools/revocation/update_bundled.py`，详见 `AGENTS.md`「内置吊销列表」。
+- 验证（2026-12-24）：单测 108 项全过（19 个套件），`lintRelease` 0 error（38 warnings / 32 hints），I18N PASS；APK 内快照与源文件逐字节一致。RootBoxA17 无 Root 模拟器用最终 APK 全新安装（先卸载再安装，清空应用数据并走完欢迎引导）后，首次密钥检测在约 3 秒内结束，不再长时间停留在「检测中」；由于 AVD 无法生成密钥，结果为 `ProviderException: Failed to generate key pair`，并非吊销列表缺失（英文设置页同时显示 `7 min ago · 1824 entries`，时间对应内置快照抓取时刻，证明读取的是内置数据而非临时联网结果）。内置快照解除了首次检测必须等待联网撤销列表的依赖，但无 Root AVD 仍不能产生真实认证结论；真机 Root/OMK 场景尚未在本轮回归。
+- 交付 APK：根目录 `RootToolbox-3.1.0-release.apk`（7,737,120 B，SHA-256 `9a1638e0f7b0b1b4b37dae20161c6d83377ee33b111e9a1e5df252b54253065a`）。
 
 ### v3.0.3 改动概要
 
@@ -85,6 +89,7 @@ grep -h -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' a
   ```
   截图坐标换算：截图 1080 宽显示约 490 宽时，实际坐标 ≈ 显示坐标 × 2.2。模拟器无 Root：模块页会显示「状态未知」；要验证「OMK 运行中」状态可在 `ModuleScreen` 临时用假 `ModuleLoadStatus` 构建截图，**测完必须还原并确认最终 APK 里无假数据**（详见 `.workbuddy/memory/2026-12-23.md`）。
 - `docs/PITFALLS.md`：图标安全区、蓝屏后 AAPT 损坏、中文路径单测、release/instrumented 测试坑等，动手前扫一眼。
+- **内置 Google 吊销列表**：发布新版前运行 `python tools/revocation/update_bundled.py` 刷新 `app/src/main/assets/revocation-status.json`（格式 `{fetchedAt, entries:{serial: reason}}`）；受限网络可先把 `https://android.googleapis.com/attestation/status` 原始响应保存到本地，再 `python tools/revocation/update_bundled.py --input status.json --fetched-at-ms <抓取毫秒时间戳>`。脚本会统一小写序列号、校验非空并打印条数与原始 SHA-256。`RevocationStore.load` 是「本地缓存 → 内置快照」，`fetchedAt` 同时决定 24 小时过期提示；不要手改快照，也不要在脚本/文档里写入凭据。
 
 ## 4. 国际化（全量中英双语）
 

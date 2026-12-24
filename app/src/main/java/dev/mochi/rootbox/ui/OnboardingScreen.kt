@@ -558,7 +558,10 @@ private fun EnvironmentIntroPage(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(
+                                horizontal = MochiListDefaults.RowPadding,
+                                vertical = MochiListDefaults.RowVerticalPadding,
+                            ),
                     ) {
                         Text(
                             T("无法确认当前由谁接管，请选择要写入的替换目标："),
@@ -747,7 +750,10 @@ private fun ThemePage(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(
+                            horizontal = MochiListDefaults.RowPadding,
+                            vertical = MochiListDefaults.RowVerticalPadding,
+                        ),
                 ) {
                     Text(T("明暗模式"), style = ts.bodyLarge)
                     Spacer(Modifier.height(8.dp))
@@ -768,7 +774,10 @@ private fun ThemePage(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .padding(
+                            horizontal = MochiListDefaults.RowPadding,
+                            vertical = MochiListDefaults.RowVerticalPadding,
+                        ),
                 ) {
                     Text(T("界面语言"), style = ts.bodyLarge)
                     Spacer(Modifier.height(4.dp))
