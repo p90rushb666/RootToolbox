@@ -113,6 +113,7 @@ private const val SourceHealth = "home/health"
 private const val SourceModule = "home/module"
 private const val SourceDiagnostics = "home/diagnostics"
 private const val SourceAttestation = "home/attestation"
+private const val SourceRkp = "home/rkp"
 private const val SourceModuleUpdates = "home/module-updates"
 private const val SourceModuleCatalog = "home/module-catalog"
 private const val SourceDexopt = "home/dexopt"
@@ -131,6 +132,7 @@ fun HomeScreen(
     onOpenModule: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     onOpenAttestation: () -> Unit,
+    onOpenRkp: () -> Unit,
     onOpenModuleUpdates: () -> Unit,
     onOpenModuleCatalog: () -> Unit,
     onOpenDexopt: () -> Unit,
@@ -303,6 +305,31 @@ fun HomeScreen(
                         else -> scheme.onErrorContainer
                     },
                     onClick = onOpenAttestation,
+                )
+            }
+        }
+
+        item(key = "grid-rkp") {
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                HomeGridCard(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+            title = T("Keybox自签发\n（实验性）"),
+                    summary = T("使用设备 RKP 生成 keybox"),
+                    icon = "file-key",
+                    iconContainer = scheme.primaryContainer,
+                    iconContent = scheme.onPrimaryContainer,
+                    sourceKey = SourceRkp,
+                    onClick = onOpenRkp,
+                )
+                HomeGridCard(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    title = T("开发中......"),
+                    icon = "hourglass",
+                    iconContainer = scheme.surfaceVariant,
+                    iconContent = scheme.onSurfaceVariant,
                 )
             }
         }
@@ -504,15 +531,15 @@ private fun HomeHealthCapsule(
 private fun HomeGridCard(
     modifier: Modifier,
     title: String,
-    summary: String,
+    summary: String? = null,
     icon: String,
     iconContainer: Color,
     iconContent: Color,
-    sourceKey: String,
+    sourceKey: String? = null,
     badge: String? = null,
     badgeContainer: Color? = null,
     badgeContent: Color? = null,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)? = null,
 ) {
     val scheme = MochiTheme.colorScheme
     val textStyles = MochiTheme.textStyles
@@ -520,18 +547,22 @@ private fun HomeGridCard(
     val shape = remember(corner) { MochiRoundedRectangle(corner) }
     val background = MochiDefaults.groupedContainer()
     val glow = rememberMochiGlowState()
+    val interaction = remember { MutableInteractionSource() }
 
     Column(
         modifier
-            .mochiNavSource(sourceKey, corner, background)
-            .mochiPressDeform()
+            .then(if (sourceKey != null) Modifier.mochiNavSource(sourceKey, corner, background) else Modifier)
+            .then(if (onClick != null) Modifier.mochiPressDeform() else Modifier)
             .background(background, shape)
             .heightIn(min = 156.dp)
-            .mochiPressGlow(glow, shape)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .mochiPressGlow(glow, shape)
+                        .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+                } else {
+                    Modifier
+                },
             )
             .padding(16.dp),
     ) {
@@ -560,12 +591,14 @@ private fun HomeGridCard(
         }
         Spacer(Modifier.height(16.dp))
         Text(title, style = textStyles.titleMedium)
-        Text(
-            summary,
-            style = textStyles.bodySmall,
-            color = scheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 4.dp),
-        )
+        if (!summary.isNullOrBlank()) {
+            Text(
+                summary,
+                style = textStyles.bodySmall,
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
     }
 }
 

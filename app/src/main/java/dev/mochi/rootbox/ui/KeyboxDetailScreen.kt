@@ -8,7 +8,6 @@ import android.app.KeyguardManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -41,7 +40,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.KeyboxDetailState
@@ -75,7 +73,6 @@ import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.list.mochiListSection
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
 import ui.feice.mochi.theme.MochiTheme
-import java.io.File
 import java.util.Locale
 
 /**
@@ -146,26 +143,13 @@ fun KeyboxDetailScreen(
         showToast(tf("已复制%s", label))
     }
 
-    // ---- 分享：把原始字节以官网文件名写到私有导出目录，再通过 FileProvider 交给系统分享面板 ----
+    // 把原始字节以官网文件名写到私有导出目录，再通过 FileProvider 交给系统分享面板。
     val shareKeybox: () -> Unit = {
         val bytes = ready?.bytes
         if (bytes == null) {
             showToast(T("文件尚未下载完成"))
         } else {
-            val ok = runCatching {
-                val dir = File(context.filesDir, "keybox-exports").apply { mkdirs() }
-                val file = File(dir, sanitizeShareName(item.name))
-                file.writeBytes(bytes)
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/xml"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(
-                    Intent.createChooser(intent, T("分享 keybox")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
-            }.isSuccess
+            val ok = shareXmlFile(context, bytes, sanitizeShareName(item.name), T("分享 keybox"))
             if (!ok) showToast(T("没有可分享的应用"))
         }
     }

@@ -45,6 +45,7 @@ import dev.mochi.rootbox.ui.ModuleDetailScreen
 import dev.mochi.rootbox.ui.ModuleDownloadsScreen
 import dev.mochi.rootbox.ui.ModuleUpdateScreen
 import dev.mochi.rootbox.ui.OnboardingScreen
+import dev.mochi.rootbox.ui.RkpSelfSignScreen
 import dev.mochi.rootbox.ui.openExternalUrl
 import dev.mochi.rootbox.ui.RootToolboxTheme
 import dev.mochi.rootbox.ui.SettingsScreen
@@ -88,6 +89,7 @@ private const val RouteSettings = "settings"
 private const val RouteAppearance = "appearance"
 private const val RouteBackup = "backup"
 private const val RouteAttestation = "attestation"
+private const val RouteRkp = "rkp-self-sign"
 private const val RouteModuleUpdates = "module-updates"
 private const val RouteModuleCatalog = "module-catalog"
 private const val RouteModuleCategory = "module-category"
@@ -106,6 +108,7 @@ private const val SourceHealth = "home/health"
 private const val SourceModule = "home/module"
 private const val SourceDiagnostics = "home/diagnostics"
 private const val SourceAttestation = "home/attestation"
+private const val SourceRkp = "home/rkp"
 private const val SourceModuleUpdates = "home/module-updates"
 private const val SourceModuleCatalog = "home/module-catalog"
 private const val SourceDexopt = "home/dexopt"
@@ -319,6 +322,7 @@ private fun HomeTab(
                 onOpenModule = { nav.push(RouteModule, from = SourceModule) },
                 onOpenDiagnostics = { nav.push(RouteDiagnostics, from = SourceDiagnostics) },
                 onOpenAttestation = { nav.push(RouteAttestation, from = SourceAttestation) },
+                onOpenRkp = { nav.push(RouteRkp, from = SourceRkp) },
                 onOpenModuleUpdates = { nav.push(RouteModuleUpdates, from = SourceModuleUpdates) },
                 onOpenModuleCatalog = { nav.push(RouteModuleCatalog, from = SourceModuleCatalog) },
                 onOpenDexopt = { nav.push(RouteDexopt, from = SourceDexopt) },
@@ -356,6 +360,7 @@ private fun HomeTab(
             )
             RouteBackup -> BackupScreen(state, viewModel, back, showToast)
             RouteAttestation -> AttestationScreen(state, settings, viewModel, back, showToast)
+            RouteRkp -> RkpSelfSignScreen(state, viewModel, back, showToast)
             RouteModuleUpdates -> ModuleUpdateScreen(state, viewModel, back, showToast)
             RouteModuleCatalog -> ModuleCatalogScreen(
                 state = state,
@@ -590,6 +595,7 @@ private fun titleFor(route: String): String = when (route) {
     RouteAppearance -> T("外观与主题")
     RouteBackup -> T("备份中心")
     RouteAttestation -> T("密钥检测")
+    RouteRkp -> T("Keybox自签发（实验性）")
     RouteModuleUpdates -> T("模块更新")
     RouteModuleCatalog -> T("模块&软件下载")
     RouteModuleDownloads -> T("下载管理")

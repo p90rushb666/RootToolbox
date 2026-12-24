@@ -4,13 +4,14 @@
 
 ## 项目一句话
 
-Android 10+ 的 Root 工具箱（Kotlin + Jetpack Compose，界面基于 mochi-compose 0.6.6）。核心功能：Tricky Store / Oh My Keymint（OMK）的 keybox.xml 管理与检测、替换前预览与失败回滚、密钥认证（KeyAttestation）、一键体检、Keybox 在线库、到期提醒、模块&软件下载、dex2oat 编译。包名 `dev.mochi.rootbox`，仓库 `p90rushb666/RootToolbox`，分支 `main`，Apache-2.0。
+Android 10+ 的 Root 工具箱（Kotlin + Jetpack Compose，界面基于 mochi-compose 0.6.6）。核心功能：Tricky Store / Oh My Keymint（OMK）的 keybox.xml 管理与检测、替换前预览与失败回滚、密钥认证（KeyAttestation）、设备 RKP 的 Keybox 自签发（实验性）、一键体检、Keybox 在线库、到期提醒、模块&软件下载、dex2oat 编译。包名 `dev.mochi.rootbox`，仓库 `p90rushb666/RootToolbox`，分支 `main`，Apache-2.0。
 
 ## 当前状态（2026-12-24）
 
 - 最新已发布 **v3.0.3**（versionName `3.0.3` / versionCode `21`，commit `67bd088`），Release 资产 `RootToolbox-3.0.3-release.apk`（7,708,625 B，SHA-256 `ea38e5c5d64c4292cbd6732a9bc29c80a8466032acddd9ae54782ce9e40de45e`）。上一个 Release 是 `v3.0.2`。
 - 3.0.3 要点：全新安装默认关闭列表滚动模糊并标注旧设备闪退提示；欢迎页加入滚动模糊开关；模块页状态卡按「方案 B」重做；模块检测兼容 TrickyStoreOSS、OMK 多种进程路径、`modules_update` 待重启安装，并修正「重新检测」沿用旧未授权状态的问题。
-- 本地有已提交、未推送的 **v3.1.0**（`versionCode 22`）：统一设置/首页/列表等项的边距与列表左对齐，去掉设置通用项等多余 leading 图标，描述放宽换行并精简过长中英文副标题；密钥检测内置 Google 吊销列表快照（1824 条，抓取时间 `2026-12-24T20:25:50.757+08:00`；无缓存优先用内置，24 小时过期提示逻辑不变）。单测 108 项全过、`lintRelease` 0 error、I18N PASS。根目录 `RootToolbox-3.1.0-release.apk`（7,737,120 B，SHA-256 `9a1638e0f7b0b1b4b37dae20161c6d83377ee33b111e9a1e5df252b54253065a`）；**未推送、未打 tag、未发布**。
+- 本地已提交、未推送的 **v3.1.0**（`versionCode 23`，`versionName = "3.1.0"`）：统一设置/首页/列表等项的边距与列表左对齐，去掉设置通用项等多余 leading 图标，描述放宽换行并精简过长中英文副标题；密钥检测内置 Google 吊销列表快照（1824 条，抓取时间 `2026-12-24T20:25:50.757+08:00`；无缓存优先用内置，24 小时过期提示逻辑不变）。单测 114 项全过（20 套件），`lintRelease` 0 error（38 warnings / 33 hints），I18N PASS。根目录 `RootToolbox-3.1.0-release.apk`（11,923,796 B，SHA-256 `25a2c6a5d2dba28692e26d71aa3e84b1dc13e4e013b8cc2999b9337469ed9466`）；**未推送、未打 tag、未发布**。
+- **v3.1.0 Keybox 自签发（实验性）**：首页在密钥检测之后、模块更新之前新增两卡：左「Keybox自签发（实验性）」进入设备 RKP 签发页，右「开发中......」占位。新页支持 `auto` / `v2` / `v1` / `v1-native`、每次生成前确认、可选的自动覆盖当前目标（先备份、失败回滚）、导出/分享 keybox、逐协议错误及始终显示的实时脱敏运行日志（初始占位、运行中持续追加等待秒数、结束显示 finished；无展开/收起按钮，`复制日志` 在无日志时禁用）；**默认不写入设备**。确认弹窗包含「确保设备的网络可以访问Google」。内置 Duck ToolBox v0.2.3-Stable 的设备 RKP 签发组件（`duckd`，arm64-v8a，MIT；源码 commit `7b298b0d0a6952d6e603d3c3a96ff4dcc908537c`，资产 SHA-256 `e1b2e02c03ca2fce6a543e1fc43ef8cbb3812d45b3b0571209508ed23fa200e7`）。仅部分设备支持，需 Root + 联网；用户明确真机自行验证，无 Root 模拟器只验 UI。
 - 本项目使用 `docs/HANDOFF.md` 里的方式管理记忆与发布，不依赖某个特定 Agent 平台。
 
 ## 硬性约定（用户明确要求，务必遵守）
@@ -38,6 +39,7 @@ Android 10+ 的 Root 工具箱（Kotlin + Jetpack Compose，界面基于 mochi-c
 - `modules/index.json` — 模块下载索引（也打包进 APK）
 - `gradle/verification-metadata.xml` — 依赖校验元数据（改依赖/AGP 必须同步，否则 CI 失败）
 - `docs/HANDOFF.md`、`docs/PITFALLS.md` — 交接手册、项目踩坑
+- `app/src/main/assets/duck/` — Duck ToolBox 的 `duckd` 与两份 MIT 许可原文（随 APK 分发，不可改上游许可）
 
 ## 构建 / 测试速查
 
@@ -65,6 +67,12 @@ export JAVA_HOME="E:/jdk21/jdk-21.0.2"
 - APK 内置快照：`app/src/main/assets/revocation-status.json`（`{fetchedAt, entries:{serial: reason}}`，2026-12-24 抓取 1824 条）。`RevocationStore.load` 先读本地缓存，无缓存才用内置；24 小时是否过期统一由 `fetchedAt` 判断，过期只提示更新、不阻断检测。
 - 刷新：`python tools/revocation/update_bundled.py`（默认联网拉 Google）；网络受限时先保存 `https://android.googleapis.com/attestation/status` 原始响应，再运行 `python tools/revocation/update_bundled.py --input status.json --fetched-at-ms <抓取毫秒时间戳>`。脚本只用标准库，先更新快照再编译发布；不要手改资产。
 
+## Keybox 自签发（实验性，Duck ToolBox）
+
+- 参考实现：`eltavine/Duck-ToolBox` v0.2.3-Stable；本项目只内嵌其官方 release 的 arm64-v8a `duckd`（不内置 Rust/NDK 工具链、不自行编译）。上游 `generate.rs` 是另一套静态自签工具，**不是**本功能所用的设备 RKP 流程；设备 RKP 在 `crates/duck-rkp-device`，CLI 顶层为 `duckd rkp-device provision --acknowledge-limitations --protocol <auto|v1|v2|v1-native>`，输出 JSON（`ok/api/data/error`）。`auto` 按 `v2 → v1 → v1-native` 尝试并在成功处停下；固定协议不回退。失败时 `all_methods_failed` 只把各协议尝试放在 `error.message`（`method [code]: message; ...`），无结构化 attempts，`RkpSelfSign.parseAttemptsFromMessage` 负责解析展示。
+- 集成：`core/RkpSelfSign.kt` 管快照校验、运行目录、调用及解析；`sign(..., onLog)` 通过 `RkpLog` 把日志快照逐行推给界面（状态行先 running，结束替换为 finished；每 5 秒追加 `waiting for device RKP service... Ns`），`resultLogLines()` 仅记录协议、结果、错误码/信息与安装结果，绝不包含 `keybox_xml`。`AppViewModel.kt` 的 `runRkpSelfSign()` / `saveRkpKeyboxToDownloads()` 等维护 `RkpUi.log`；`ui/RkpSelfSignScreen.kt` 始终渲染「运行日志」区（不再有 `logExpanded` / `toggleRkpLog`）；运行时通过 `su` 把 `duckd` 复制到 `/data/adb/rootbox-rkp`（模块根带 `module.prop` + `bin/duckd`，工作根 `DUCK_TOOLBOX_ROOT`，数据根 `DUCK_TOOLBOX_DATA_ROOT=/data/adb/rootbox-rkp/data`），每轮清理临时数据。导出走 `MediaStore`（Download），分享复用 `ui/Common.kt: shareXmlFile`（`keybox-exports` FileProvider 路径）；自动覆盖复用 `KeyboxInstaller.install`，确保备份/回滚。
+- 验证边界：无 Root 的 RootBoxA17 会以 `prepare_failed`（需要 Root）收场，只适合检查 UI/日志/复制/中英文；真实 RKP 签发成功、自动覆盖与 TEE 需用户真机自行验证。改文案后务必重跑 i18n 生成 + 校验（长中英文避免在卡片标题里留下孤行断字；首页新卡标题用带 `\n` 的 `Keybox自签发\n（实验性）` 手动分两行）。
+
 ## 发布（仅用户明确要求时）
 
 1. 升版本：`app/build.gradle.kts` 的 `versionCode` +1、`versionName` 更新。
@@ -77,4 +85,4 @@ export JAVA_HOME="E:/jdk21/jdk-21.0.2"
 
 ## 签名（非常重要）
 
-所有 3.0.x APK 都用同一把调试签名（SHA-256 `92:91:F4:C9:…:FC:19`）。项目内 `keystore.properties` + `signing/debug.keystore`（均不入库）就是这把钥匙；没有它们时 Gradle 会退回 `~/.android/debug.keystore`（别的机器生成的是另一把，会导致用户无法覆盖安装）。**迁移时这两个文件必须一起带走，且严禁提交/公开。**
+所有 3.0.x～3.2.x APK 都用同一把调试签名（SHA-256 `92:91:F4:C9:…:FC:19`）。项目内 `keystore.properties` + `signing/debug.keystore`（均不入库）就是这把钥匙；没有它们时 Gradle 会退回 `~/.android/debug.keystore`（别的机器生成的是另一把，会导致用户无法覆盖安装）。**迁移时这两个文件必须一起带走，且严禁提交/公开。**

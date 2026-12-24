@@ -52,6 +52,10 @@ import dev.mochi.rootbox.core.ModuleRelease
 import dev.mochi.rootbox.core.ModuleUpdateItem
 import dev.mochi.rootbox.core.RevocationStore
 import dev.mochi.rootbox.core.RkpBrand
+import dev.mochi.rootbox.core.RkpProtocol
+import dev.mochi.rootbox.core.RkpRunResult
+import dev.mochi.rootbox.core.RkpSelfSign
+import dev.mochi.rootbox.core.RkpUi
 import dev.mochi.rootbox.core.DownloadedModule
 import dev.mochi.rootbox.core.ModuleDownloadStore
 import dev.mochi.rootbox.core.AppUpdateChecker
@@ -243,6 +247,7 @@ data class AppState(
     val moduleUpdates: ModuleUpdateUi = ModuleUpdateUi(),
     val catalog: CatalogUi = CatalogUi(),
     val dexopt: DexoptUi = DexoptUi(),
+    val rkp: RkpUi = RkpUi(),
 ) {
     val allItems: List<KeyboxItem> get() = sources.flatMap { it.items }
 }
@@ -257,7 +262,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _settings = MutableStateFlow(settingsStore.load())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
 
-    private val _state = MutableStateFlow(AppState(showArchived = _settings.value.showArchivedByDefault))
+    private val _state = MutableStateFlow(
+        AppState(
+            showArchived = _settings.value.showArchivedByDefault,
+            rkp = RkpUi(autoOverwrite = _settings.value.rkpAutoOverwrite),
+        ),
+    )
     val state: StateFlow<AppState> = _state.asStateFlow()
 
     /**
@@ -902,40 +912,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         viewModelScope.launch {
-            val app = getApplication<Application>()
             val stamp = Formats.fileStampSeconds()
-            // 同一秒内多次导出仍可能撞名：查一下 Download 已有文件名，冲突时追加 -2 / -3 …
-            val fileName = withContext(Dispatchers.IO) {
-                uniqueDownloadName(app.contentResolver, "keybox$stamp")
-            }
             val outcome = withContext(Dispatchers.IO) {
-                runCatching {
-                    val resolver = app.contentResolver
-                    val values = ContentValues().apply {
-                        put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                        put(MediaStore.MediaColumns.MIME_TYPE, "text/xml")
-                        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                        // 先标记 pending，写完再发布，避免其它应用读到半截文件。
-                        put(MediaStore.MediaColumns.IS_PENDING, 1)
-                    }
-                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                        ?: error(T("无法在 Download 目录创建文件"))
-                    try {
-                        resolver.openOutputStream(uri)?.use { it.write(bytes) }
-                            ?: error(T("无法写入文件"))
-                        resolver.update(
-                            uri,
-                            ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
-                            null,
-                            null,
-                        )
-                    } catch (t: Throwable) {
-                        // 写失败就把半成品删掉，别在 Download 里留一个坏文件。
-                        runCatching { resolver.delete(uri, null, null) }
-                        throw t
-                    }
-                    fileName
-                }
+                // 同一秒内多次导出仍可能撞名：查一下 Download 已有文件名，冲突时追加 -2 / -3 …
+                writeXmlToDownloads(bytes) { resolver -> uniqueDownloadName(resolver, "keybox$stamp") }
             }
             outcome.onSuccess { name ->
                 DiagLog.info("preview", "keybox 已另存到 Download/$name（${bytes.size}B）")
@@ -945,6 +925,39 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 _state.update { it.copy(message = tf("保存失败：%s", t.message ?: T("未知错误"))) }
             }
         }
+    }
+
+    /** 把 XML 写入公共 Download；文件名由 [nameFor] 在 IO 线程查重，失败时清理未发布文件。 */
+    private fun writeXmlToDownloads(
+        bytes: ByteArray,
+        nameFor: (android.content.ContentResolver) -> String,
+    ): Result<String> = runCatching {
+        val resolver = getApplication<Application>().contentResolver
+        val fileName = nameFor(resolver)
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+            put(MediaStore.MediaColumns.MIME_TYPE, "text/xml")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            // 先标记 pending，写完再发布，避免其它应用读到半截文件。
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: error(T("无法在 Download 目录创建文件"))
+        try {
+            resolver.openOutputStream(uri)?.use { it.write(bytes) }
+                ?: error(T("无法写入文件"))
+            resolver.update(
+                uri,
+                ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
+                null,
+                null,
+            )
+        } catch (t: Throwable) {
+            // 写失败就把半成品删掉，别在 Download 里留一个坏文件。
+            runCatching { resolver.delete(uri, null, null) }
+            throw t
+        }
+        fileName
     }
 
     /** 公共 Download 目录里已存在的文件名集合（查询失败时返回空集合，退回基础名）。 */
@@ -1016,40 +1029,38 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val bytes = ready.bytes
         val preferred = sanitizeKeyboxFileName(item.name)
         viewModelScope.launch {
-            val app = getApplication<Application>()
             val outcome = withContext(Dispatchers.IO) {
-                runCatching {
-                    val resolver = app.contentResolver
-                    val fileName = uniqueOriginalDownloadName(resolver, preferred)
-                    val values = ContentValues().apply {
-                        put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                        put(MediaStore.MediaColumns.MIME_TYPE, "text/xml")
-                        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                        put(MediaStore.MediaColumns.IS_PENDING, 1)
-                    }
-                    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                        ?: error(T("无法在 Download 目录创建文件"))
-                    try {
-                        resolver.openOutputStream(uri)?.use { it.write(bytes) }
-                            ?: error(T("无法写入文件"))
-                        resolver.update(
-                            uri,
-                            ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) },
-                            null,
-                            null,
-                        )
-                    } catch (t: Throwable) {
-                        runCatching { resolver.delete(uri, null, null) }
-                        throw t
-                    }
-                    fileName
-                }
+                writeXmlToDownloads(bytes) { resolver -> uniqueOriginalDownloadName(resolver, preferred) }
             }
             outcome.onSuccess { name ->
                 DiagLog.info("keybox", "已保存到 Download/$name（${bytes.size}B）")
                 _state.update { it.copy(message = tf("已保存到 Download/%s", name)) }
             }.onFailure { t ->
                 DiagLog.warn("keybox", "保存到 Download 失败：${t.message}")
+                _state.update { it.copy(message = tf("保存失败：%s", t.message ?: T("未知错误"))) }
+            }
+        }
+    }
+
+    /** RKP 自签发成功后把内存中的 keybox 另存到公共 Download。 */
+    fun saveRkpKeyboxToDownloads() {
+        val result = _state.value.rkp.result
+        val xml = result?.keyboxXml
+        if (result?.success != true || xml.isNullOrBlank()) {
+            _state.update { it.copy(message = T("当前没有可导出的 keybox")) }
+            return
+        }
+        val bytes = xml.toByteArray(Charsets.UTF_8)
+        viewModelScope.launch {
+            val stamp = Formats.fileStampSeconds()
+            val outcome = withContext(Dispatchers.IO) {
+                writeXmlToDownloads(bytes) { resolver -> uniqueDownloadName(resolver, "rkp-keybox-$stamp") }
+            }
+            outcome.onSuccess { name ->
+                DiagLog.info("rkp", "keybox 已另存到 Download/$name（${bytes.size}B）")
+                _state.update { it.copy(message = tf("已保存到 Download/%s", name)) }
+            }.onFailure { t ->
+                DiagLog.warn("rkp", "另存到 Download 失败：${t.message}")
                 _state.update { it.copy(message = tf("保存失败：%s", t.message ?: T("未知错误"))) }
             }
         }
@@ -2154,6 +2165,79 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setPowerSaver(enabled: Boolean) = updateSettings { it.copy(powerSaver = enabled) }
 
     fun setScrollBlur(enabled: Boolean) = updateSettings { it.copy(scrollBlur = enabled) }
+
+    fun setRkpProtocol(protocol: RkpProtocol) {
+        if (_state.value.rkp.running) return
+        _state.update { it.copy(rkp = it.rkp.copy(protocol = protocol)) }
+    }
+
+    fun setRkpAutoOverwrite(enabled: Boolean) {
+        if (_state.value.rkp.running) return
+        updateSettings { it.copy(rkpAutoOverwrite = enabled) }
+        _state.update { it.copy(rkp = it.rkp.copy(autoOverwrite = enabled)) }
+    }
+
+    /**
+     * Duck 的 RKP 签发在独立 duckd 进程里执行；生成结果只留在内存，是否覆盖当前密钥库由用户
+     * 事先显式开启，且覆盖仍走普通安装的备份/校验/失败回滚流程。
+     */
+    fun runRkpSelfSign() {
+        if (_state.value.rkp.running) return
+        val protocol = _state.value.rkp.protocol
+        val auto = _settings.value.rkpAutoOverwrite
+        _state.update {
+            it.copy(rkp = it.rkp.copy(running = true, result = null, log = ""))
+        }
+        viewModelScope.launch {
+            val result = try {
+                RkpSelfSign.sign(
+                    context = getApplication(),
+                    protocol = protocol,
+                    autoOverwrite = auto,
+                    installTarget = _state.value.targetPath,
+                    onLog = { text ->
+                        _state.update { current ->
+                            if (current.rkp.running) {
+                                current.copy(rkp = current.rkp.copy(log = text))
+                            } else {
+                                current
+                            }
+                        }
+                    },
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (t: Throwable) {
+                val liveLog = _state.value.rkp.log
+                val errorLine = "unexpected error: ${t.javaClass.simpleName}"
+                RkpRunResult(
+                    success = false,
+                    protocol = protocol.wire,
+                    error = tf("自签发发生异常：%s", t.message ?: t.javaClass.simpleName),
+                    errorCode = "unexpected_error",
+                    log = if (liveLog.isBlank()) errorLine else "$liveLog\n$errorLine",
+                )
+            }
+            _state.update {
+                it.copy(
+                    rkp = it.rkp.copy(
+                        running = false,
+                        result = result,
+                        protocol = protocol,
+                        autoOverwrite = auto,
+                        log = result.log,
+                    ),
+                )
+            }
+            DiagLog.info("rkp", "自签签发结束：success=${result.success} protocol=${result.protocol ?: protocol.wire} " +
+                "attempts=${result.attempts.size} errorCode=${result.errorCode ?: "-"} " +
+                "install=${result.install?.success?.toString() ?: "-"} generated=${result.keyboxXml != null}")
+            val installedTarget = result.install?.target ?: _state.value.targetPath
+            if (result.install?.success == true && installedTarget != null) {
+                runCatching { loadCurrentKeybox(installedTarget) }
+            }
+        }
+    }
 
     /** 应用内语言切换：持久化后由界面调用 recreate，资源与 T/tf 词条同时切换。 */
     fun setAppLanguage(language: AppLanguage) = updateSettings { it.copy(appLanguage = language) }

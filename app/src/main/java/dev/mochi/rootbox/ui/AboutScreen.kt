@@ -184,7 +184,7 @@ fun AboutScreen(
         mochiListSection(
             key = "thanks",
             header = T("鸣谢"),
-            footer = T("界面基于 mochi-compose；检测参考 KeyAttestation；许可见各项目仓库。"),
+            footer = T("界面基于 mochi-compose；检测参考 KeyAttestation；RKP 签发来自 Duck ToolBox；许可见各项目仓库。"),
         ) {
             row(key = "keyattestation") {
                 MochiListRow(
@@ -202,6 +202,15 @@ fun AboutScreen(
                     leading = { MochiLucideIcon("palette") },
                     chevron = true,
                     onClick = { open("https://github.com/feice11/mochi-compose") },
+                )
+            }
+            row(key = "duck-toolbox") {
+                MochiListRow(
+                    title = "Duck ToolBox",
+                    subtitle = T("设备 RKP 签发组件（MIT）"),
+                    leading = { MochiLucideIcon("file-key") },
+                    chevron = true,
+                    onClick = { open("https://github.com/eltavine/Duck-ToolBox") },
                 )
             }
         }

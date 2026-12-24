@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.core.content.FileProvider
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -58,6 +59,7 @@ import dev.mochi.rootbox.data.DarkMode
 import dev.mochi.rootbox.data.GreenRating
 import dev.mochi.rootbox.data.KeyboxItem
 import dev.mochi.rootbox.data.KeyboxStatus
+import java.io.File
 import androidx.compose.foundation.shape.CircleShape
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.shape.MochiCapsule
@@ -130,6 +132,26 @@ fun openExternalUrl(context: Context, url: String): Boolean = runCatching {
 fun copyPlainText(context: Context, text: String): Boolean = runCatching {
     val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     manager.setPrimaryClip(ClipData.newPlainText("RootToolbox", text))
+    true
+}.getOrDefault(false)
+
+/**
+ * 把 XML 字节写入私有导出目录，再通过 FileProvider 交给系统分享面板。
+ * 文件名由调用方保证安全；目录已在 res/xml/file_paths.xml 注册。
+ */
+fun shareXmlFile(context: Context, bytes: ByteArray, fileName: String, chooserTitle: String): Boolean = runCatching {
+    val dir = File(context.filesDir, "keybox-exports").apply { mkdirs() }
+    val file = File(dir, fileName)
+    file.writeBytes(bytes)
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/xml"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(
+        Intent.createChooser(intent, chooserTitle).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
     true
 }.getOrDefault(false)
 

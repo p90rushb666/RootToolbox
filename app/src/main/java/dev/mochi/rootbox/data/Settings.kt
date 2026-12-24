@@ -88,6 +88,8 @@ data class AppSettings(
      * 「第一次必须由用户手动开启」，从未开启过时不会用 root 静默打开。
      */
     val accessibilityEverEnabled: Boolean = false,
+    /** 设备 RKP 自签发生成成功后，是否自动覆盖当前替换目标。 */
+    val rkpAutoOverwrite: Boolean = false,
 ) {
     /** 当前是否使用 Mochi 取色（iOS 与 Nothing 配色为固定色板，壁纸取色 / 种子色算法不生效）。 */
     val isMochiPalette: Boolean
@@ -145,6 +147,7 @@ class SettingsStore(context: Context) {
         powerSaver = safe(false) { prefs.getBoolean(KEY_POWER_SAVER, false) },
         scrollBlur = safe(false) { prefs.getBoolean(KEY_SCROLL_BLUR, false) },
         accessibilityEverEnabled = safe(false) { prefs.getBoolean(KEY_ACCESSIBILITY_EVER, false) },
+        rkpAutoOverwrite = safe(false) { prefs.getBoolean(KEY_RKP_AUTO_OVERWRITE, false) },
     )
 
     /**
@@ -194,6 +197,7 @@ class SettingsStore(context: Context) {
             putBoolean(KEY_POWER_SAVER, settings.powerSaver)
             putBoolean(KEY_SCROLL_BLUR, settings.scrollBlur)
             putBoolean(KEY_ACCESSIBILITY_EVER, settings.accessibilityEverEnabled)
+            putBoolean(KEY_RKP_AUTO_OVERWRITE, settings.rkpAutoOverwrite)
         }
     }
 
@@ -218,6 +222,7 @@ class SettingsStore(context: Context) {
         const val KEY_POWER_SAVER = "power_saver"
         const val KEY_SCROLL_BLUR = "scroll_blur"
         const val KEY_ACCESSIBILITY_EVER = "accessibility_ever_enabled"
+        const val KEY_RKP_AUTO_OVERWRITE = "rkp_auto_overwrite"
         const val KEY_APPEARANCE_STYLE = "appearance_style"
         const val KEY_NOTHING_PALETTE = "nothing_palette"
         const val KEY_PALETTE_ALGORITHM = "palette_algorithm"
