@@ -14,8 +14,8 @@ android {
         applicationId = "dev.mochi.rootbox"
         minSdk = 29
         targetSdk = 36
-    versionCode = 24
-    versionName = "3.1.1"
+    versionCode = 25
+    versionName = "3.1.2"
     }
 
     // 正式签名：项目根目录存在 keystore.properties 时启用，否则回退 debug 签名（保持本地可直接安装）。

@@ -48,6 +48,8 @@ data class AppSettings(
     val serifTitles: Boolean = false,
     val predictiveBack: Boolean = true,
     val autoCheckRoot: Boolean = true,
+    /** 每次冷启动时在后台检查 GitHub 最新 Release；发现新版本且开启时自动弹窗。 */
+    val autoCheckUpdate: Boolean = true,
     val showArchivedByDefault: Boolean = false,
     /** Last confirmed keybox.xml path; reused on the next launch instead of asking again. */
     val savedTarget: String? = null,
@@ -125,6 +127,7 @@ class SettingsStore(context: Context) {
         serifTitles = safe(false) { prefs.getBoolean(KEY_SERIF_TITLES, false) },
         predictiveBack = safe(true) { prefs.getBoolean(KEY_PREDICTIVE, true) },
         autoCheckRoot = safe(true) { prefs.getBoolean(KEY_AUTO_ROOT, true) },
+        autoCheckUpdate = safe(true) { prefs.getBoolean(KEY_AUTO_UPDATE, true) },
         showArchivedByDefault = safe(false) { prefs.getBoolean(KEY_ARCHIVED, false) },
         savedTarget = safe(null) { prefs.getString(KEY_TARGET, null)?.takeIf { it.isNotBlank() } },
         lastRunningFamily = safe(null) {
@@ -188,6 +191,7 @@ class SettingsStore(context: Context) {
             putBoolean(KEY_SERIF_TITLES, settings.serifTitles)
             putBoolean(KEY_PREDICTIVE, settings.predictiveBack)
             putBoolean(KEY_AUTO_ROOT, settings.autoCheckRoot)
+            putBoolean(KEY_AUTO_UPDATE, settings.autoCheckUpdate)
             putBoolean(KEY_ARCHIVED, settings.showArchivedByDefault)
             putString(KEY_TARGET, settings.savedTarget)
             putString(KEY_LAST_RUNNING_FAMILY, settings.lastRunningFamily?.name)
@@ -215,6 +219,7 @@ class SettingsStore(context: Context) {
         const val KEY_COLOR = "key_color"
         const val KEY_PREDICTIVE = "predictive_back"
         const val KEY_AUTO_ROOT = "auto_check_root"
+        const val KEY_AUTO_UPDATE = "auto_check_update"
         const val KEY_ARCHIVED = "show_archived"
         const val KEY_TARGET = "saved_target"
         const val KEY_LAST_RUNNING_FAMILY = "last_running_family"

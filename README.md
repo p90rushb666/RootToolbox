@@ -19,7 +19,7 @@
 
 | 功能 | 说明 |
 | --- | --- |
-| **首页 Hero 卡** | 运行环境 + 当前 keybox：有效期圆环、精确到秒倒计时、签发→到期时间条与安全快照点；冷启动自动体检 |
+| **首页 Hero 卡** | 运行环境 + 当前 keybox：有效期圆环、按整分钟刷新的到期时间与独立秒数小组件、签发→到期时间条与安全快照点；冷启动自动体检 |
 | **一键体检** | 汇总 Root、SELinux、密钥模块、到期、认证、备份与提醒，可分享脱敏报告；首页胶囊红 / 黄 / 绿点提示 |
 | **密钥库** | 双来源在线索引、搜索、收藏置顶、排序、对比与离线缓存；品牌色圆形徽章 + 滚动运动模糊（默认关闭） |
 | **密钥详情** | 列表内预下载后进入：证书链、RKP 预配字段、能否过三绿；安装 / 分享 / 保存；替换后自动认证验证 |
@@ -33,9 +33,9 @@
 | **模块更新** | 读取 `updateJson` 对照 GitHub Release，下载可取消 |
 | **dex2oat 编译** | 范围 / 模式 / 线程可选，任务可续传，完成后生成报告 |
 | **外观与体验** | Mochi / Nothing / iOS 三种风格、明暗模式、液态玻璃（旧设备慎用）、连续圆角与模糊转场；省电流畅 / 减弱动效；中英双语；5 页首次引导 |
-| **设置** | 四组设置 + 关键词搜索；替换目标仅保留 TS / OMK 两个固定路径并自动跟随当前模块；检查更新 |
+| **设置** | 四组设置 + 关键词搜索；替换目标自动跟随当前运行中的密钥模块；启动时自动检查更新（发现新版本立即弹窗，可在设置关闭） |
 
-界面全部使用 [mochi-compose](https://github.com/feice11/mochi-compose) 0.6.6：融球标签栏、连续圆角、越界回弹、模糊转场与 iOS 风格加载指示器。
+界面全部使用 [mochi-compose](https://github.com/feice11/mochi-compose) 0.7.0：融球标签栏、连续圆角、越界回弹、模糊转场与 iOS 风格加载指示器。
 
 ## 实现方式
 
@@ -62,8 +62,8 @@
 ./gradlew :app:testDebugUnitTest  # 纯 JVM 单测（JUnit 4）
 ```
 
-- 工具链：JDK 17+（21 已验证）· AGP 8.13.2 · Kotlin 2.3.21 · Gradle 8.14.3 · Compose 1.10.6 · mochi-compose 0.6.6 · compileSdk 36 · minSdk 29
-- 约束：mochi 0.6.6 以 Compose 1.10.3 为编译基线，本项目在 1.10.6 运行；请勿单独升级到 Compose 1.12（要求 AGP 9.1 与 compileSdk 37）
+- 工具链：JDK 17+（21 已验证）· AGP 8.13.2 · Kotlin 2.3.21 · Gradle 8.14.3 · Compose 1.10.6 · mochi-compose 0.7.0 · compileSdk 36 · minSdk 29
+- 约束：mochi 0.7.0 以 Compose 1.10.3 为编译基线，本项目在 1.10.6 运行；请勿单独升级到 Compose 1.12（要求 AGP 9.1 与 compileSdk 37）
 - Windows 中文路径：`gradle.properties` 将 daemon 编码设为 GBK 并开启 `android.overridePathCheck=true`，否则单测会 `ClassNotFoundException`
 - 当前 release 复用 debug 签名，方便直接安装测试；正式分发前请换成自己的签名，**切勿提交 keystore**
 

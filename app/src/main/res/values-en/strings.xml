@@ -43,6 +43,8 @@
 
     <string name="settings_auto_check_root">Check at launch</string>
     <string name="settings_auto_check_root_desc">Check Root &amp; keys when reopened</string>
+    <string name="settings_auto_check_update">Check for updates at launch</string>
+    <string name="settings_auto_check_update_desc">Show a dialog when a new version is available</string>
     <string name="settings_auto_accessibility">Auto-restore accessibility keep-alive</string>
     <string name="settings_auto_accessibility_desc">Keep process alive; no screen reading</string>
 

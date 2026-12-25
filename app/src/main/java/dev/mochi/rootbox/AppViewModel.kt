@@ -252,6 +252,8 @@ data class AppState(
     val revocationUpdating: Boolean = false,
     /** 关于页「检查更新」状态。 */
     val appUpdate: dev.mochi.rootbox.core.AppUpdateUi = dev.mochi.rootbox.core.AppUpdateUi(),
+    /** 冷启动自动检查到的新版本；全局弹窗关闭后清空，与关于页手动检查互不干扰。 */
+    val startupUpdate: dev.mochi.rootbox.core.AppRelease? = null,
     val moduleUpdates: ModuleUpdateUi = ModuleUpdateUi(),
     val catalog: CatalogUi = CatalogUi(),
     val dexopt: DexoptUi = DexoptUi(),
@@ -384,6 +386,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (started) return
         started = true
         refreshRevocationInfo()
+        if (_settings.value.autoCheckUpdate) checkUpdateOnStartup()
         viewModelScope.launch {
             val saved = withContext(Dispatchers.IO) { DexoptStore.load(getApplication()) }
             _state.update { it.copy(dexopt = it.dexopt.copy(savedJob = saved)) }
@@ -2154,6 +2157,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setAutoCheckRoot(enabled: Boolean) = updateSettings { it.copy(autoCheckRoot = enabled) }
 
+    fun setAutoCheckUpdate(enabled: Boolean) = updateSettings { it.copy(autoCheckUpdate = enabled) }
+
 
     /** 打开 / 关闭当前 keybox 的到期本地提醒。 */
     fun setKeyboxExpiryReminder(enabled: Boolean) {
@@ -2327,6 +2332,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    /** 冷启动自动检查：只在开关开启且发现新版本时弹窗；失败静默，不打断启动流程。 */
+    private fun checkUpdateOnStartup() {
+        viewModelScope.launch {
+            try {
+                val release = AppUpdateChecker.latest()
+                if (!_settings.value.autoCheckUpdate) return@launch
+                val update = AppUpdateChecker.startupUpdate(BuildConfig.VERSION_NAME, release) ?: return@launch
+                _state.update { it.copy(startupUpdate = update) }
+            } catch (t: CancellationException) {
+                throw t
+            } catch (t: Throwable) {
+                DiagLog.warn("update", "启动时检查更新失败：${t.message}")
+            }
+        }
+    }
+
+    fun consumeStartupUpdate() {
+        _state.update { it.copy(startupUpdate = null) }
     }
 
     fun setShowArchivedDefault(enabled: Boolean) {

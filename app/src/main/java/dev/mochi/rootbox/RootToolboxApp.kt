@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import dev.mochi.rootbox.ui.AboutScreen
+import dev.mochi.rootbox.ui.AppUpdateDialog
 import dev.mochi.rootbox.ui.AppearanceScreen
 import dev.mochi.rootbox.ui.BackupScreen
 import dev.mochi.rootbox.ui.DexoptScreen
@@ -352,6 +353,17 @@ fun RootToolboxApp(viewModel: AppViewModel, requestedTab: MutableIntState? = nul
         // 返回是否成功打开：没有浏览器时 startActivity 会抛 ActivityNotFoundException，
         // 旧实现吞掉异常后调用方仍提示「已打开浏览器」，用户点了没反应也不知道为什么。
         val openBrowser: (String) -> Boolean = { url -> openExternalUrl(context, url) }
+
+        // 冷启动自动检查发现新版本：在全局根部弹窗，无论当前停留在哪个标签都会立即看到。
+        state.startupUpdate?.let { release ->
+            AppUpdateDialog(
+                release = release,
+                onDismiss = { viewModel.consumeStartupUpdate() },
+                onOpenRelease = { url ->
+                    if (!openBrowser(url)) showToast(T("没有可打开链接的应用"))
+                },
+            )
+        }
 
         // 官方根页标签脚手架：自动保留各标签页状态 / 滚动位置、重选回顶、底部留白，
         // 并在液态玻璃开启时只录制底栏条带作为背景采样源（关闭时不产生额外录制开销）。

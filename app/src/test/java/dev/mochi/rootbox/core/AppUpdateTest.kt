@@ -1,6 +1,8 @@
 package dev.mochi.rootbox.core
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,5 +29,48 @@ class AppUpdateTest {
         assertTrue(AppUpdateChecker.friendlyError(RuntimeException("HTTP 403 rate limit exceeded")).contains("限流"))
         assertTrue(AppUpdateChecker.friendlyError(RuntimeException("request timed out")).contains("超时"))
         assertTrue(AppUpdateChecker.friendlyError(RuntimeException("boom")).contains("boom"))
+    }
+
+    @Test
+    fun startupUpdateOnlyPromptsForNewerRelease() {
+        fun release(version: String) = AppRelease(
+            version = version.removePrefix("v"),
+            tag = "v${version.removePrefix("v")}",
+            name = null,
+            notes = null,
+            htmlUrl = "https://example.invalid/release",
+            publishedAt = null,
+            prerelease = false,
+        )
+
+        val newer = release("v3.2.0")
+        assertSame(newer, AppUpdateChecker.startupUpdate("3.1.1", newer))
+        assertNull(AppUpdateChecker.startupUpdate("3.2.0", newer))
+        assertNull(AppUpdateChecker.startupUpdate("3.3.0", newer))
+        assertNull(AppUpdateChecker.startupUpdate("3.1.1", release("dev")))
+        assertNull(AppUpdateChecker.startupUpdate("dev", newer))
+        assertNull(AppUpdateChecker.startupUpdate("3.1.1", null))
+    }
+
+    @Test
+    fun displayNotesStripsHtmlAndMarkdownForDialog() {
+        val raw = """
+            <!-- hidden -->
+            <p align="center"><img src="https://example.invalid/icon.png" width="140" /></p>
+            ## Root Toolbox v3.1.0
+            - **新增功能**：支持 [查看说明](https://example.invalid) 与 `auto`
+            > 提示
+        """.trimIndent()
+        val clean = AppUpdateChecker.displayNotes(raw)
+        assertFalse(clean.contains("<p"))
+        assertFalse(clean.contains("<img"))
+        assertFalse(clean.contains("<!--"))
+        assertFalse(clean.contains("**"))
+        assertFalse(clean.contains("##"))
+        assertFalse(clean.contains("```"))
+        assertTrue(clean.contains("Root Toolbox v3.1.0"))
+        assertTrue(clean.contains("• 新增功能：支持 查看说明 与 auto"))
+        assertTrue(clean.contains("提示"))
+        assertTrue(AppUpdateChecker.displayNotes("x".repeat(2000)).length <= 1801)
     }
 }

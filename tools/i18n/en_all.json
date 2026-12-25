@@ -1554,5 +1554,6 @@
  "两个模块家族同时启用": "Both module families are enabled",
  "Tricky Store 与 Oh My Keymint 同时启用会争抢密钥服务。请停用或卸载其中一个并重启设备；当前只有一个家族运行时，替换目标仍按它自动选择。": "Tricky Store and Oh My Keymint both compete for the keystore service. Disable or uninstall one and reboot. When only one family is running, the replace target still follows it automatically.",
  "两个家族同时启用时，请停用其中一个并重启设备。": "When both families are enabled, disable one and reboot the device.",
- "设备 RKP 自签发": "Device RKP self-signing"
+ "设备 RKP 自签发": "Device RKP self-signing",
+ "启动更新 启动时检查更新 检查更新 新版本 更新 升级 update release": "Update check Check for updates at launch New version Update Upgrade update release"
 }

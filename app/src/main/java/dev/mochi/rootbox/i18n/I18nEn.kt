@@ -497,6 +497,7 @@ object I18nEn {
         "含私钥，请勿分享。" to "Contains a private key. Do not share.",
         "含预配字段、证书链与哈希的纯文本" to "Plain text with provisioning fields, certificate chain and hashes",
         "启动时检测 自动检测 Root" to "launch check auto root",
+        "启动更新 启动时检查更新 检查更新 新版本 更新 升级 update release" to "Update check Check for updates at launch New version Update Upgrade update release",
         "启动检测 自动检测 Root" to "auto check root startup",
         "命令超时" to "Command timed out",
         "品牌" to "Brand",
@@ -614,10 +615,10 @@ object I18nEn {
         "崩溃报告已清除" to "Crash report cleared",
         "嵌套过深" to "Nesting too deep",
         "左" to "Left",
-        "左为当前设备，右为新密钥，差异高亮" to "Current device on the left, new keybox on the right; differences highlighted",
     )
 
     private fun part3(): Map<String, String> = mapOf(
+        "左为当前设备，右为新密钥，差异高亮" to "Current device on the left, new keybox on the right; differences highlighted",
         "左侧为当前设备 keybox，右侧为这份新密钥，逐项标出差异" to "Left is the current device keybox, right is this new keybox; differences are marked field by field",
         "左侧条目没有可下载文件，无法参与对比" to "The left entry has no downloadable file; cannot compare",
         "左侧读取失败：%s" to "Failed to read left side: %s",
@@ -917,10 +918,10 @@ object I18nEn {
         "替换目标" to "Replace target",
         "替换目标 写入 路径" to "target write path",
         "替换目标 路径 写入" to "target path write keybox",
-        "替换目标文件" to "Replacing target file",
     )
 
     private fun part4(): Map<String, String> = mapOf(
+        "替换目标文件" to "Replacing target file",
         "替换目标：" to "Replace target: ",
         "替换目标：%s" to "Replace target: %s",
         "最多选择两条，先取消一条" to "You can select at most two; deselect one first",
@@ -1220,10 +1221,10 @@ object I18nEn {
         "版本来自 GitHub Release，仅手动刷新；下载前建议刷新。" to "Versions come from GitHub Release and refresh manually; refresh before downloading.",
         "版本查询失败" to "Version query failed",
         "版本：%s (%s)" to "Version: %s (%s)",
-        "特征：%s" to "Traits: %s",
     )
 
     private fun part5(): Map<String, String> = mapOf(
+        "特征：%s" to "Traits: %s",
         "状态" to "Status",
         "状态未知" to "Unknown state",
         "状态：%s；三绿：%s（%s）" to "Status: %s; 3-green: %s (%s)",
@@ -1523,10 +1524,10 @@ object I18nEn {
         "重新查看欢迎页" to "Replay welcome tour",
         "重新检测" to "Check again",
         "重新检测一次；若仍失败，请核对替换的 keybox 是否完整，并在「密钥检测」页查看完整明细。" to "Check again; if it still fails, verify the replaced keybox is intact and view full details on the Key Attestation page.",
-        "重新请求 Root 授权" to "Request Root access again",
     )
 
     private fun part6(): Map<String, String> = mapOf(
+        "重新请求 Root 授权" to "Request Root access again",
         "重新读取" to "Read again",
         "重新读取应用列表" to "Reload app list",
         "重看引导与初始检测" to "Replay onboarding and initial check",

@@ -32,13 +32,9 @@ import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.BuildConfig
 import dev.mochi.rootbox.R
-import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiActivityIndicator
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
-import ui.feice.mochi.basic.MochiDialog
-import ui.feice.mochi.basic.MochiDialogAction
-import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.effect.content.MochiBlurText
 import ui.feice.mochi.icons.MochiLucideIcon
@@ -217,31 +213,11 @@ fun AboutScreen(
     }
 
     if (showUpdateDialog) {
-        val release = update.release
-        if (release != null) {
-            val notes = release.notes?.trim().orEmpty().ifBlank { T("本次更新包含体验优化与问题修复。") }
-            MochiDialog(
-                visible = true,
-                onDismissRequest = { showUpdateDialog = false },
-                title = tf("发现新版本 v%s", release.version),
-                message = buildString {
-                    if (release.publishedAt != null) {
-                        appendLine(tf("发布时间：%s", release.publishedAt.take(10)))
-                        appendLine()
-                    }
-                    append(notes.take(1800))
-                },
-                actions = persistentListOf(
-                    MochiDialogAction(T("稍后"), MochiDialogActionRole.Cancel) { showUpdateDialog = false },
-                    MochiDialogAction(
-                        label = T("前往下载"),
-                        role = MochiDialogActionRole.Primary,
-                        onClick = {
-                            showUpdateDialog = false
-                            open(release.htmlUrl)
-                        },
-                    ),
-                ),
+        update.release?.let { release ->
+            AppUpdateDialog(
+                release = release,
+                onDismiss = { showUpdateDialog = false },
+                onOpenRelease = { url -> open(url) },
             )
         }
     }

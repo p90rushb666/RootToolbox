@@ -1,6 +1,6 @@
 # 交接手册（Root 工具箱 / RootToolbox）
 
-> 最后更新：2026-12-25 · 适用分支：`main` · 最新发布：`v3.1.0`（commit `6394f06`，tag `v3.1.0`） · 本地待发布：`v3.1.1`（versionCode `24`，未推送）
+> 最后更新：2026-12-26 · 适用分支：`main` · 最新发布：`v3.1.0`（commit `6394f06`，tag `v3.1.0`） · 本地待发布：`v3.1.2`（versionCode `25`，未推送）
 > 接手 Agent 请先读本文件与 `AGENTS.md`、`docs/PITFALLS.md`，其余历史细节在 `.workbuddy/memory/`（本机）。
 
 ## 1. 当前状态
@@ -9,10 +9,10 @@
 - 最新已发布版本：**v3.1.0**（`versionName = "3.1.0"`，`versionCode = 23`），对应代码 commit `6394f06`，tag `v3.1.0`。
   - Release：`https://github.com/p90rushb666/RootToolbox/releases/tag/v3.1.0`；资产 `RootToolbox-3.1.0-release.apk`，11,923,796 字节，SHA-256 `25a2c6a5d2dba28692e26d71aa3e84b1dc13e4e013b8cc2999b9337469ed9466`
   - 上一个 Release：`v3.0.3`（commit `67bd088`，`RootToolbox-3.0.3-release.apk`，7,708,625 字节，SHA-256 `ea38e5c5d64c4292cbd6732a9bc29c80a8466032acddd9ae54782ce9e40de45e`）；更早 `v3.0.2`、`v3.0.0`、`v2.9.1` …（`v3.0.1` 从未发布）
-- **本地待发布 v3.1.1**（`versionName = "3.1.1"`，`versionCode = 24`；本地提交、未推送/未打 tag/未发 Release）：密钥模块页大卡片改为「方案 C2 · 双家族对照」，TS / OMK 各一列，展示安装、启用、运行证据和动态名称（AlwaysStrong / TrickyStoreOSS / TEESimulator-RS / Oh My Keymint / CustomMyKeymint；短标签 `OMK` / `CMK`）；替换目标改为按运行家族自动选择，首次不提示、只在与上次不同时提示，无法确认时保留原目标并提示；双家族同时启用/运行有弹窗警告 + 设置页常驻提示；RKP 自签发页精简为「开始按钮置顶、协议/覆盖、日志」，协议与权限收纳；mochi 相关依赖升至 **0.7.0**，根导航迁移到 `MochiNavDisplay` 的密封页面返回栈。性能：`ModuleLoadChecker.script` 中逐进程遍历 cmdline 改为 `grep -f` 预筛，实测 RootBoxA17 上检测脚本约 2.7s→0.02s；`RootChecker.detect` 合并为单次 su probe；首页进入页复用状态、倒计时拆成 1 秒小组件、Hero 骨架最短显示 520ms→220ms。验证：**135 项单测全过（21 套件）**、`lintRelease` **0 error**（38 warnings / 34 hints）、I18N PASS。交付文件：根目录 `RootToolbox-3.1.1-release.apk`，**12,005,712 字节**，SHA-256 `ee15b2783383a06767dacc8b1217e935f9993d6d3c641692bd7c9dd69a49ac88`。
+- **本地待发布 v3.1.2**（`versionName = "3.1.2"`，`versionCode = 25`；本地提交、未推送/未打 tag/未发 Release）：在 v3.1.1 基础上新增「冷启动自动检查更新」——应用进程启动后请求 GitHub 最新 Release，发现更高版本立即弹出更新说明（清理 Markdown/HTML），可前往下载或稍后处理；设置 → 通用可关闭。v3.1.1 内容一并包含：密钥模块页大卡片改为「方案 C2 · 双家族对照」，TS / OMK 各一列，展示安装、启用、运行证据和动态名称（AlwaysStrong / TrickyStoreOSS / TEESimulator-RS / Oh My Keymint / CustomMyKeymint；短标签 `OMK` / `CMK`）；替换目标改为按运行家族自动选择，首次不提示、只在与上次不同时提示，无法确认时保留原目标并提示；双家族同时启用/运行有弹窗警告 + 设置页常驻提示；RKP 自签发页精简为「开始按钮置顶、协议/覆盖、日志」，协议与权限收纳；mochi 相关依赖升至 **0.7.0**，根导航迁移到 `MochiNavDisplay` 的密封页面返回栈。性能：`ModuleLoadChecker.script` 中逐进程遍历 cmdline 改为 `grep -f` 预筛，实测 RootBoxA17 上检测脚本约 2.7s→0.02s；`RootChecker.detect` 合并为单次 su probe；首页进入页复用状态、倒计时拆成 1 秒小组件、Hero 骨架最短显示 520ms→220ms。验证：**137 项单测全过（21 套件）**、`lintRelease` **0 error**（38 warnings / 34 hints）、I18N PASS。交付文件：根目录 `RootToolbox-3.1.2-release.apk`，**12,006,716 字节**，SHA-256 `fc448e12483766e102eafdeb6722982cd87283142a3b6614635facd410274c4d`。验证记录：临时 3.0.0 构建在 RootBoxA17 冷启动 8s 内弹出「发现新版本 v3.1.0」并展示清理后的说明，点稍后关闭；设置搜索 `update` 显示开关，关闭后重启 10s 无弹窗；最终 3.1.2 包已安装、冷启动无崩溃。
 - 模拟器：RootBoxA17 目前通过独立 patched ramdisk 启动带 KernelSU（LKM，KernelSU v3.3.2）环境，未改 SDK 原始 `ramdisk.img`。带 KernelSU 启动命令见 `.workbuddy/rootbox-ksu/` 与 `docs/PITFALLS.md`（如未记录，以 `avd-ksu` 支持的 `-ramdisk` 路径为准）；正常从 Android Studio 冷启动仍是原厂无 Root。RootToolbox release 包已授予 KernelSU superuser。真实模块目录/进程场景仍需真机或安装对应模块后复验。
 - 迁移准备提交：`915f57f`（基于 `67bd088`，新增 `AGENTS.md`、`docs/HANDOFF.md`、`docs/PITFALLS.md`、`tools/i18n/`、`tools/release/` 等；已随 v3.1.0 发布推送到远端 main）。
-- CI 状态：`6394f06` 的 Unit tests 已 success（run #11）；v3.1.0 发布时测试数 **114 项**（20 个套件），`lintRelease` **0 error**（38 warnings / 33 hints，均为版本提示等非阻塞项）；v3.1.1 本地为 135 项 / 21 套件。
+- CI 状态：`6394f06` 的 Unit tests 已 success（run #11）；v3.1.0 发布时测试数 **114 项**（20 个套件），`lintRelease` **0 error**（38 warnings / 33 hints，均为版本提示等非阻塞项）；v3.1.2 本地为 137 项 / 21 套件。
 - 前一本地提交 `a4d9c89`（`versionName = "3.1.0"`，`versionCode = 22`）：统一设置页、首页卡片、列表与内嵌内容行的上下/左右内边距，设置通用三项及若干列表行去掉多余 leading 图标；首页、目录等描述文字放开换行，精简过长中英文文案。其改动保留在当前最终版本。
 - **v3.1.0 密钥检测补丁**：全新安装 / 清数据后没有缓存时，`RevocationStore.load` 改用 APK 内置的 Google 吊销列表快照兜底；缓存仍优先，内置快照是否过期也按 `fetchedAt` 的 24 小时阈值判断（过期只提示更新，不阻断检测），用户仍可手动联网更新。快照 `app/src/main/assets/revocation-status.json`：2026-12-24 20:25:50 +08 抓取，1824 条（`KEY_COMPROMISE` 1798 条、`SOFTWARE_FLAW` 26 条），资产 SHA-256 `1588916d555b56270a803914c2de0b81b60d774853b1326e709c177189f5cf73`；原始 Google 响应 SHA-256 `5c1372dbea87d09c5373e8f509c69ab3d2fe1af7c5ebd86563067454e67d45f4`。刷新脚本 `tools/revocation/update_bundled.py`，详见 `AGENTS.md`「内置吊销列表」。
 - 验证（2026-12-24）：单测 108 项全过（19 个套件），`lintRelease` 0 error（38 warnings / 32 hints），I18N PASS；APK 内快照与源文件逐字节一致。RootBoxA17 无 Root 模拟器用最终 APK 全新安装（先卸载再安装，清空应用数据并走完欢迎引导）后，首次密钥检测在约 3 秒内结束，不再长时间停留在「检测中」；由于 AVD 无法生成密钥，结果为 `ProviderException: Failed to generate key pair`，并非吊销列表缺失（英文设置页同时显示 `7 min ago · 1824 entries`，时间对应内置快照抓取时刻，证明读取的是内置数据而非临时联网结果）。内置快照解除了首次检测必须等待联网撤销列表的依赖，但无 Root AVD 仍不能产生真实认证结论；真机 Root/OMK 场景尚未在本轮回归。
@@ -146,12 +146,12 @@ python tools/release/verify_release.py --tag v3.0.4 --apk RootToolbox-3.0.4-rele
 - 密钥模块：
   - Tricky Store 目标 `/data/adb/tricky_store/keybox.xml`（root:root）
   - Oh My Keymint 目标 `/data/adb/omk/omkdata/keybox.xml`（真实文件 `/data/misc/keystore/omk/keybox.xml`，属主 keystore:keystore，omkdata 是指向目录的符号链接）
-  - 替换目标只保留这两个固定路径，自动跟随当前运行模块；两模块同时存在且 OMK 未运行时让用户选。
-- 检测约定：TS 官方/OSS、OMK 进程路径差异见 `ModuleLoadChecker.kt` 顶部注释；`TrickyStoreScanner.scan()` 的 OMKSTATE 同步按 cmdline 核对。改检测时务必保持两处对「谁在运行」的判断一致。
-- UI：mochi-compose 0.6.6；`ui/AppTheme.kt` 根节点套一次 `MochiTheme`；公共组件在 `ui/Common.kt`（`StatusPill`、`ExpiryGauge`、`StatusChip` 等）；主题风格 `AppearanceStyle`（MOCHI/NOTHING/IOS）。
+  - 替换目标只保留这两个固定路径，自动跟随当前运行模块；无法确认时保留旧目标，两家族同时启用/运行会在设置页和管理页告警并弹窗。
+- 检测约定：TS 官方/OSS、OMK 进程路径差异见 `ModuleLoadChecker.kt` 顶部注释；模块识别、启用状态与进程检测统一在 `ModuleLoadChecker.check/parseStatus`，`TrickyStoreScanner.scan(load)` 只负责读取文件路径候选，不再重复判断进程。改检测时务必更新单测。
+- UI：mochi-compose 0.7.0；`ui/AppTheme.kt` 根节点套一次 `MochiTheme`；公共组件在 `ui/Common.kt`（`StatusPill`、`ExpiryGauge`、`StatusChip` 等）；主题风格 `AppearanceStyle`（MOCHI/NOTHING/IOS）；根导航 `ui/RootToolboxApp.kt` 使用 `MochiNavDisplay` + 密封页面类返回栈。
 - 设置模型 `data/Settings.kt`（`AppSettings` + `SettingsStore`，SharedPreferences `root_toolbox_settings.xml`）；默认值改动需考虑老用户保留原值（例如 `scrollBlur` 默认 `false` 只影响全新安装）。
 - Keybox 在线索引与解析在 `data/KeyboxSources.kt`，网络封装在 `data/Http.kt`；模块下载索引在 `modules/index.json`（同时打包进 APK）。
-- 构建/依赖注意：mochi-compose 0.6.6 编译基线 Compose 1.10.3、项目用 1.10.6；AGP 8.13.2 + Gradle 8.14.3；Windows 中文路径下 `gradle.properties` 的 `-Dfile.encoding=GBK` 不能改回 UTF-8（见 PITFALLS §10）。
+- 构建/依赖注意：mochi-compose 0.7.0 编译基线 Compose 1.10.3、项目用 1.10.6；AGP 8.13.2 + Gradle 8.14.3；Windows 中文路径下 `gradle.properties` 的 `-Dfile.encoding=GBK` 不能改回 UTF-8（见 PITFALLS §10）。更新检查复用 `core/AppUpdate.kt` 的 `AppUpdateChecker`，`AppUpdateDialog` 是唯一弹窗实现；`Settings.autoCheckUpdate` 默认开启。
 
 ## 7. 用户协作偏好（务必遵守）
 

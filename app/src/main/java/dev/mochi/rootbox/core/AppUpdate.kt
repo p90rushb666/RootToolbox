@@ -63,6 +63,39 @@ object AppUpdateChecker {
         return cmp < 0
     }
 
+    /** 冷启动自动检查的弹窗判定：只返回确实比当前版本新的 Release；无更新或版本无法比较时为 null。 */
+    fun startupUpdate(currentVersion: String, release: AppRelease?): AppRelease? =
+        release?.takeIf { isNewer(currentVersion, it.version) }
+
+    /** 更新弹窗的纯文本摘要：去掉 Release 正文里的 HTML 标签与常见 Markdown 记号，避免把源码直接展示给用户。 */
+    fun displayNotes(raw: String?, maxChars: Int = 1800): String {
+        var text = raw.orEmpty().replace("\r\n", "\n").replace('\r', '\n')
+        text = text.replace(Regex("""(?is)<!--.*?-->"""), "")
+        text = text.replace(Regex("""(?is)<(script|style)[^>]*>.*?</\1>"""), "")
+        text = text.replace(Regex("""(?is)<img[^>]*>"""), "")
+        text = text.replace(Regex("""(?is)<br\s*/?>"""), "\n")
+        text = text.replace(Regex("""(?is)</(p|div|li|ul|ol|h[1-6]|details|summary)>"""), "\n")
+        text = text.replace(Regex("""(?is)<[^>]+>"""), "")
+        text = text
+            .replace("&nbsp;", " ")
+            .replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+        text = text.replace(Regex("""(?m)^\s{0,3}#{1,6}\s*"""), "")
+        text = text.replace(Regex("""\*\*(.+?)\*\*"""), "$1")
+        text = text.replace(Regex("""__(.+?)__"""), "$1")
+        text = text.replace(Regex("""`([^`]+)`"""), "$1")
+        text = text.replace(Regex("""```[A-Za-z0-9_-]*\n?"""), "")
+        text = text.replace(Regex("""!\[[^\]]*]\([^)]*\)"""), "")
+        text = text.replace(Regex("""\[([^\]]+)]\([^)]*\)"""), "$1")
+        text = text.replace(Regex("""(?m)^\s*>\s?"""), "")
+        text = text.replace(Regex("""(?m)^\s*[-*+]\s+"""), "• ")
+        text = text.replace(Regex("""\n{3,}"""), "\n\n").trim()
+        return if (text.length > maxChars) text.take(maxChars).trimEnd() + "…" else text
+    }
+
     /** 把网络/限流错误转成面向用户的提示。 */
     fun friendlyError(t: Throwable): String {
         val msg = t.message.orEmpty()

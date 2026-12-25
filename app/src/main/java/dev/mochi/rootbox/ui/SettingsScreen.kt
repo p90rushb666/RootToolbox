@@ -131,12 +131,13 @@ fun SettingsScreen(
     val timeoutHit = hit(T("检测超时 超时"))
     val revocationHit = hit(T("吊销列表 吊销 Google"))
     val autoRootHit = hit(T("启动检测 自动检测 Root"))
+    val autoUpdateHit = hit(T("启动更新 启动时检查更新 检查更新 新版本 更新 升级 update release"))
     val accessibilityHit = hit(T("无障碍 保活"))
     val languageHit = hit(T("语言 English 中文 language locale"))
     val aboutHit = hit(T("关于 版本 作者 许可 反馈 欢迎页 引导"))
     val keyboxGroupHit = targetHit || archivedHit || keepHit || reminderHit || cacheHit
     val securityGroupHit = credentialHit || secureHit || detailsHit || timeoutHit || revocationHit || autoRootHit || accessibilityHit
-    val generalGroupHit = languageHit || aboutHit
+    val generalGroupHit = languageHit || autoUpdateHit || aboutHit
     val anyHit = appearanceHit || keyboxGroupHit || securityGroupHit || generalGroupHit
 
     MochiLazyLargeTitleScaffold(
@@ -411,6 +412,15 @@ fun SettingsScreen(
 
         // ---- 通用：语言 / 欢迎页 / 关于 ----
         if (generalGroupHit) mochiListSection(key = "general", header = generalHeader) {
+            if (autoUpdateHit) row(key = "auto-update") {
+                MochiListRow(
+                    title = stringResource(R.string.settings_auto_check_update),
+                    subtitle = stringResource(R.string.settings_auto_check_update_desc),
+                    trailing = {
+                        MochiSwitch(settings.autoCheckUpdate, { viewModel.setAutoCheckUpdate(it) })
+                    },
+                )
+            }
             if (languageHit) row(key = "language-entry") {
                 MochiListRow(
                     title = stringResource(R.string.settings_language),
