@@ -1,6 +1,7 @@
 package dev.mochi.rootbox.ui
 
 import dev.mochi.rootbox.i18n.T
+import dev.mochi.rootbox.i18n.tf
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
@@ -29,12 +30,37 @@ fun TargetScreen(
     val scheme = MochiTheme.colorScheme
     val active = state.targetPath
     val load = state.moduleLoad
+    val tsName = load?.tsLabel ?: "Tricky Store"
+    val omkName = load?.omkShortLabel ?: "OMK"
+    val warning = when {
+        load == null -> null
+        load.bothEnabled -> T("两个家族同时启用时，请停用其中一个并重启设备。")
+        load.tsRunningWhileDisabled || load.omkRunningWhileDisabled -> load.detail
+        else -> null
+    }
 
     MochiLazyCompactTitleScaffold(
         title = T("替换目标"),
         subtitle = T("自动跟随当前密钥模块"),
         navigationIcon = navigationIcon,
     ) {
+        if (warning != null) {
+            mochiListSection(key = "target-warning") {
+                row(key = "warning") {
+                    MochiListRow(
+                        title = T("注意"),
+                        subtitle = warning,
+                        leading = {
+                            MochiLucideIcon(
+                                if (load?.bothEnabled == true) "triangle-exclamation-point" else "rotate-cw",
+                                tint = if (load?.bothEnabled == true) scheme.error else scheme.tertiary,
+                                size = 18.dp,
+                            )
+                        },
+                    )
+                }
+            }
+        }
         mochiListSection(
             key = "targets",
             header = T("写入位置"),
@@ -45,7 +71,7 @@ fun TargetScreen(
                 val installed = load?.tsInstalled ?: (state.scan?.module?.installed == true)
                 val running = load?.tsRunning == true
                 MochiListRow(
-                    title = "Tricky Store",
+                    title = tsName,
                     subtitle = TrickyStoreScanner.TS_TARGET,
                     value = when {
                         running -> T("运行中")
@@ -64,7 +90,7 @@ fun TargetScreen(
                     checked = selected,
                     onClick = {
                         viewModel.selectTarget(TrickyStoreScanner.TS_TARGET)
-                        showToast(T("已切换到 Tricky Store"))
+                        showToast(tf("已切换到 %s", tsName))
                     },
                 )
             }
@@ -73,7 +99,7 @@ fun TargetScreen(
                 val installed = load?.omkInstalled ?: (state.scan?.omk != null)
                 val running = load?.omkRunning == true
                 MochiListRow(
-                    title = "Oh My Keymint",
+                    title = omkName,
                     subtitle = TrickyStoreScanner.OMK_TARGET,
                     value = when {
                         running -> T("运行中")
@@ -92,7 +118,7 @@ fun TargetScreen(
                     checked = selected,
                     onClick = {
                         viewModel.selectTarget(TrickyStoreScanner.OMK_TARGET)
-                        showToast(T("已切换到 Oh My Keymint"))
+                        showToast(tf("已切换到 %s", omkName))
                     },
                 )
             }

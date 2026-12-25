@@ -167,4 +167,58 @@ class HealthCheckerTest {
         assertTrue(text.contains("Android：16"))
         assertTrue(!text.contains("PRIVATE KEY"))
     }
+
+    @Test
+    fun moduleLoadHealthyUsesActualVariantLabel() {
+        val load = ModuleLoadStatus(
+            tsInstalled = true,
+            tsEnabled = true,
+            tsRunning = true,
+            tsVersion = "v1.0.6.1",
+            tsVariant = ModuleVariant.ALWAYS_STRONG,
+            tsPrimary = KeyModuleRecord(
+                id = "tricky_store",
+                variant = ModuleVariant.ALWAYS_STRONG,
+                name = "AlwaysStrong",
+                activeDirExists = true,
+                activePropFound = true,
+            ),
+            headline = "运行中",
+            detail = "AlwaysStrong 正在接管密钥服务。",
+            checkedAt = now,
+        )
+        val item = HealthChecker.build(healthyInput().copy(moduleLoad = load)).items.first { it.id == "module" }
+        assertEquals(CheckTone.OK, item.tone)
+        assertTrue(item.summary.contains("AlwaysStrong"))
+        assertTrue(item.summary.contains("1.0.6.1"))
+    }
+
+    @Test
+    fun moduleLoadReportsConflictAndMissingInstall() {
+        val conflict = ModuleLoadStatus(
+            tsInstalled = true,
+            tsEnabled = true,
+            tsRunning = true,
+            omkInstalled = true,
+            omkEnabled = true,
+            omkRunning = true,
+            conflict = true,
+            headline = "运行冲突",
+            detail = "Tricky Store 与 Oh My Keymint 同时在运行，请只保留一个。",
+            checkedAt = now,
+        )
+        val conflictItem = HealthChecker.build(healthyInput().copy(moduleLoad = conflict)).items.first { it.id == "module" }
+        assertEquals(CheckTone.WARN, conflictItem.tone)
+        assertTrue(conflictItem.summary.contains("运行冲突"))
+        assertEquals("查看模块", conflictItem.actionLabel)
+
+        val none = ModuleLoadStatus(
+            headline = "未安装",
+            detail = "未检测到 Tricky Store 或 Oh My Keymint，也无法读取当前密钥服务状态。",
+            checkedAt = now,
+        )
+        val noneItem = HealthChecker.build(healthyInput().copy(moduleLoad = none)).items.first { it.id == "module" }
+        assertEquals(CheckTone.BAD, noneItem.tone)
+        assertEquals("去安装", noneItem.actionLabel)
+    }
 }

@@ -77,6 +77,7 @@ data class HealthInput(
     val root: RootInfo?,
     val rootChecking: Boolean = false,
     val scan: TrickyStoreScan? = null,
+    val moduleLoad: ModuleLoadStatus? = null,
     val currentMeta: KeyboxMeta? = null,
     val currentError: String? = null,
     val keyboxLoading: Boolean = false,
@@ -189,11 +190,67 @@ object HealthChecker {
 
     private fun moduleItem(input: HealthInput): HealthCheckItem {
         val scan = input.scan
+        val load = input.moduleLoad
         val ts = scan?.module
         val omk = scan?.omk
         val tsInstalled = ts?.installed == true
         val omkInstalled = omk != null
         val title = T("密钥模块")
+        if (load != null) {
+            val version = if (load.tsRunning) load.tsVersion else load.omkVersion
+            val activeLabel = if (load.tsRunning) load.tsLabel else load.omkLabel
+            val allInstalled = load.tsInstalled || load.omkInstalled
+            val active = load.tsRunning || load.omkRunning
+            val healthy = active && !load.conflict && !load.tsMultipleInstalled &&
+                !load.tsRunningWhileDisabled && !load.omkRunningWhileDisabled &&
+                !load.bothEnabled
+            return when {
+                load.headline == T("状态未知") -> HealthCheckItem(
+                    id = "module",
+                    title = title,
+                    tone = CheckTone.UNKNOWN,
+                    summary = load.headline,
+                    detail = load.detail,
+                    action = HealthAction.MODULE,
+                )
+                !allInstalled && !active -> HealthCheckItem(
+                    id = "module",
+                    title = title,
+                    tone = CheckTone.BAD,
+                    summary = T("未检测到 Tricky Store 或 Oh My Keymint"),
+                    detail = load.detail,
+                    action = HealthAction.MODULE,
+                    actionLabel = T("去安装"),
+                )
+                active -> HealthCheckItem(
+                    id = "module",
+                    title = title,
+                    tone = if (healthy) CheckTone.OK else CheckTone.WARN,
+                    summary = activeLabel + (version?.let { " $it" } ?: "") +
+                        if (healthy) T(" · 接管中") else " · " + load.headline,
+                    detail = if (healthy) null else load.detail,
+                    action = HealthAction.MODULE,
+                    actionLabel = if (healthy) null else T("查看模块"),
+                )
+                else -> {
+                    val (label, shownVersion) = when {
+                        load.tsEnabled -> load.tsLabel to load.tsVersion
+                        load.omkEnabled -> load.omkLabel to load.omkVersion
+                        load.tsInstalled -> load.tsLabel to load.tsVersion
+                        else -> load.omkLabel to load.omkVersion
+                    }
+                    HealthCheckItem(
+                        id = "module",
+                        title = title,
+                        tone = CheckTone.WARN,
+                        summary = label + (shownVersion?.let { " $it" } ?: "") + " · " + load.headline,
+                        detail = load.detail,
+                        action = HealthAction.MODULE,
+                        actionLabel = T("查看模块"),
+                    )
+                }
+            }
+        }
         return when {
             scan == null -> HealthCheckItem(
                 id = "module",

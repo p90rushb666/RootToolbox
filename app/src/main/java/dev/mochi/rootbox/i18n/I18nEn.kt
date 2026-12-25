@@ -39,7 +39,9 @@ object I18nEn {
         "%s · 尚未查询版本" to "%s · version not queried",
         "%s · 版本查询失败" to "%s · version query failed",
         "%s → %s（共 %s 天）" to "%s → %s (%s days)",
+        "%s 与 %s 同时在运行，请只保留一个并重启。" to "%s and %s are both running. Keep only one and reboot.",
         "%s 个" to "%s",
+        "%s 个 TS 类模块同时启用" to "%s TS-family modules are enabled at the same time.",
         "%s 个可更新" to "%s updates available",
         "%s 个备份，保留最近 %s 个" to "%s backups, keep latest %s",
         "%s 个文件，共 %s" to "%s files, %s total",
@@ -59,6 +61,8 @@ object I18nEn {
         "%s 张" to "%s",
         "%s 更新" to "Updated %s",
         "%s 条日志" to "%s log entries",
+        "%s 正在接管密钥服务。" to "%s is serving keystore requests.",
+        "%s 正在接管密钥服务；%s 也已启用，建议只保留一个并重启。" to "%s is serving keystore requests; %s is also enabled. Keep only one and reboot.",
         "%s 类，%s 个软件与模块" to "%s categories, %s apps & modules",
         "%s 运行中" to "%s running",
         "%s 需要人机验证，请用浏览器打开" to "%s requires human verification; open it in a browser",
@@ -168,9 +172,11 @@ object I18nEn {
         "Tricky Store / OMK 密钥管理" to "Tricky Store / OMK keys",
         "Tricky Store 与 OMK 同时存在，当前由 OMK 接管" to "Tricky Store and OMK are both present; OMK is currently handling it",
         "Tricky Store 与 Oh My Keymint 只能同时运行一个；改动模块或 keybox 后通常需要重启设备。" to "Only one of Tricky Store and Oh My Keymint can run at a time; changing modules or the keybox usually requires a reboot.",
+        "Tricky Store 与 Oh My Keymint 同时启用会争抢密钥服务。请停用或卸载其中一个并重启设备；当前只有一个家族运行时，替换目标仍按它自动选择。" to "Tricky Store and Oh My Keymint both compete for the keystore service. Disable or uninstall one and reboot. When only one family is running, the replace target still follows it automatically.",
         "Tricky Store 与 Oh My Keymint 同时在运行。两者都会改写 KeyMint，请停用或卸载其中一个模块后重启设备。" to "Tricky Store and Oh My Keymint are both running. Both modify KeyMint; disable or uninstall one module and reboot.",
         "Tricky Store 与 Oh My Keymint 同时在运行，请只保留一个并重启。" to "Tricky Store and Oh My Keymint are both running; keep only one and reboot.",
         "Tricky Store 与 Oh My Keymint 同时在运行，请只保留一个并重启设备。" to "Tricky Store and Oh My Keymint are both running. Keep only one and reboot.",
+        "Tricky Store 家族与 Oh My Keymint 家族都有运行中的进程。请先确认实际在接管密钥服务的模块，再在「替换目标」中手动选择；确认前不会自动更改替换目标。" to "Both the Tricky Store and Oh My Keymint families have running processes. Check which module is actually handling the key service, then choose manually under Replacement target. The target will not change automatically before you confirm.",
         "Tricky Store 正在接管密钥服务。" to "Tricky Store is handling the key service.",
         "Tricky Store 运行时目录" to "Tricky Store runtime directory",
         "Tricky Store%s 已安装，已自动写入它的 keybox.xml" to "Tricky Store%s is installed; its keybox.xml has been selected as the write target",
@@ -270,6 +276,8 @@ object I18nEn {
         "与当前设备对比" to "Compare with current device",
         "与替换前对比（仅本次会话）" to "Compared with before replacement (this session only)",
         "与来源索引一致" to "Matches source index",
+        "两个家族同时启用时，请停用其中一个并重启设备。" to "When both families are enabled, disable one and reboot the device.",
+        "两个模块家族同时启用" to "Both module families are enabled",
         "两份 keybox 逐项对比" to "Field-by-field keybox comparison",
         "两侧字段完全一致" to "Fields on both sides are identical",
         "中间证书" to "Intermediate certificate",
@@ -286,11 +294,13 @@ object I18nEn {
         "仅收藏" to "Favorites",
         "仅查看，不写入" to "View only; not writing",
         "仅残留配置" to "Residual config only",
+        "仅残留配置，模块未安装" to "Only residual configuration; module is not installed.",
         "仅部分设备支持，生成时需要联网。" to "Only some devices support this; internet is required.",
         "仅部分设备支持，生成时需要联网；失败不会修改现有密钥库。" to "Only some devices support this. Internet is required; failures leave the current keybox untouched.",
         "仅错误" to "Errors only",
         "仅错误与警告" to "Errors & warnings only",
         "仍存在：%s" to "Still present: %s",
+        "仍检测到残留运行进程" to "Residual running process still detected.",
         "从备份恢复" to "Restore from backup",
         "从备份恢复？" to "Restore from backup?",
         "从本地导入 keybox.xml" to "Import keybox.xml locally",
@@ -302,6 +312,9 @@ object I18nEn {
         "使用此路径" to "Use this path",
         "使用者" to "Subject",
         "使用设备 RKP 生成 keybox" to "Generate a keybox with device RKP",
+    )
+
+    private fun part2(): Map<String, String> = mapOf(
         "保存 keybox" to "Save keybox",
         "保存为 XML" to "Save as XML",
         "保存到 Download" to "Save to Download",
@@ -312,9 +325,6 @@ object I18nEn {
         "候选路径" to "Candidate paths",
         "充足" to "Plenty",
         "先备份，失败自动回滚。" to "Backs up first and rolls back on failure.",
-    )
-
-    private fun part2(): Map<String, String> = mapOf(
         "先看清运行环境" to "Know your environment first",
         "全开" to "All",
         "全部" to "All",
@@ -540,6 +550,7 @@ object I18nEn {
         "安全替换 keybox" to "Safe keybox replacement",
         "安全补丁" to "Security patch",
         "安装" to "Install",
+        "安装不完整" to "Incomplete install",
         "安装包" to "Package",
         "安装包缺少 Duck RKP 组件，无法自签发。" to "The Duck RKP component is missing from this build.",
         "安装预览" to "Install preview",
@@ -604,6 +615,9 @@ object I18nEn {
         "嵌套过深" to "Nesting too deep",
         "左" to "Left",
         "左为当前设备，右为新密钥，差异高亮" to "Current device on the left, new keybox on the right; differences highlighted",
+    )
+
+    private fun part3(): Map<String, String> = mapOf(
         "左侧为当前设备 keybox，右侧为这份新密钥，逐项标出差异" to "Left is the current device keybox, right is this new keybox; differences are marked field by field",
         "左侧条目没有可下载文件，无法参与对比" to "The left entry has no downloadable file; cannot compare",
         "左侧读取失败：%s" to "Failed to read left side: %s",
@@ -615,9 +629,6 @@ object I18nEn {
         "已下载：%s" to "Downloaded: %s",
         "已于 %s 过期" to "Expired on %s",
         "已于 %s 过期，建议尽快更换" to "Expired on %s; replace as soon as possible",
-    )
-
-    private fun part3(): Map<String, String> = mapOf(
         "已从 %s 回滚并回读校验，文件恢复为替换前的内容；原备份保留。" to "Rolled back from %s and verified by reading back; the file is restored to its pre-replacement content. The original backup is kept.",
         "已从备份恢复" to "Restored from backup",
         "已使用手动路径" to "Manual path in use",
@@ -635,6 +646,9 @@ object I18nEn {
         "已取消，未修改设备" to "Cancelled; device unchanged",
         "已吊销" to "Revoked",
         "已吊销：%s —— 命中%s，列表更新于 %s" to "Revoked: %s — matched %s; list updated at %s",
+        "已启用" to "Enabled",
+        "已启用 %s，但未检测到正在运行的 keymint daemon；可尝试重启设备并确认模块已启用。" to "%s is enabled, but no running keymint daemon was detected. Try rebooting and confirm the module is enabled.",
+        "已启用 %s，但未检测到运行中的密钥服务；可尝试重启设备。" to "%s is enabled, but no running keystore service was detected. Try rebooting.",
         "已处理 %s/%s" to "Processed %s/%s",
         "已复制 DeviceID" to "DeviceID copied",
         "已复制 SHA-256" to "SHA-256 copied",
@@ -669,6 +683,7 @@ object I18nEn {
         "已暂停" to "Paused",
         "已替换 %s 的 keybox" to "Replaced keybox for %s",
         "已有 %s 个备份（%s 个可恢复）" to "%s backups found (%s restorable)",
+        "已根据运行中的模块自动切换替换目标：%s" to "Replacement target switched automatically based on the running module: %s",
         "已检查 %s / %s" to "Checked %s / %s",
         "已比对" to "Compared",
         "已清理 %s 个，各目录保留最新 %s 个（共 %s 个）" to "Cleaned %s; kept the newest %s per directory (%s total)",
@@ -676,6 +691,7 @@ object I18nEn {
         "已清空 %s 个临时文件" to "Cleared %s temporary files",
         "已清空 %s 个文件" to "Cleared %s files",
         "已禁用" to "Disabled",
+        "已禁用或待卸载" to "Disabled or pending removal.",
         "已编译的应用记录会被清除，下次需要重新开始。" to "Records of compiled apps will be cleared; you'll need to start over next time.",
         "已获得 root shell" to "Root shell acquired",
         "已被 Google 吊销" to "Revoked by Google",
@@ -841,6 +857,7 @@ object I18nEn {
         "无法确认" to "Cannot confirm",
         "无法确认为有效密钥" to "Cannot confirm as a valid key",
         "无法确认吊销状态：到「密钥检测」页联网获取最新 Google 吊销列表后重新检测。" to "Cannot confirm revocation status. Fetch the latest Google revocation list online on the Key Attestation page and check again.",
+        "无法确认当前生效的模块家族，替换目标保持不变" to "Cannot confirm which module family is active. The replacement target is unchanged.",
         "无法确认当前由谁接管，请选择要写入的替换目标：" to "Cannot confirm which module is handling the key service; choose the replace target:",
         "无法确认目标状态" to "Cannot determine target state",
         "无法继续" to "Cannot continue",
@@ -901,6 +918,9 @@ object I18nEn {
         "替换目标 写入 路径" to "target write path",
         "替换目标 路径 写入" to "target path write keybox",
         "替换目标文件" to "Replacing target file",
+    )
+
+    private fun part4(): Map<String, String> = mapOf(
         "替换目标：" to "Replace target: ",
         "替换目标：%s" to "Replace target: %s",
         "最多选择两条，先取消一条" to "You can select at most two; deselect one first",
@@ -918,9 +938,6 @@ object I18nEn {
         "有效" to "Valid",
         "有效 · 到期 %s" to "Valid · expires %s",
         "有效 · 还剩 %s 天（%s 到期）" to "Valid · %s days left (expires %s)",
-    )
-
-    private fun part4(): Map<String, String> = mapOf(
         "有效性" to "Validity",
         "有效期" to "Validity",
         "有效期 %s → %s" to "Valid %s → %s",
@@ -934,6 +951,7 @@ object I18nEn {
         "未发现 Tricky Store 或 Oh My Keymint 模块。" to "No Tricky Store or Oh My Keymint module found.",
         "未发现 Tricky Store 或 Oh My Keymint，替换 keybox 可能不会生效" to "No Tricky Store or Oh My Keymint found; replacing the keybox may have no effect",
         "未发现 keybox.xml" to "No keybox.xml found",
+        "未发现受支持的密钥模块（Tricky Store / TEESimulator / Oh My Keymint 系列）。" to "No supported key modules found (Tricky Store / TEESimulator / Oh My Keymint family).",
         "未发现现有文件" to "No existing file found",
         "未命中吊销记录" to "No revocation match",
         "未命中吊销记录，但列表已过期（%s 天前更新），建议获取最新吊销列表" to "No revocation match, but the list is stale (updated %s days ago). Fetch the latest revocation list.",
@@ -946,6 +964,7 @@ object I18nEn {
         "未扫描" to "Not scanned",
         "未找到 su 命令，设备可能未 Root。" to "su command not found; the device may not be rooted.",
         "未找到 su，设备可能未 Root 或尚未授权" to "su not found; the device may not be rooted or access has not been granted",
+        "未找到模块目录" to "No module directory found.",
         "未找到签发者" to "Issuer not found",
         "未授予" to "Not granted",
         "未授予通知权限，到期提醒未开启" to "Notification permission not granted; expiry reminder stays off",
@@ -958,6 +977,7 @@ object I18nEn {
         "未检测到 Tricky Store 或 Oh My Keymint" to "No Tricky Store or Oh My Keymint detected",
         "未检测到模块目录" to "No module directory detected",
         "未检测到运行中的密钥服务" to "No key service running",
+        "未检测到运行中的相关进程" to "No running related process detected.",
         "未检测，点开开始" to "Not checked; tap to start",
         "未生效" to "Not yet valid",
         "未知" to "Unknown",
@@ -974,6 +994,7 @@ object I18nEn {
         "未获得 Root 权限，无法读取 /data/adb" to "Root access not granted; cannot read /data/adb",
         "未获得 Root 权限，无法读取 /data/adb/modules" to "Root access not granted; cannot read /data/adb/modules",
         "未获得 Root 权限，无法读取备份目录" to "Root access not granted; cannot read backup directories",
+        "未获得 Root 权限，无法读取模块与进程状态" to "Root access is not granted; cannot read module and process state.",
         "未记录" to "Not recorded",
         "未识别" to "Unrecognized",
         "未读取" to "Not read",
@@ -1044,6 +1065,16 @@ object I18nEn {
         "检测中" to "Checking",
         "检测中…" to "Checking…",
         "检测于 %s" to "Checked at %s",
+        "检测到 %s 与 %s 同时启用，但未检测到运行中的密钥服务；建议只保留一个并重启设备。" to "%s and %s are both enabled, but no running keystore service was detected. Keep only one and reboot.",
+        "检测到 %s 个 TS 类模块" to "Detected %s TS-family modules.",
+        "检测到 %s 个 TS 类模块同时启用；请只保留一个并重启设备。" to "Detected %s enabled TS-family modules. Keep only one and reboot.",
+        "检测到 %s 进程，但未检测到已启用的 %s 模块；请重启设备清理残留进程。" to "Detected a %s process, but no enabled %s module. Reboot to clear any leftover process.",
+        "检测到两个模块家族同时在运行" to "Two module families are running at the same time",
+        "检测到多个 TS 类模块（如 %s），建议只保留一个并重启设备。" to "Multiple TS-family modules detected (such as %s). Keep only one and reboot.",
+        "检测到模块目录但缺少有效的 module.prop，且未检测到运行中的密钥服务；请重新安装或清理残留目录。" to "A module directory exists but has no valid module.prop, and no running keystore service was detected. Reinstall it or remove the leftover directory.",
+        "检测到模块目录但缺少有效的 module.prop，无法确认模块已安装；请重新安装或清理残留目录。" to "A module directory exists but has no valid module.prop, so installation cannot be confirmed. Reinstall it or remove the leftover directory.",
+        "检测到运行中的 %s 进程" to "Running %s process detected.",
+        "检测到运行中的相关进程" to "Running related process detected.",
         "检测到运行冲突" to "Running conflict detected",
         "检测在本机完成" to "Checks run on this device",
         "检测时间：%s" to "Checked at: %s",
@@ -1052,12 +1083,15 @@ object I18nEn {
         "模块" to "Modules",
         "模块&软件下载" to "Modules & apps",
         "模块与当前 keybox" to "Modules & current keybox",
+        "模块安装不完整" to "Module installation is incomplete",
         "模块安装目录" to "Module install directory",
+        "模块已启用" to "Module is enabled.",
         "模块已禁用" to "Module disabled",
         "模块更新" to "Module updates",
         "模块未安装，仅残留配置目录" to "Module not installed; only a config directory remains",
         "模块未提供 updateJson，无法自动检查更新" to "Module did not provide updateJson; cannot check for updates automatically",
         "模块状态、备份与替换目标" to "Module status, backups and replace target",
+        "模块目录与 module.prop 存在" to "Module directory and module.prop are present.",
         "模块索引可能已更新" to "The module index may have been updated",
         "模块索引可能已更新，返回刷新后再试。" to "The module index may have been updated; go back, refresh and try again.",
         "模块：%s" to "Module: %s",
@@ -1187,6 +1221,9 @@ object I18nEn {
         "版本查询失败" to "Version query failed",
         "版本：%s (%s)" to "Version: %s (%s)",
         "特征：%s" to "Traits: %s",
+    )
+
+    private fun part5(): Map<String, String> = mapOf(
         "状态" to "Status",
         "状态未知" to "Unknown state",
         "状态：%s；三绿：%s（%s）" to "Status: %s; 3-green: %s (%s)",
@@ -1200,6 +1237,7 @@ object I18nEn {
         "界面基于 mochi-compose；检测参考 KeyAttestation；RKP 签发来自 Duck ToolBox；许可见各项目仓库。" to "UI built with mochi-compose; attestation based on KeyAttestation; RKP signing by Duck ToolBox; see each project for licenses.",
         "界面基于 mochi-compose；检测参考 KeyAttestation；许可见各项目仓库。" to "UI built with mochi-compose; attestation based on KeyAttestation; see each repo for licenses.",
         "界面语言" to "Display language",
+        "目录存在，但缺少有效的 module.prop" to "Directory exists, but no valid module.prop is present.",
         "目标目录不可写" to "Target directory is not writable",
         "目标符号链接不可写" to "Target symlink is not writable",
         "目标符号链接层级过深" to "Target symlink is nested too deeply",
@@ -1221,9 +1259,6 @@ object I18nEn {
         "禁止截屏 截屏 录屏" to "secure screen screenshot recording",
         "禁止截屏 截屏 录屏 截图" to "screenshot block screen recording capture",
         "离线使用内置索引；版本信息仅手动刷新，缓存 6 小时。" to "Offline uses the built-in index; versions refresh manually and cache for 6 h.",
-    )
-
-    private fun part5(): Map<String, String> = mapOf(
         "离线缓存 缓存 清理" to "offline cache clear",
         "离线缓存已经是空的" to "Offline cache is already empty",
         "私钥与证书不匹配：写入后 Tricky Store 无法使用这份 keybox" to "Private key and certificate do not match: Tricky Store will not be able to use this keybox.",
@@ -1340,6 +1375,7 @@ object I18nEn {
         "设备 ID：%s" to "Device ID: %s",
         "设备 RKP 签发组件来自 Duck ToolBox（MIT）。" to "Device RKP signing component from Duck ToolBox (MIT).",
         "设备 RKP 签发组件（MIT）" to "Device RKP signing component (MIT)",
+        "设备 RKP 自签发" to "Device RKP self-signing",
         "设备上报丢失：%s" to "Device-reported lost: %s",
         "设备上的现有文件" to "Existing file on device",
         "设备凭据 凭据 锁屏 PIN 生物识别 校验" to "credential lock screen PIN biometric verify",
@@ -1488,6 +1524,9 @@ object I18nEn {
         "重新检测" to "Check again",
         "重新检测一次；若仍失败，请核对替换的 keybox 是否完整，并在「密钥检测」页查看完整明细。" to "Check again; if it still fails, verify the replaced keybox is intact and view full details on the Key Attestation page.",
         "重新请求 Root 授权" to "Request Root access again",
+    )
+
+    private fun part6(): Map<String, String> = mapOf(
         "重新读取" to "Read again",
         "重新读取应用列表" to "Reload app list",
         "重看引导与初始检测" to "Replay onboarding and initial check",
@@ -1524,9 +1563,6 @@ object I18nEn {
         "高亮底色表示两侧不同；左列为" to "Highlighted rows differ between sides; left column is ",
         "鸣谢" to "Credits",
         "默认" to "Default",
-    )
-
-    private fun part6(): Map<String, String> = mapOf(
         "默认只保存在内存、不写入 /data/adb；点上方「保存到 Download」可另存一份到公共下载目录。" to "By default it stays in memory and is not written to /data/adb; tap Save to Download above to save a copy to the public Download directory.",
         "默认只存内存，不写入 /data/adb；可另存到 Download。" to "Kept in memory only, not written to /data/adb; can be saved to Download.",
         "默认排序" to "Default",

@@ -2,6 +2,7 @@ package dev.mochi.rootbox.data
 
 import android.content.Context
 import androidx.core.content.edit
+import dev.mochi.rootbox.core.ModuleFamily
 
 /** 设置里可选的提前提醒天数，与 core/KeyboxExpiryPlanner.ALLOWED_DAYS 保持一致。 */
 private val allowedReminderDays = setOf(30, 14, 7, 3, 1)
@@ -50,6 +51,8 @@ data class AppSettings(
     val showArchivedByDefault: Boolean = false,
     /** Last confirmed keybox.xml path; reused on the next launch instead of asking again. */
     val savedTarget: String? = null,
+    /** 上次自动判定为「生效」的模块家族；仅用于判断本次家族变化时是否提醒，不参与控制谁生效。 */
+    val lastRunningFamily: ModuleFamily? = null,
     /** How many `.bak` files the backup centre keeps when pruning. */
     val keepBackups: Int = 5,
     /** Ask for the device credential (PIN / pattern / biometric) right before writing. */
@@ -124,6 +127,10 @@ class SettingsStore(context: Context) {
         autoCheckRoot = safe(true) { prefs.getBoolean(KEY_AUTO_ROOT, true) },
         showArchivedByDefault = safe(false) { prefs.getBoolean(KEY_ARCHIVED, false) },
         savedTarget = safe(null) { prefs.getString(KEY_TARGET, null)?.takeIf { it.isNotBlank() } },
+        lastRunningFamily = safe(null) {
+            val name = prefs.getString(KEY_LAST_RUNNING_FAMILY, null)
+            ModuleFamily.entries.firstOrNull { it.name == name }
+        },
         keepBackups = safe(5) { prefs.getInt(KEY_KEEP_BACKUPS, 5).coerceIn(1, 50) },
         requireCredential = safe(false) { prefs.getBoolean(KEY_REQUIRE_CREDENTIAL, false) },
         attestationShowDetails = safe(true) { prefs.getBoolean(KEY_ATTEST_DETAILS, true) },
@@ -183,6 +190,7 @@ class SettingsStore(context: Context) {
             putBoolean(KEY_AUTO_ROOT, settings.autoCheckRoot)
             putBoolean(KEY_ARCHIVED, settings.showArchivedByDefault)
             putString(KEY_TARGET, settings.savedTarget)
+            putString(KEY_LAST_RUNNING_FAMILY, settings.lastRunningFamily?.name)
             putInt(KEY_KEEP_BACKUPS, settings.keepBackups)
             putBoolean(KEY_REQUIRE_CREDENTIAL, settings.requireCredential)
             putBoolean(KEY_ATTEST_DETAILS, settings.attestationShowDetails)
@@ -209,6 +217,7 @@ class SettingsStore(context: Context) {
         const val KEY_AUTO_ROOT = "auto_check_root"
         const val KEY_ARCHIVED = "show_archived"
         const val KEY_TARGET = "saved_target"
+        const val KEY_LAST_RUNNING_FAMILY = "last_running_family"
         const val KEY_KEEP_BACKUPS = "keep_backups"
         const val KEY_REQUIRE_CREDENTIAL = "require_credential"
         const val KEY_ATTEST_DETAILS = "attestation_show_details"

@@ -250,8 +250,8 @@ fun HomeScreen(
                     // 两种密钥模块都支持：只装 OMK 的用户也要看到「已识别」，不能显示成 Tricky Store 未安装。
                     title = when {
                         module?.installed == true && state.scan?.omk != null -> "TS + OMK"
-                        module?.installed == true -> "Tricky Store"
-                        state.scan?.omk != null -> "Oh My Keymint"
+                        module?.installed == true -> state.moduleLoad?.tsLabel ?: "Tricky Store"
+        state.scan?.omk != null -> state.moduleLoad?.omkShortLabel ?: "OMK"
                         else -> T("密钥模块")
                     },
                     summary = when {

@@ -1,6 +1,6 @@
 # 交接手册（Root 工具箱 / RootToolbox）
 
-> 最后更新：2026-12-24 · 适用分支：`main` · 最新发布：`v3.1.0`（commit `6394f06`，tag `v3.1.0`）
+> 最后更新：2026-12-25 · 适用分支：`main` · 最新发布：`v3.1.0`（commit `6394f06`，tag `v3.1.0`） · 本地待发布：`v3.1.1`（versionCode `24`，未推送）
 > 接手 Agent 请先读本文件与 `AGENTS.md`、`docs/PITFALLS.md`，其余历史细节在 `.workbuddy/memory/`（本机）。
 
 ## 1. 当前状态
@@ -9,8 +9,10 @@
 - 最新已发布版本：**v3.1.0**（`versionName = "3.1.0"`，`versionCode = 23`），对应代码 commit `6394f06`，tag `v3.1.0`。
   - Release：`https://github.com/p90rushb666/RootToolbox/releases/tag/v3.1.0`；资产 `RootToolbox-3.1.0-release.apk`，11,923,796 字节，SHA-256 `25a2c6a5d2dba28692e26d71aa3e84b1dc13e4e013b8cc2999b9337469ed9466`
   - 上一个 Release：`v3.0.3`（commit `67bd088`，`RootToolbox-3.0.3-release.apk`，7,708,625 字节，SHA-256 `ea38e5c5d64c4292cbd6732a9bc29c80a8466032acddd9ae54782ce9e40de45e`）；更早 `v3.0.2`、`v3.0.0`、`v2.9.1` …（`v3.0.1` 从未发布）
+- **本地待发布 v3.1.1**（`versionName = "3.1.1"`，`versionCode = 24`；本地提交、未推送/未打 tag/未发 Release）：密钥模块页大卡片改为「方案 C2 · 双家族对照」，TS / OMK 各一列，展示安装、启用、运行证据和动态名称（AlwaysStrong / TrickyStoreOSS / TEESimulator-RS / Oh My Keymint / CustomMyKeymint；短标签 `OMK` / `CMK`）；替换目标改为按运行家族自动选择，首次不提示、只在与上次不同时提示，无法确认时保留原目标并提示；双家族同时启用/运行有弹窗警告 + 设置页常驻提示；RKP 自签发页精简为「开始按钮置顶、协议/覆盖、日志」，协议与权限收纳；mochi 相关依赖升至 **0.7.0**，根导航迁移到 `MochiNavDisplay` 的密封页面返回栈。验证：**135 项单测全过（21 套件）**、`lintRelease` **0 error**（38 warnings / 34 hints）、I18N PASS。交付文件：根目录 `RootToolbox-3.1.1-release.apk`，**12,005,712 字节**，SHA-256 `5f1749c540a35971f5483efc6bb59217bedf7b8e30da9526b3251562c5197d32`。
+- 模拟器：RootBoxA17 目前通过独立 patched ramdisk 启动带 KernelSU（LKM，KernelSU v3.3.2）环境，未改 SDK 原始 `ramdisk.img`。带 KernelSU 启动命令见 `.workbuddy/rootbox-ksu/` 与 `docs/PITFALLS.md`（如未记录，以 `avd-ksu` 支持的 `-ramdisk` 路径为准）；正常从 Android Studio 冷启动仍是原厂无 Root。RootToolbox release 包已授予 KernelSU superuser。真实模块目录/进程场景仍需真机或安装对应模块后复验。
 - 迁移准备提交：`915f57f`（基于 `67bd088`，新增 `AGENTS.md`、`docs/HANDOFF.md`、`docs/PITFALLS.md`、`tools/i18n/`、`tools/release/` 等；已随 v3.1.0 发布推送到远端 main）。
-- CI 状态：`6394f06` 的 Unit tests 已 success（run #11）；当前本地测试数 **114 项**（20 个套件），`lintRelease` **0 error**（38 warnings / 33 hints，均为版本提示等非阻塞项）。
+- CI 状态：`6394f06` 的 Unit tests 已 success（run #11）；v3.1.0 发布时测试数 **114 项**（20 个套件），`lintRelease` **0 error**（38 warnings / 33 hints，均为版本提示等非阻塞项）；v3.1.1 本地为 135 项 / 21 套件。
 - 前一本地提交 `a4d9c89`（`versionName = "3.1.0"`，`versionCode = 22`）：统一设置页、首页卡片、列表与内嵌内容行的上下/左右内边距，设置通用三项及若干列表行去掉多余 leading 图标；首页、目录等描述文字放开换行，精简过长中英文文案。其改动保留在当前最终版本。
 - **v3.1.0 密钥检测补丁**：全新安装 / 清数据后没有缓存时，`RevocationStore.load` 改用 APK 内置的 Google 吊销列表快照兜底；缓存仍优先，内置快照是否过期也按 `fetchedAt` 的 24 小时阈值判断（过期只提示更新，不阻断检测），用户仍可手动联网更新。快照 `app/src/main/assets/revocation-status.json`：2026-12-24 20:25:50 +08 抓取，1824 条（`KEY_COMPROMISE` 1798 条、`SOFTWARE_FLAW` 26 条），资产 SHA-256 `1588916d555b56270a803914c2de0b81b60d774853b1326e709c177189f5cf73`；原始 Google 响应 SHA-256 `5c1372dbea87d09c5373e8f509c69ab3d2fe1af7c5ebd86563067454e67d45f4`。刷新脚本 `tools/revocation/update_bundled.py`，详见 `AGENTS.md`「内置吊销列表」。
 - 验证（2026-12-24）：单测 108 项全过（19 个套件），`lintRelease` 0 error（38 warnings / 32 hints），I18N PASS；APK 内快照与源文件逐字节一致。RootBoxA17 无 Root 模拟器用最终 APK 全新安装（先卸载再安装，清空应用数据并走完欢迎引导）后，首次密钥检测在约 3 秒内结束，不再长时间停留在「检测中」；由于 AVD 无法生成密钥，结果为 `ProviderException: Failed to generate key pair`，并非吊销列表缺失（英文设置页同时显示 `7 min ago · 1824 entries`，时间对应内置快照抓取时刻，证明读取的是内置数据而非临时联网结果）。内置快照解除了首次检测必须等待联网撤销列表的依赖，但无 Root AVD 仍不能产生真实认证结论；真机 Root/OMK 场景尚未在本轮回归。
@@ -58,14 +60,13 @@ export ANDROID_HOME="C:/Users/<you>/AppData/Local/Android/Sdk"
 ./gradlew :app:testDebugUnitTest :app:lintRelease :app:assembleRelease --console=plain
 ```
 
-- 依赖：Compose 1.10.6、mochi-compose / mochi-icons / mochi-ios / mochi-nothing 0.6.6、AGP 8.13.2、Kotlin 2.3.21。**不要单独升级 Compose 1.12**（需 AGP 9.1 / compileSdk 37）。
+- 依赖：Compose 1.10.6、mochi-compose / mochi-icons / mochi-ios / mochi-nothing 0.7.0、AGP 8.13.2、Kotlin 2.3.21。**不要单独升级 Compose 1.12**（需 AGP 9.1 / compileSdk 37）。
 - 项目内 `gradle/verification-metadata.xml` 锁了全部依赖哈希；改依赖/AGP 要同步更新（含 CI 用的 Linux `aapt2` jar 条目），否则 GitHub Actions 会报依赖校验失败。可用 `./gradlew --write-verification-metadata sha256 ...` 生成后对比，不要把无关条目删掉。
 - **本机（WorkBuddy 环境）特殊项**：
   - `~/.gradle/init.gradle` 把仓库镜像换成了阿里云（`repo1.maven.org` 慢）。本机升级 mochi 0.6.6 时曾临时 `mv ~/.gradle/init.gradle ~/.gradle/init.gradle.tmpbak` 并用 `-I .workbuddy/tmp/central-first.gradle`（本地 m2repo 优先）。换机器后默认仓库即可（CI 已证明 Maven Central 能解析全部依赖），一般不需要这套。
   - 访问 github.com 直连不稳，命令前加代理：
     `export HTTPS_PROXY=http://<LOCAL_PROXY> HTTP_PROXY=http://<LOCAL_PROXY>`
-  - Android 模拟器 AVD：`RootBoxA17`（Android 17，1080×2400 420dpi，**无 Root**）。启动：
-    `"<USER_HOME>/AppData/Local/Android/Sdk/emulator/emulator.exe" -avd RootBoxA17 -no-snapshot-load -no-boot-anim -no-audio -no-window -gpu swiftshader_indirect`
+  - Android 模拟器 AVD：`RootBoxA17`（Android 17，x86_64，1080×2400 420dpi）。原厂 ramdisk 无 Root；带 KernelSU 验证时用 `.workbuddy/rootbox-ksu/` 生成的 patched ramdisk，在启动命令里加 `-ramdisk <USER_HOME>/.android/rootbox-ksu/ramdisk-patched.img`（模拟器已关闭时）并用 `-no-window -no-snapshot-load -gpu swiftshader_indirect`。窗口模式崩溃时加 `-feature -Vulkan` 规避 Chromium/Vulkan AVX 问题。
     （后台跑，用 `adb -s emulator-5554 shell getprop sys.boot_completed` 等 `1`；adb 在 `<ADB_PATH>`，与 SDK 的 platform-tools 二选一）
   - 真机：测试真机（序列号 `<DEVICE_SERIAL>`，1440×3200 120Hz Android 17，带 Root/OMK）之前用过，是否在线看 `adb devices`。Root 相关真实检测（OMK/TS 运行中）需要真机。
 

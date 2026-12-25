@@ -14,10 +14,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -56,6 +60,9 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ui.feice.mochi.basic.MochiEmptyState
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.basic.MochiTabBarDefaults
 import ui.feice.mochi.basic.MochiTabItem
 import ui.feice.mochi.basic.MochiToastHost
@@ -69,9 +76,8 @@ import ui.feice.mochi.icons.MochiLucide
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.navigation.MochiBackButton
 import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
-import ui.feice.mochi.navigation.MochiNavHost
+import ui.feice.mochi.navigation.MochiNavDisplay
 import ui.feice.mochi.navigation.MochiTabScaffold
-import ui.feice.mochi.navigation.rememberMochiNavigator
 import ui.feice.mochi.navigation.rememberMochiTabScaffoldState
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import ui.feice.mochi.theme.DefaultKeyColor
@@ -113,6 +119,112 @@ private const val SourceModuleUpdates = "home/module-updates"
 private const val SourceModuleCatalog = "home/module-catalog"
 private const val SourceDexopt = "home/dexopt"
 private const val SourceDexoptStatus = "home/dexopt-status"
+
+/** 三个标签页共用的类型化页面；route 只用于保存恢复、标题历史与稳定 contentKey。 */
+private sealed interface AppPage {
+    val route: String
+    val source: String? get() = null
+
+    data object Home : AppPage { override val route get() = RouteHome }
+    data object Keys : AppPage { override val route get() = RouteKeys }
+    data object Settings : AppPage { override val route get() = RouteSettings }
+    data object Preview : AppPage { override val route get() = RoutePreview }
+    data object Target : AppPage { override val route get() = RouteTarget }
+    data object Backup : AppPage { override val route get() = RouteBackup }
+    data object About : AppPage { override val route get() = RouteAbout }
+    data object Appearance : AppPage { override val route get() = RouteAppearance }
+    data object ModuleDownloads : AppPage { override val route get() = RouteModuleDownloads }
+
+    data class Environment(override val source: String? = null) : AppPage {
+        override val route get() = RouteEnvironment
+    }
+    data class Health(override val source: String? = null) : AppPage {
+        override val route get() = RouteHealth
+    }
+    data class Module(override val source: String? = null) : AppPage {
+        override val route get() = RouteModule
+    }
+    data class Diagnostics(override val source: String? = null) : AppPage {
+        override val route get() = RouteDiagnostics
+    }
+    data class Attestation(override val source: String? = null) : AppPage {
+        override val route get() = RouteAttestation
+    }
+    data class Rkp(override val source: String? = null) : AppPage {
+        override val route get() = RouteRkp
+    }
+    data class ModuleUpdates(override val source: String? = null) : AppPage {
+        override val route get() = RouteModuleUpdates
+    }
+    data class ModuleCatalog(override val source: String? = null) : AppPage {
+        override val route get() = RouteModuleCatalog
+    }
+    data class Dexopt(override val source: String? = null) : AppPage {
+        override val route get() = RouteDexopt
+    }
+    data class ModuleCategory(val id: String) : AppPage {
+        override val route get() = "$RouteModuleCategory:$id"
+    }
+    data class ModuleDetail(val id: String) : AppPage {
+        override val route get() = "$RouteModuleDetail:$id"
+    }
+    data class KeyboxDetail(val uid: String) : AppPage {
+        override val route get() = "$RouteKeyboxDetail:$uid"
+    }
+    data class KeyboxCompare(val firstUid: String, val secondUid: String) : AppPage {
+        override val route get() = "$RouteKeyboxCompare:$firstUid|$secondUid"
+    }
+    data class KeyboxCompareDevice(val uid: String) : AppPage {
+        override val route get() = "$RouteKeyboxCompareDevice:$uid"
+    }
+}
+
+/** 记住每个标签页的返回栈；进程重建后按 route 还原，无法解析的旧页面直接丢弃。 */
+@Composable
+private fun rememberPageStack(root: AppPage): SnapshotStateList<AppPage> = rememberSaveable(
+    saver = listSaver<SnapshotStateList<AppPage>, String>(
+        save = { stack -> stack.map { it.route } },
+        restore = { routes ->
+            val restored = routes.mapNotNull(::pageFromRoute)
+            mutableStateListOf<AppPage>().also { list ->
+                list.addAll(restored.ifEmpty { listOf(root) })
+            }
+        },
+    ),
+) {
+    mutableStateListOf(root)
+}
+
+private fun pageFromRoute(route: String): AppPage? = when {
+    route == RouteHome -> AppPage.Home
+    route == RouteKeys -> AppPage.Keys
+    route == RouteSettings -> AppPage.Settings
+    route == RouteEnvironment -> AppPage.Environment()
+    route == RouteHealth -> AppPage.Health()
+    route == RouteModule -> AppPage.Module()
+    route == RouteDiagnostics -> AppPage.Diagnostics()
+    route == RouteAttestation -> AppPage.Attestation()
+    route == RouteRkp -> AppPage.Rkp()
+    route == RouteModuleUpdates -> AppPage.ModuleUpdates()
+    route == RouteModuleCatalog -> AppPage.ModuleCatalog()
+    route == RouteModuleDownloads -> AppPage.ModuleDownloads
+    route == RouteDexopt -> AppPage.Dexopt()
+    route == RoutePreview -> AppPage.Preview
+    route == RouteTarget -> AppPage.Target
+    route == RouteBackup -> AppPage.Backup
+    route == RouteAbout -> AppPage.About
+    route == RouteAppearance -> AppPage.Appearance
+    route.startsWith("$RouteModuleCategory:") -> AppPage.ModuleCategory(route.substringAfter(':'))
+    route.startsWith("$RouteModuleDetail:") -> AppPage.ModuleDetail(route.substringAfter(':'))
+    route.startsWith("$RouteKeyboxDetail:") -> AppPage.KeyboxDetail(route.substringAfter(':'))
+    route.startsWith("$RouteKeyboxCompareDevice:") ->
+        AppPage.KeyboxCompareDevice(route.substringAfter(':'))
+    route.startsWith("$RouteKeyboxCompare:") -> {
+        val ids = route.substringAfter(':').split('|')
+        if (ids.size == 2 && ids.all { it.isNotEmpty() }) AppPage.KeyboxCompare(ids[0], ids[1]) else null
+    }
+    else -> null
+}
 
 @Composable
 fun RootToolboxApp(viewModel: AppViewModel, requestedTab: MutableIntState? = null) {
@@ -209,6 +321,28 @@ fun RootToolboxApp(viewModel: AppViewModel, requestedTab: MutableIntState? = nul
                 toast.show(message)
                 viewModel.consumeMessage()
             }
+        }
+        val targetAlert = state.targetAlert
+        if (targetAlert != null) {
+            MochiDialog(
+                visible = true,
+                onDismissRequest = { viewModel.consumeTargetAlert() },
+                title = when (targetAlert) {
+                    TargetAlert.CONFLICT -> T("检测到两个模块家族同时在运行")
+                    TargetAlert.DUAL_ENABLED -> T("两个模块家族同时启用")
+                },
+                message = when (targetAlert) {
+                    TargetAlert.CONFLICT -> T("Tricky Store 家族与 Oh My Keymint 家族都有运行中的进程。请先确认实际在接管密钥服务的模块，再在「替换目标」中手动选择；确认前不会自动更改替换目标。")
+                    TargetAlert.DUAL_ENABLED -> T("Tricky Store 与 Oh My Keymint 同时启用会争抢密钥服务。请停用或卸载其中一个并重启设备；当前只有一个家族运行时，替换目标仍按它自动选择。")
+                },
+                actions = persistentListOf(
+                    MochiDialogAction(
+                        label = T("知道了"),
+                        role = MochiDialogActionRole.Primary,
+                        onClick = { viewModel.consumeTargetAlert() },
+                    ),
+                ),
+            )
         }
 
         // 刻意不监听 ON_RESUME：按需求，切换后台再回来不重新检测 Root / 密钥，
@@ -310,29 +444,38 @@ private fun HomeTab(
     showToast: (String) -> Unit,
     onOpenTab: (Int) -> Unit = {},
 ) {
-    val nav = rememberMochiNavigator(RouteHome)
-    MochiNavHost(nav, Modifier.fillMaxSize(), predictiveBack = settings.predictiveBack) { route ->
+    val stack = rememberPageStack(AppPage.Home)
+    val push: (AppPage) -> Unit = { stack.add(it) }
+    val pop: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    MochiNavDisplay(
+        backStack = stack,
+        onBack = pop,
+        modifier = Modifier.fillMaxSize(),
+        contentKey = { it.route },
+        source = { it.source },
+        predictiveBack = settings.predictiveBack,
+    ) { page ->
         val back: @Composable () -> Unit = { MochiBackButton(history = ::titleFor) }
-        when (route) {
-            RouteHome -> HomeScreen(
+        when (page) {
+            AppPage.Home -> HomeScreen(
                 state = state,
                 settings = settings,
                 viewModel = viewModel,
-                onOpenEnvironment = { nav.push(RouteEnvironment, from = SourceEnvironment) },
-                onOpenModule = { nav.push(RouteModule, from = SourceModule) },
-                onOpenDiagnostics = { nav.push(RouteDiagnostics, from = SourceDiagnostics) },
-                onOpenAttestation = { nav.push(RouteAttestation, from = SourceAttestation) },
-                onOpenRkp = { nav.push(RouteRkp, from = SourceRkp) },
-                onOpenModuleUpdates = { nav.push(RouteModuleUpdates, from = SourceModuleUpdates) },
-                onOpenModuleCatalog = { nav.push(RouteModuleCatalog, from = SourceModuleCatalog) },
-                onOpenDexopt = { nav.push(RouteDexopt, from = SourceDexopt) },
-                onOpenDexoptStatus = { nav.push(RouteDexopt, from = SourceDexoptStatus) },
-                onOpenAbout = { nav.push(RouteAbout) },
-                onOpenHealth = { nav.push(RouteHealth, from = SourceHealth) },
+                onOpenEnvironment = { push(AppPage.Environment(SourceEnvironment)) },
+                onOpenModule = { push(AppPage.Module(SourceModule)) },
+                onOpenDiagnostics = { push(AppPage.Diagnostics(SourceDiagnostics)) },
+                onOpenAttestation = { push(AppPage.Attestation(SourceAttestation)) },
+                onOpenRkp = { push(AppPage.Rkp(SourceRkp)) },
+                onOpenModuleUpdates = { push(AppPage.ModuleUpdates(SourceModuleUpdates)) },
+                onOpenModuleCatalog = { push(AppPage.ModuleCatalog(SourceModuleCatalog)) },
+                onOpenDexopt = { push(AppPage.Dexopt(SourceDexopt)) },
+                onOpenDexoptStatus = { push(AppPage.Dexopt(SourceDexoptStatus)) },
+                onOpenAbout = { push(AppPage.About) },
+                onOpenHealth = { push(AppPage.Health(SourceHealth)) },
             )
 
-            RouteEnvironment -> EnvironmentScreen(state, viewModel, back, showToast)
-            RouteHealth -> HealthScreen(
+            is AppPage.Environment -> EnvironmentScreen(state, viewModel, back, showToast)
+            is AppPage.Health -> HealthScreen(
                 state = state,
                 settings = settings,
                 viewModel = viewModel,
@@ -340,99 +483,97 @@ private fun HomeTab(
                 showToast = showToast,
                 onAction = { action ->
                     when (action) {
-                        dev.mochi.rootbox.core.HealthAction.ENVIRONMENT -> nav.push(RouteEnvironment)
-                        dev.mochi.rootbox.core.HealthAction.MODULE -> nav.push(RouteModule)
-                        dev.mochi.rootbox.core.HealthAction.BACKUP -> nav.push(RouteBackup)
+                        dev.mochi.rootbox.core.HealthAction.ENVIRONMENT -> push(AppPage.Environment())
+                        dev.mochi.rootbox.core.HealthAction.MODULE -> push(AppPage.Module())
+                        dev.mochi.rootbox.core.HealthAction.BACKUP -> push(AppPage.Backup)
                         dev.mochi.rootbox.core.HealthAction.KEYS -> onOpenTab(1)
-                        dev.mochi.rootbox.core.HealthAction.ATTESTATION -> nav.push(RouteAttestation)
-                        dev.mochi.rootbox.core.HealthAction.DIAGNOSTICS -> nav.push(RouteDiagnostics)
+                        dev.mochi.rootbox.core.HealthAction.ATTESTATION -> push(AppPage.Attestation())
+                        dev.mochi.rootbox.core.HealthAction.DIAGNOSTICS -> push(AppPage.Diagnostics())
                         dev.mochi.rootbox.core.HealthAction.SETTINGS -> onOpenTab(2)
                     }
                 },
             )
-            RouteModule -> ModuleScreen(
+            is AppPage.Module -> ModuleScreen(
                 state = state,
                 viewModel = viewModel,
-                onOpenTargets = { nav.push(RouteTarget) },
-                onOpenBackups = { nav.push(RouteBackup) },
+                onOpenTargets = { push(AppPage.Target) },
+                onOpenBackups = { push(AppPage.Backup) },
                 navigationIcon = back,
                 showToast = showToast,
             )
-            RouteBackup -> BackupScreen(state, viewModel, back, showToast)
-            RouteAttestation -> AttestationScreen(state, settings, viewModel, back, showToast)
-            RouteRkp -> RkpSelfSignScreen(state, viewModel, back, showToast)
-            RouteModuleUpdates -> ModuleUpdateScreen(state, viewModel, back, showToast)
-            RouteModuleCatalog -> ModuleCatalogScreen(
+            is AppPage.Backup -> BackupScreen(state, viewModel, back, showToast)
+            is AppPage.Attestation -> AttestationScreen(state, settings, viewModel, back, showToast)
+            is AppPage.Rkp -> RkpSelfSignScreen(state, viewModel, back, showToast)
+            is AppPage.ModuleUpdates -> ModuleUpdateScreen(state, viewModel, back, showToast)
+            is AppPage.ModuleCatalog -> ModuleCatalogScreen(
                 state = state,
                 viewModel = viewModel,
                 navigationIcon = back,
-                onOpenCategory = { category -> nav.push("$RouteModuleCategory:${category.id}") },
-                onOpenModule = { module -> nav.push("$RouteModuleDetail:${module.id}") },
-                onOpenDownloads = { nav.push(RouteModuleDownloads) },
+                onOpenCategory = { category -> push(AppPage.ModuleCategory(category.id)) },
+                onOpenModule = { module -> push(AppPage.ModuleDetail(module.id)) },
+                onOpenDownloads = { push(AppPage.ModuleDownloads) },
                 showToast = showToast,
             )
-            RouteModuleDownloads -> ModuleDownloadsScreen(state, viewModel, back, showToast)
-            RouteDexopt -> DexoptScreen(state, viewModel, back, showToast)
-            RouteTarget -> TargetScreen(state, viewModel, back, showToast)
-            RouteDiagnostics -> DiagnosticsScreen(state, viewModel, back, showToast)
-            RouteAbout -> AboutScreen(state, viewModel, back, showToast)
-            else -> {
-                if (route.startsWith("$RouteModuleDetail:")) {
-                    val id = route.substringAfter(":")
-                    val module = state.catalog.index.modules.firstOrNull { it.id == id }
-                    if (module != null) {
-                        ModuleDetailScreen(
-                            module = module,
-                            state = state,
-                            viewModel = viewModel,
-                            navigationIcon = back,
-                            showToast = showToast,
-                        )
-                    } else {
-                        MochiLazyCompactTitleScaffold(
-                            title = T("条目不存在"),
-                            subtitle = T("模块索引可能已更新"),
-                            navigationIcon = back,
-                        ) {
-                            item(key = "missing") {
-                                MochiEmptyState(
-                                    title = T("找不到这个软件或模块"),
-                                    message = T("索引刷新后这个条目可能已被移除，请返回上一页重新选择。"),
-                                    icon = { MochiLucideIcon("circle-exclamation-point") },
-                                )
-                            }
-                        }
-                    }
-                } else if (route.startsWith("$RouteModuleCategory:")) {
-                    val id = route.substringAfter(":")
-                    val category = state.catalog.index.categories.firstOrNull { it.id == id }
-                    if (category != null) {
-                        ModuleCategoryScreen(
-                            category = category,
-                            state = state,
-                            viewModel = viewModel,
-                            navigationIcon = back,
-                            onOpenModule = { module -> nav.push("$RouteModuleDetail:${module.id}") },
-                            showToast = showToast,
-                        )
-                    } else {
-                        // 索引刷新后分类可能消失：不能什么都不渲染（会得到没有返回按钮的空白页）。
-                        MochiLazyCompactTitleScaffold(
-                            title = T("分类不存在"),
-                            subtitle = T("模块索引可能已更新"),
-                            navigationIcon = back,
-                        ) {
-                            item(key = "missing") {
-                                MochiEmptyState(
-                                    title = T("该分类已不存在"),
-                                    message = T("索引刷新后这个分类可能已被移除，请返回上一页重新选择。"),
-                                    icon = { MochiLucideIcon("circle-exclamation-point") },
-                                )
-                            }
+            is AppPage.ModuleDownloads -> ModuleDownloadsScreen(state, viewModel, back, showToast)
+            is AppPage.Dexopt -> DexoptScreen(state, viewModel, back, showToast)
+            is AppPage.Target -> TargetScreen(state, viewModel, back, showToast)
+            is AppPage.Diagnostics -> DiagnosticsScreen(state, viewModel, back, showToast)
+            is AppPage.About -> AboutScreen(state, viewModel, back, showToast)
+            is AppPage.ModuleDetail -> {
+                val module = state.catalog.index.modules.firstOrNull { it.id == page.id }
+                if (module != null) {
+                    ModuleDetailScreen(
+                        module = module,
+                        state = state,
+                        viewModel = viewModel,
+                        navigationIcon = back,
+                        showToast = showToast,
+                    )
+                } else {
+                    MochiLazyCompactTitleScaffold(
+                        title = T("条目不存在"),
+                        subtitle = T("模块索引可能已更新"),
+                        navigationIcon = back,
+                    ) {
+                        item(key = "missing") {
+                            MochiEmptyState(
+                                title = T("找不到这个软件或模块"),
+                                message = T("索引刷新后这个条目可能已被移除，请返回上一页重新选择。"),
+                                icon = { MochiLucideIcon("circle-exclamation-point") },
+                            )
                         }
                     }
                 }
             }
+            is AppPage.ModuleCategory -> {
+                val category = state.catalog.index.categories.firstOrNull { it.id == page.id }
+                if (category != null) {
+                    ModuleCategoryScreen(
+                        category = category,
+                        state = state,
+                        viewModel = viewModel,
+                        navigationIcon = back,
+                        onOpenModule = { module -> push(AppPage.ModuleDetail(module.id)) },
+                        showToast = showToast,
+                    )
+                } else {
+                    // 索引刷新后分类可能消失：不能什么都不渲染（会得到没有返回按钮的空白页）。
+                    MochiLazyCompactTitleScaffold(
+                        title = T("分类不存在"),
+                        subtitle = T("模块索引可能已更新"),
+                        navigationIcon = back,
+                    ) {
+                        item(key = "missing") {
+                            MochiEmptyState(
+                                title = T("该分类已不存在"),
+                                message = T("索引刷新后这个分类可能已被移除，请返回上一页重新选择。"),
+                                icon = { MochiLucideIcon("circle-exclamation-point") },
+                            )
+                        }
+                    }
+                }
+            }
+            else -> Unit
         }
     }
 }
@@ -445,39 +586,33 @@ private fun KeysTab(
     showToast: (String) -> Unit,
     openBrowser: (String) -> Boolean,
 ) {
-    val nav = rememberMochiNavigator(RouteKeys)
-    MochiNavHost(nav, Modifier.fillMaxSize(), predictiveBack = settings.predictiveBack) { route ->
+    val stack = rememberPageStack(AppPage.Keys)
+    val push: (AppPage) -> Unit = { stack.add(it) }
+    val pop: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    MochiNavDisplay(
+        backStack = stack,
+        onBack = pop,
+        modifier = Modifier.fillMaxSize(),
+        contentKey = { it.route },
+        source = { it.source },
+        predictiveBack = settings.predictiveBack,
+    ) { page ->
         val back: @Composable () -> Unit = { MochiBackButton(history = ::titleFor) }
-        when (route) {
-            RoutePreview -> InstallPreviewScreen(
+        when (page) {
+            is AppPage.Preview -> InstallPreviewScreen(
                 state = state,
                 settings = settings,
                 viewModel = viewModel,
                 navigationIcon = back,
-                onDone = { nav.pop() },
+                onDone = pop,
                 showToast = showToast,
             )
-            RouteAttestation -> AttestationScreen(state, settings, viewModel, back, showToast)
-            else -> {
-                val comparePair = route.takeIf { it.startsWith("$RouteKeyboxCompare:") }
-                    ?.substringAfter("$RouteKeyboxCompare:")
-                val compareDeviceUid = route.takeIf { it.startsWith("$RouteKeyboxCompareDevice:") }
-                    ?.substringAfter("$RouteKeyboxCompareDevice:")
-                val detailUid = route.substringAfter("$RouteKeyboxDetail:", missingDelimiterValue = "")
-                val detailItem = if (detailUid.isNotEmpty()) {
-                    state.allItems.firstOrNull { it.uid == detailUid }
-                } else {
-                    null
-                }
-                val pairItems = comparePair?.split("|")?.mapNotNull { uid ->
+            is AppPage.Attestation -> AttestationScreen(state, settings, viewModel, back, showToast)
+            is AppPage.KeyboxCompare -> {
+                val pairItems = listOf(page.firstUid, page.secondUid).mapNotNull { uid ->
                     state.allItems.firstOrNull { it.uid == uid }
-                }.orEmpty()
-                val deviceCompareItem = if (compareDeviceUid != null) {
-                    state.allItems.firstOrNull { it.uid == compareDeviceUid }
-                } else {
-                    null
                 }
-                if (comparePair != null && pairItems.size == 2) {
+                if (pairItems.size == 2) {
                     KeyboxCompareScreen(
                         leftItem = pairItems[0],
                         rightItem = pairItems[1],
@@ -486,42 +621,40 @@ private fun KeysTab(
                         viewModel = viewModel,
                         navigationIcon = back,
                     )
-                } else if (compareDeviceUid != null && deviceCompareItem != null) {
+                } else {
+                    MissingComparisonPage(back)
+                }
+            }
+            is AppPage.KeyboxCompareDevice -> {
+                val item = state.allItems.firstOrNull { it.uid == page.uid }
+                if (item != null) {
                     KeyboxCompareScreen(
                         leftItem = null,
-                        rightItem = deviceCompareItem,
+                        rightItem = item,
                         leftIsDevice = true,
                         state = state,
                         viewModel = viewModel,
                         navigationIcon = back,
                     )
-                } else if (comparePair != null || compareDeviceUid != null) {
-                    MochiLazyCompactTitleScaffold(
-                        title = T("密钥对比"),
-                        subtitle = T("条目可能已被移除"),
-                        navigationIcon = back,
-                    ) {
-                        item(key = "missing") {
-                            MochiEmptyState(
-                                title = T("找不到要对比的密钥"),
-                                message = T("密钥库刷新后相关条目可能已被移除，请返回列表重新选择。"),
-                                icon = { MochiLucideIcon("key") },
-                            )
-                        }
-                    }
-                } else if (detailItem != null) {
+                } else {
+                    MissingComparisonPage(back)
+                }
+            }
+            is AppPage.KeyboxDetail -> {
+                val item = state.allItems.firstOrNull { it.uid == page.uid }
+                if (item != null) {
                     KeyboxDetailScreen(
-                        item = detailItem,
+                        item = item,
                         state = state,
                         viewModel = viewModel,
                         navigationIcon = back,
                         showToast = showToast,
                         openBrowser = openBrowser,
                         requireCredential = settings.requireCredential,
-                        onCompareWithDevice = { nav.push("$RouteKeyboxCompareDevice:${detailItem.uid}") },
-                        onOpenAttestation = { nav.push(RouteAttestation) },
+                        onCompareWithDevice = { push(AppPage.KeyboxCompareDevice(item.uid)) },
+                        onOpenAttestation = { push(AppPage.Attestation()) },
                     )
-                } else if (detailUid.isNotEmpty()) {
+                } else {
                     // 刷新后条目可能被移除：给出可返回的空态页，不能什么都不画。
                     MochiLazyCompactTitleScaffold(
                         title = T("密钥不存在"),
@@ -536,21 +669,37 @@ private fun KeysTab(
                             )
                         }
                     }
-                } else {
-                    KeysScreen(
-                        state = state,
-                        viewModel = viewModel,
-                        navigationIcon = null,
-                        showToast = showToast,
-                        openBrowser = openBrowser,
-                        scrollBlur = settings.scrollBlur,
-                        onOpenPreview = { nav.push(RoutePreview) },
-                        onOpenDetail = { item -> nav.push("$RouteKeyboxDetail:${item.uid}") },
-                        onOpenCompare = { a, b -> nav.push("$RouteKeyboxCompare:${a.uid}|${b.uid}") },
-                        onOpenAttestation = { nav.push(RouteAttestation) },
-                    )
                 }
             }
+            else -> KeysScreen(
+                state = state,
+                viewModel = viewModel,
+                navigationIcon = null,
+                showToast = showToast,
+                openBrowser = openBrowser,
+                scrollBlur = settings.scrollBlur,
+                onOpenPreview = { push(AppPage.Preview) },
+                onOpenDetail = { item -> push(AppPage.KeyboxDetail(item.uid)) },
+                onOpenCompare = { a, b -> push(AppPage.KeyboxCompare(a.uid, b.uid)) },
+                onOpenAttestation = { push(AppPage.Attestation()) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MissingComparisonPage(back: @Composable () -> Unit) {
+    MochiLazyCompactTitleScaffold(
+        title = T("密钥对比"),
+        subtitle = T("条目可能已被移除"),
+        navigationIcon = back,
+    ) {
+        item(key = "missing") {
+            MochiEmptyState(
+                title = T("找不到要对比的密钥"),
+                message = T("密钥库刷新后相关条目可能已被移除，请返回列表重新选择。"),
+                icon = { MochiLucideIcon("key") },
+            )
         }
     }
 }
@@ -563,22 +712,32 @@ private fun SettingsTab(
     predictiveBack: Boolean,
     showToast: (String) -> Unit,
 ) {
-    val nav = rememberMochiNavigator(RouteSettings)
-    MochiNavHost(nav, Modifier.fillMaxSize(), predictiveBack = predictiveBack) { route ->
+    val stack = rememberPageStack(AppPage.Settings)
+    val push: (AppPage) -> Unit = { stack.add(it) }
+    val pop: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    MochiNavDisplay(
+        backStack = stack,
+        onBack = pop,
+        modifier = Modifier.fillMaxSize(),
+        contentKey = { it.route },
+        source = { it.source },
+        predictiveBack = predictiveBack,
+    ) { page ->
         val back: @Composable () -> Unit = { MochiBackButton(history = ::titleFor) }
-        when (route) {
-            RouteSettings -> SettingsScreen(
+        when (page) {
+            AppPage.Settings -> SettingsScreen(
                 settings = settings,
                 state = state,
                 viewModel = viewModel,
                 navigationIcon = null,
-                onOpenAppearance = { nav.push(RouteAppearance) },
-                onOpenTargets = { nav.push(RouteTarget) },
-                onOpenAbout = { nav.push(RouteAbout) },
+                onOpenAppearance = { push(AppPage.Appearance) },
+                onOpenTargets = { push(AppPage.Target) },
+                onOpenAbout = { push(AppPage.About) },
             )
-            RouteAppearance -> AppearanceScreen(settings, viewModel, back)
-            RouteTarget -> TargetScreen(state, viewModel, back, showToast)
-            RouteAbout -> AboutScreen(state, viewModel, back, showToast)
+            is AppPage.Appearance -> AppearanceScreen(settings, viewModel, back)
+            is AppPage.Target -> TargetScreen(state, viewModel, back, showToast)
+            is AppPage.About -> AboutScreen(state, viewModel, back, showToast)
+            else -> Unit
         }
     }
 }

@@ -23,7 +23,7 @@ fun rememberHealthReport(
     val context = LocalContext.current
     val notifGranted = remember(refreshKey) { canPostNotifications(context) }
     return remember(
-        state.root, state.rootChecking, state.scan, state.currentMeta, state.currentError,
+        state.root, state.rootChecking, state.scan, state.moduleLoad, state.currentMeta, state.currentError,
         state.keyboxLoading, state.attestation, state.attestationRunning, state.backups,
         state.backupsLoading, state.revocationAt, state.revocationCount, state.expiryReminderNextAt,
         settings.keyboxExpiryReminder, notifGranted, refreshKey,
@@ -33,6 +33,7 @@ fun rememberHealthReport(
                 root = state.root,
                 rootChecking = state.rootChecking,
                 scan = state.scan,
+                moduleLoad = state.moduleLoad,
                 currentMeta = state.currentMeta,
                 currentError = state.currentError,
                 keyboxLoading = state.keyboxLoading,

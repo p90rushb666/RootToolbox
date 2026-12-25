@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
@@ -94,14 +95,16 @@ fun ModuleScreen(
 
     val tsInstalled = load?.tsInstalled ?: (module?.installed == true)
     val omkInstalled = load?.omkInstalled ?: (omk != null)
+    val tsName = load?.tsLabel ?: "Tricky Store"
+    val omkName = load?.omkLabel ?: "Oh My Keymint"
     val busy = state.scanning || state.moduleLoadChecking || state.rootChecking
 
     MochiLazyCompactTitleScaffold(
         // 只装 OMK 的用户不该看到「Tricky Store」，两者都装时也要一眼看清是谁在接管。
         title = when {
             tsInstalled && omkInstalled -> "TS + OMK"
-            tsInstalled -> "Tricky Store"
-            omkInstalled -> "Oh My Keymint"
+            tsInstalled -> tsName
+            omkInstalled -> omkName
             else -> T("密钥模块")
         },
         subtitle = T("模块与当前 keybox"),
@@ -240,8 +243,8 @@ fun ModuleScreen(
                 MochiListRow(
                     title = T("替换目标"),
                     subtitle = when (state.targetPath) {
-                        dev.mochi.rootbox.core.TrickyStoreScanner.TS_TARGET -> "Tricky Store"
-                        dev.mochi.rootbox.core.TrickyStoreScanner.OMK_TARGET -> "Oh My Keymint"
+                        dev.mochi.rootbox.core.TrickyStoreScanner.TS_TARGET -> tsName
+                        dev.mochi.rootbox.core.TrickyStoreScanner.OMK_TARGET -> omkName
                         else -> state.targetPath ?: T("尚未确定")
                     },
                     value = T("更改"),
@@ -251,6 +254,106 @@ fun ModuleScreen(
             }
         }
     }
+}
+
+private enum class ModuleEvidenceKind { OK, WARN, BAD, NEUTRAL }
+
+private data class ModuleEvidenceLine(val kind: ModuleEvidenceKind, val text: String)
+
+private fun tsEvidence(load: ModuleLoadStatus): List<ModuleEvidenceLine> {
+    if (load.headline == T("状态未知")) {
+        return listOf(ModuleEvidenceLine(ModuleEvidenceKind.NEUTRAL, T("未获得 Root 权限，无法读取模块与进程状态")))
+    }
+    val rows = buildList {
+        if (!load.tsInstalled) {
+            add(ModuleEvidenceLine(ModuleEvidenceKind.WARN, if (load.tsResidualConfig) T("仅残留配置，模块未安装") else T("未找到模块目录")))
+        } else {
+            add(
+                ModuleEvidenceLine(
+                    if (load.tsIncomplete || load.tsMultipleInstalled) ModuleEvidenceKind.WARN else ModuleEvidenceKind.OK,
+                    when {
+                        load.tsIncomplete -> T("目录存在，但缺少有效的 module.prop")
+                        load.tsMultipleInstalled -> tf("检测到 %s 个 TS 类模块", load.tsModules.count { it.installed })
+                        else -> T("模块目录与 module.prop 存在")
+                    },
+                ),
+            )
+            if (!load.tsEnabled) {
+                add(ModuleEvidenceLine(ModuleEvidenceKind.WARN, T("已禁用或待卸载")))
+            } else if (load.tsMultipleEnabled) {
+                add(ModuleEvidenceLine(ModuleEvidenceKind.WARN, tf("%s 个 TS 类模块同时启用", load.tsModules.count { it.enabled })))
+            } else {
+                add(ModuleEvidenceLine(ModuleEvidenceKind.OK, T("模块已启用")))
+            }
+        }
+        if (load.tsRunning) {
+            add(
+                ModuleEvidenceLine(
+                    if (load.conflict || !load.tsEnabled) ModuleEvidenceKind.BAD else ModuleEvidenceKind.OK,
+                    when {
+                        !load.tsEnabled -> T("仍检测到残留运行进程")
+                        load.tsRunningProcesses.isNotEmpty() -> tf("检测到运行中的 %s 进程", load.tsRunningProcesses.joinToString(T("、")))
+                        else -> T("检测到运行中的相关进程")
+                    },
+                ),
+            )
+        } else {
+            add(ModuleEvidenceLine(ModuleEvidenceKind.NEUTRAL, T("未检测到运行中的相关进程")))
+        }
+        val pending = load.tsModules.filter { it.pendingUpdate }.map { it.displayName }
+        if (pending.isNotEmpty()) {
+            add(ModuleEvidenceLine(ModuleEvidenceKind.WARN, tf("待重启生效：%s", pending.joinToString(T("、")))))
+        }
+    }
+    return rows
+}
+
+private fun omkEvidence(load: ModuleLoadStatus): List<ModuleEvidenceLine> {
+    if (load.headline == T("状态未知")) {
+        return listOf(ModuleEvidenceLine(ModuleEvidenceKind.NEUTRAL, T("未获得 Root 权限，无法读取模块与进程状态")))
+    }
+    val rows = buildList {
+        if (!load.omkInstalled) {
+            add(
+                ModuleEvidenceLine(
+                    if (load.omkDirPresent || load.omkRunning) ModuleEvidenceKind.WARN else ModuleEvidenceKind.NEUTRAL,
+                    if (load.omkDirPresent) T("仅残留配置，模块未安装") else T("未找到模块目录"),
+                ),
+            )
+        } else {
+            add(
+                ModuleEvidenceLine(
+                    if (load.omkIncomplete) ModuleEvidenceKind.WARN else ModuleEvidenceKind.OK,
+                    if (load.omkIncomplete) T("目录存在，但缺少有效的 module.prop") else T("模块目录与 module.prop 存在"),
+                ),
+            )
+            add(
+                ModuleEvidenceLine(
+                    if (load.omkEnabled) ModuleEvidenceKind.OK else ModuleEvidenceKind.WARN,
+                    if (load.omkEnabled) T("模块已启用") else T("已禁用或待卸载"),
+                ),
+            )
+        }
+        if (load.omkRunning) {
+            add(
+                ModuleEvidenceLine(
+                    if (load.conflict || !load.omkEnabled) ModuleEvidenceKind.BAD else ModuleEvidenceKind.OK,
+                    when {
+                        !load.omkEnabled -> T("仍检测到残留运行进程")
+                        load.omkRunningProcesses.isNotEmpty() -> tf("检测到运行中的 %s 进程", load.omkRunningProcesses.joinToString(T("、")))
+                        else -> T("检测到运行中的相关进程")
+                    },
+                ),
+            )
+        } else {
+            add(ModuleEvidenceLine(ModuleEvidenceKind.NEUTRAL, T("未检测到运行中的相关进程")))
+        }
+        val pending = load.omkModules.filter { it.pendingUpdate }.map { it.displayName }
+        if (pending.isNotEmpty()) {
+            add(ModuleEvidenceLine(ModuleEvidenceKind.WARN, tf("待重启生效：%s", pending.joinToString(T("、")))))
+        }
+    }
+    return rows
 }
 
 @Composable
@@ -264,28 +367,35 @@ private fun ModuleHeroCard(
     val scheme = MochiTheme.colorScheme
     val textStyles = MochiTheme.textStyles
     val checking = busy && load == null
-    val tsRunning = load?.tsRunning == true
-    val omkRunning = load?.omkRunning == true
-    val conflict = load?.conflict == true
+    val unknown = load != null && load.headline == T("状态未知")
     val tsInstalled = load?.tsInstalled ?: (module?.installed == true)
     val omkInstalled = load?.omkInstalled ?: (omk != null)
+    val tsName = load?.tsLabel?.takeIf { load.tsInstalled || load.tsRunning || load.tsVariant != dev.mochi.rootbox.core.ModuleVariant.UNKNOWN } ?: "Tricky Store"
+    val omkName = if (load != null && (load.omkInstalled || load.omkRunning || load.omkVariant != dev.mochi.rootbox.core.ModuleVariant.UNKNOWN)) {
+        load.omkShortLabel
+    } else {
+        "OMK"
+    }
     val installedAny = tsInstalled || omkInstalled
+    val activeRunning = load != null && ((load.tsRunning && load.tsEnabled) || (load.omkRunning && load.omkEnabled))
+    val disabled = load != null && (load.tsRunningWhileDisabled || load.omkRunningWhileDisabled || load.headline == T("已禁用"))
     val accent = when {
-        conflict -> ModuleRed
-        tsRunning || omkRunning -> ModuleGreen
-        load == null -> scheme.outline
-        installedAny -> ModuleAmber
+        load == null || unknown -> scheme.outline
+        load.conflict -> ModuleRed
+        activeRunning -> ModuleGreen
+        installedAny || disabled -> ModuleAmber
         else -> scheme.outline
     }
     val title = when {
         checking -> T("正在检测…")
         load == null -> T("尚未检测")
-        conflict -> T("运行冲突")
-        tsRunning -> tf("%s 运行中", "Tricky Store")
-        omkRunning -> tf("%s 运行中", "Oh My Keymint")
-        load.headline == T("状态未知") -> T("状态未知")
+        load.conflict -> T("运行冲突")
+        load.tsRunning -> if (load.tsEnabled) tf("%s 运行中", tsName) else T("模块已禁用")
+        load.omkRunning -> if (load.omkEnabled) tf("%s 运行中", omkName) else T("模块已禁用")
+        unknown -> T("状态未知")
         !load.tsInstalled && !load.omkInstalled -> T("未安装密钥模块")
-        load.headline == T("已禁用") -> T("模块已禁用")
+        load.headline == T("安装不完整") -> T("模块安装不完整")
+        disabled -> T("模块已禁用")
         else -> T("未检测到运行中的密钥服务")
     }
     val subtitle = when {
@@ -293,30 +403,12 @@ private fun ModuleHeroCard(
         load == null -> T("点击下方「重新检测」开始")
         else -> load.detail
     }
-    // 状态未知（未授权 / 读取失败）时不猜模块列表，避免显示误导性的「未安装」。
-    val unknown = load != null && load.headline == T("状态未知")
-
-    // 方案 B：接管中的模块做主展示，另一个弱化成一条细行。
-    // 冲突时两者都在运行，固定把 OMK 放主位；都未运行时优先展示已安装的那个。
-    val heroOmk = omkRunning || (!tsRunning && (omkInstalled || !tsInstalled))
-    val heroVersionRaw = if (heroOmk) (load?.omkVersion ?: omk?.version) else (load?.tsVersion ?: module?.version)
-    val (heroShort, heroBuild) = splitModuleVersion(heroVersionRaw)
-    val otherName = if (heroOmk) "Tricky Store" else "Oh My Keymint"
-    val otherInstalled = if (heroOmk) tsInstalled else omkInstalled
-    val otherEnabled = if (heroOmk) (load?.tsEnabled ?: true) else (load?.omkEnabled ?: true)
-    val otherRunning = if (heroOmk) tsRunning else omkRunning
-    val otherResidual = if (heroOmk) (load?.tsResidualConfig == true) else false
-    val otherState = when {
-        otherRunning -> T("运行中")
-        !otherInstalled -> if (otherResidual) T("仅残留配置") else T("未安装")
-        !otherEnabled -> T("已禁用")
-        else -> T("已安装")
-    }
-    val otherTone = when {
-        otherRunning && conflict -> ModuleRed
-        otherRunning -> ModuleGreen
-        otherInstalled && otherEnabled -> ModuleAmber
-        else -> scheme.outline
+    val heroIcon = when {
+        load == null -> "shield-check"
+        load.conflict -> "circle-exclamation-point"
+        activeRunning -> "shield-check"
+        installedAny || disabled -> "triangle-exclamation-point"
+        else -> "info"
     }
 
     var appeared by remember { mutableStateOf(false) }
@@ -331,7 +423,7 @@ private fun ModuleHeroCard(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 14.dp),
+                        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
                 ) {
                     Row(
                         Modifier.fillMaxWidth(),
@@ -339,19 +431,15 @@ private fun ModuleHeroCard(
                     ) {
                         Box(
                             Modifier
-                                .size(48.dp)
+                                .size(44.dp)
                                 .clip(MochiTheme.shapes.large)
                                 .background(accent.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (busy) {
-                                MochiActivityIndicator(size = 24.dp)
+                                MochiActivityIndicator(size = 22.dp)
                             } else {
-                                MochiLucideIcon(
-                                    if (conflict) "circle-exclamation-point" else "shield-check",
-                                    tint = accent,
-                                    size = 26.dp,
-                                )
+                                MochiLucideIcon(heroIcon, tint = accent, size = 24.dp)
                             }
                         }
                         Column(Modifier.weight(1f)) {
@@ -371,7 +459,7 @@ private fun ModuleHeroCard(
                                         containerColor = scheme.surfaceVariant,
                                         contentColor = scheme.onSurfaceVariant,
                                     )
-                                } else if (load != null && !unknown) {
+                                } else if (load != null) {
                                     StatusPill(
                                         text = load.headline,
                                         containerColor = accent.copy(alpha = 0.16f),
@@ -388,28 +476,79 @@ private fun ModuleHeroCard(
                         }
                     }
 
-                    // 版本行：短版本胶囊 + 等宽构建号（长构建号单独占一行，不再挤在窄列里折断）。
-                    if (heroShort != null) {
+                    if (load != null) {
+                        Spacer(Modifier.height(12.dp))
                         Row(
-                            Modifier.padding(top = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Box(
+                            ModuleFamilyTile(
+                                kicker = "TS",
+                                name = tsName,
+                                state = when {
+                                    unknown -> T("状态未知")
+                                    load.tsRunning && !load.tsEnabled -> T("已禁用")
+                                    load.tsRunning -> T("运行中")
+                                    !load.tsInstalled -> if (load.tsResidualConfig) T("仅残留配置") else T("未安装")
+                                    load.tsIncomplete && !load.tsEnabled -> T("安装不完整")
+                                    !load.tsEnabled -> T("已禁用")
+                                    else -> T("已启用")
+                                },
+                                tone = when {
+                                    unknown -> scheme.outline
+                                    load.tsRunning && !load.tsEnabled -> ModuleAmber
+                                    load.tsRunning && load.conflict -> ModuleRed
+                                    load.tsRunning -> ModuleGreen
+                                    !load.tsInstalled && load.tsResidualConfig -> ModuleAmber
+                                    !load.tsInstalled -> scheme.outline
+                                    load.tsIncomplete && !load.tsEnabled -> ModuleAmber
+                                    !load.tsEnabled -> ModuleAmber
+                                    else -> ModuleAmber
+                                },
+                                versionRaw = load.tsVersion ?: module?.version,
+                                evidence = tsEvidence(load),
+                                modifier = Modifier.weight(1f),
+                            )
+                            ModuleFamilyTile(
+                                kicker = "OMK",
+                                name = omkName,
+                                state = when {
+                                    unknown -> T("状态未知")
+                                    load.omkRunning && !load.omkEnabled -> T("已禁用")
+                                    load.omkRunning -> T("运行中")
+                                    !load.omkInstalled -> if (load.omkDirPresent) T("仅残留配置") else T("未安装")
+                                    load.omkIncomplete && !load.omkEnabled -> T("安装不完整")
+                                    !load.omkEnabled -> T("已禁用")
+                                    else -> T("已启用")
+                                },
+                                tone = when {
+                                    unknown -> scheme.outline
+                                    load.omkRunning && !load.omkEnabled -> ModuleAmber
+                                    load.omkRunning && load.conflict -> ModuleRed
+                                    load.omkRunning -> ModuleGreen
+                                    !load.omkInstalled && load.omkDirPresent -> ModuleAmber
+                                    !load.omkInstalled -> scheme.outline
+                                    load.omkIncomplete && !load.omkEnabled -> ModuleAmber
+                                    !load.omkEnabled -> ModuleAmber
+                                    else -> ModuleAmber
+                                },
+                                versionRaw = load.omkVersion ?: omk?.version,
+                                evidence = omkEvidence(load),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (load.pendingReboot) {
+                            Row(
                                 Modifier
-                                    .clip(MochiTheme.shapes.full)
-                                    .background(scheme.surfaceVariant.copy(alpha = 0.55f))
-                                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                                    .fillMaxWidth()
+                                    .padding(top = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                MochiBlurText(
-                                    text = heroShort,
-                                    style = textStyles.footnote.copy(fontWeight = FontWeight.SemiBold),
-                                )
-                            }
-                            if (heroBuild != null) {
-                                MochiBlurText(
-                                    text = heroBuild,
-                                    style = textStyles.footnote.copy(fontFamily = FontFamily.Monospace),
+                                MochiLucideIcon("rotate-cw", tint = scheme.onSurfaceVariant, size = 14.dp)
+                                Text(
+                                    tf("待重启生效：%s", load.pendingModules.joinToString(T("、"))),
+                                    style = textStyles.footnote,
                                     color = scheme.onSurfaceVariant,
                                 )
                             }
@@ -417,86 +556,10 @@ private fun ModuleHeroCard(
                     }
                 }
 
-                if (conflict) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .clip(MochiTheme.shapes.medium)
-                            .background(scheme.errorContainer)
-                            .padding(horizontal = 10.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        MochiLucideIcon(
-                            "triangle-exclamation-point",
-                            tint = scheme.onErrorContainer,
-                            size = 16.dp,
-                        )
-                        Text(
-                            T("Tricky Store 与 Oh My Keymint 同时在运行，请只保留一个并重启设备。"),
-                            style = textStyles.footnote,
-                            color = scheme.onErrorContainer,
-                        )
-                    }
-                }
-
-                if (load != null && !unknown) {
-                    Spacer(Modifier.height(if (conflict) 10.dp else 2.dp))
-                    Box(
-                        Modifier
-                            .padding(horizontal = 18.dp)
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(scheme.outlineVariant.copy(alpha = 0.4f)),
-                    )
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(otherTone),
-                        )
-                        Text(
-                            otherName,
-                            style = textStyles.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            modifier = Modifier.weight(1f),
-                        )
-                        MochiBlurText(
-                            text = otherState,
-                            style = textStyles.footnote.copy(fontWeight = FontWeight.SemiBold),
-                            color = otherTone,
-                        )
-                    }
-
-                    if (load?.pendingReboot == true) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(start = 18.dp, end = 18.dp, bottom = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            MochiLucideIcon("rotate-cw", tint = scheme.onSurfaceVariant, size = 14.dp)
-                            Text(
-                                tf("待重启生效：%s", load.pendingModules.joinToString(T("、"))),
-                                style = textStyles.footnote,
-                                color = scheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 16.dp),
+                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
                 ) {
                     MochiButton(
                         onClick = onRescan,
@@ -511,6 +574,98 @@ private fun ModuleHeroCard(
                         Text(if (busy) T("检测中…") else T("重新检测"))
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModuleFamilyTile(
+    kicker: String,
+    name: String,
+    state: String,
+    tone: Color,
+    versionRaw: String?,
+    evidence: List<ModuleEvidenceLine>,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MochiTheme.colorScheme
+    val textStyles = MochiTheme.textStyles
+    val (shortVersion, buildVersion) = splitModuleVersion(versionRaw)
+    val background = when (tone) {
+        ModuleGreen -> ModuleGreen.copy(alpha = 0.10f)
+        ModuleAmber -> ModuleAmber.copy(alpha = 0.10f)
+        ModuleRed -> scheme.errorContainer.copy(alpha = 0.55f)
+        else -> scheme.surfaceVariant.copy(alpha = 0.42f)
+    }
+    Column(
+        modifier
+            .clip(MochiTheme.shapes.large)
+            .background(background)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                kicker,
+                style = textStyles.footnote.copy(fontWeight = FontWeight.Bold),
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                state,
+                style = textStyles.footnote.copy(fontWeight = FontWeight.SemiBold),
+                color = tone,
+            )
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(
+            name,
+            style = textStyles.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (shortVersion != null) {
+            Text(
+                shortVersion,
+                style = textStyles.footnote.copy(fontWeight = FontWeight.SemiBold),
+                color = scheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 1.dp),
+            )
+            if (buildVersion != null) {
+                Text(
+                    buildVersion,
+                    style = textStyles.footnote.copy(fontFamily = FontFamily.Monospace),
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        evidence.forEach { line ->
+            val icon = when (line.kind) {
+                ModuleEvidenceKind.OK -> "check"
+                ModuleEvidenceKind.WARN, ModuleEvidenceKind.BAD -> "triangle-exclamation-point"
+                ModuleEvidenceKind.NEUTRAL -> "minus"
+            }
+            val color = when (line.kind) {
+                ModuleEvidenceKind.OK -> ModuleGreen
+                ModuleEvidenceKind.WARN -> ModuleAmber
+                ModuleEvidenceKind.BAD -> ModuleRed
+                ModuleEvidenceKind.NEUTRAL -> scheme.onSurfaceVariant
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Box(Modifier.size(14.dp), contentAlignment = Alignment.Center) {
+                    MochiLucideIcon(icon, tint = color, size = 12.dp)
+                }
+                Text(
+                    line.text,
+                    style = textStyles.footnote,
+                    color = if (line.kind == ModuleEvidenceKind.NEUTRAL) scheme.onSurfaceVariant else scheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }

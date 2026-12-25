@@ -2,10 +2,13 @@ package dev.mochi.rootbox.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -20,6 +23,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
@@ -72,65 +76,6 @@ fun RkpSelfSignScreen(
         subtitle = T("使用设备 RKP 生成 keybox"),
         navigationIcon = navigationIcon,
     ) {
-        item(key = "rkp-notice") {
-            RkpStatusCard(
-                icon = "info",
-                title = T("实验性功能"),
-                summary = T("仅部分设备支持，生成时需要联网；失败不会修改现有密钥库。"),
-                container = scheme.surfaceContainer,
-                content = scheme.onSurfaceVariant,
-            )
-        }
-
-        mochiListSection(
-            key = "rkp-protocol",
-            header = T("签发协议"),
-            footer = if (rkp.protocol == RkpProtocol.AUTO) {
-                T("自动按 v2、v1、v1-native 依次尝试；固定选项不回退。")
-            } else {
-                T("只尝试所选协议，失败时不回退。")
-            },
-        ) {
-            row(key = "rkp-protocol-chips") {
-                MochiChipGroup(
-                    modifier = Modifier.fillMaxWidth(),
-                    wrap = true,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                ) {
-                    RkpProtocol.entries.forEach { protocol ->
-                        MochiChip(
-                            label = protocolLabel(protocol),
-                            selected = rkp.protocol == protocol,
-                            enabled = !rkp.running,
-                            onClick = { viewModel.setRkpProtocol(protocol) },
-                        )
-                    }
-                }
-            }
-        }
-
-        mochiListSection(
-            key = "rkp-write",
-            header = T("生成后"),
-            footer = tf("当前目标：%s", state.targetPath ?: T("尚未确定")),
-        ) {
-            row(key = "rkp-auto-overwrite") {
-                MochiListRow(
-                    title = T("自动覆盖当前密钥库"),
-                    subtitle = T("先备份，失败自动回滚。"),
-                    leading = { MochiLucideIcon("shield-check") },
-                    trailing = {
-                        MochiSwitch(
-                            checked = rkp.autoOverwrite,
-                            onCheckedChange = { viewModel.setRkpAutoOverwrite(it) },
-                            enabled = !rkp.running,
-                        )
-                    },
-                    enabled = !rkp.running,
-                )
-            }
-        }
-
         item(key = "rkp-start") {
             MochiListCard {
                 Column(
@@ -140,13 +85,42 @@ fun RkpSelfSignScreen(
                             horizontal = MochiListDefaults.RowPadding,
                             vertical = MochiListDefaults.RowVerticalPadding,
                         ),
-                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(44.dp)
+                                .clip(MochiTheme.shapes.large)
+                                .background(scheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            MochiLucideIcon("shield-check", tint = scheme.onPrimaryContainer, size = 24.dp)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                T("设备 RKP 自签发"),
+                                style = MochiTheme.textStyles.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            )
+                            Text(
+                                T("仅部分设备支持，生成时需要联网；失败不会修改现有密钥库。"),
+                                style = MochiTheme.textStyles.bodySmall,
+                                color = scheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 3.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
                     MochiButton(
                         onClick = { showConfirm = true },
                         style = MochiButtonStyle.Filled,
                         enabled = !rkp.running,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
+                        if (rkp.running) MochiActivityIndicator(size = 16.dp)
                         Text(if (rkp.running) T("正在自签发…") else T("开始自签发"))
                     }
                 }
@@ -245,6 +219,55 @@ fun RkpSelfSignScreen(
                         )
                     }
                 }
+            }
+        }
+
+        mochiListSection(
+            key = "rkp-protocol",
+            header = T("签发协议"),
+            footer = if (rkp.protocol == RkpProtocol.AUTO) {
+                T("自动按 v2、v1、v1-native 依次尝试；固定选项不回退。")
+            } else {
+                T("只尝试所选协议，失败时不回退。")
+            },
+        ) {
+            row(key = "rkp-protocol-chips") {
+                MochiChipGroup(
+                    modifier = Modifier.fillMaxWidth(),
+                    wrap = true,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    RkpProtocol.entries.forEach { protocol ->
+                        MochiChip(
+                            label = protocolLabel(protocol),
+                            selected = rkp.protocol == protocol,
+                            enabled = !rkp.running,
+                            onClick = { viewModel.setRkpProtocol(protocol) },
+                        )
+                    }
+                }
+            }
+        }
+
+        mochiListSection(
+            key = "rkp-write",
+            header = T("生成后"),
+            footer = tf("当前目标：%s", state.targetPath ?: T("尚未确定")),
+        ) {
+            row(key = "rkp-auto-overwrite") {
+                MochiListRow(
+                    title = T("自动覆盖当前密钥库"),
+                    subtitle = T("先备份，失败自动回滚。"),
+                    leading = { MochiLucideIcon("shield-check") },
+                    trailing = {
+                        MochiSwitch(
+                            checked = rkp.autoOverwrite,
+                            onCheckedChange = { viewModel.setRkpAutoOverwrite(it) },
+                            enabled = !rkp.running,
+                        )
+                    },
+                    enabled = !rkp.running,
+                )
             }
         }
 

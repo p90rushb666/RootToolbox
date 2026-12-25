@@ -42,6 +42,9 @@ import dev.mochi.rootbox.core.KeyboxMeta
 import dev.mochi.rootbox.core.KeyboxParser
 import dev.mochi.rootbox.core.ModuleLoadChecker
 import dev.mochi.rootbox.core.ModuleLoadStatus
+import dev.mochi.rootbox.core.ModuleFamily
+import dev.mochi.rootbox.core.TargetAutoSelector
+import dev.mochi.rootbox.core.TargetDecision
 import dev.mochi.rootbox.core.ModuleUpdateChecker
 import dev.mochi.rootbox.core.CatalogDownload
 import dev.mochi.rootbox.core.CatalogDownloadStore
@@ -197,12 +200,17 @@ sealed interface KeyboxDetailState {
     data class Error(val message: String) : KeyboxDetailState
 }
 
+/** 替换目标自动判定需要用户介入的情况。 */
+enum class TargetAlert { CONFLICT, DUAL_ENABLED }
+
 data class AppState(
     val rootChecking: Boolean = true,
     val root: RootInfo? = null,
     val scanning: Boolean = false,
     val scan: TrickyStoreScan? = null,
     val targetPath: String? = null,
+    /** 需要用户确认的目标异常；非空时由根部弹窗，确认后用 consumeTargetAlert 清除。 */
+    val targetAlert: TargetAlert? = null,
     val currentMeta: KeyboxMeta? = null,
     /** 当前设备 keybox 的完整解析（证书链 + RKP 字段），供「与当前设备对比」使用。 */
     val currentDetail: KeyboxDetail? = null,
@@ -267,7 +275,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             showArchived = _settings.value.showArchivedByDefault,
             rkp = RkpUi(autoOverwrite = _settings.value.rkpAutoOverwrite),
         ),
-    )
+)
     val state: StateFlow<AppState> = _state.asStateFlow()
 
     /**
@@ -437,6 +445,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     scanning = false,
                     keyboxLoading = false,
                     targetPath = saved ?: empty.defaultTarget,
+                    targetAlert = null,
+                    message = T("无法确认当前生效的模块家族，替换目标保持不变"),
                     currentMeta = null,
                     currentDetail = null,
                 )
@@ -446,25 +456,66 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (_state.value.scanning) return
-        _state.update { it.copy(scanning = true, keyboxLoading = true) }
-        val scan = TrickyStoreScanner.scan()
-        // 用户没手动指定（savedTarget == null）时，每次扫描都按「谁在接管」重新取默认目标；
-        // 旧实现固定沿用 _state 里上一次的 targetPath —— OMK daemon 后来起来了也不会切到 OMK。
-        val saved = validSavedTarget()
-        val target = saved ?: scan.defaultTarget
-        _state.update {
-            it.copy(
-                scan = scan,
-                targetPath = target,
-            )
-        }
+        _state.update { it.copy(scanning = true, moduleLoadChecking = true, keyboxLoading = true) }
         try {
-            // 模块运行状态与 keybox 读取互不依赖：先并发起检测（只发一个轻量 su），
-            // 与读取 keybox 并行，进入「模块」页时状态通常已经就绪。
-            checkModuleLoad()
-            loadCurrentKeybox(target)
+            // 模块安装/启用/运行状态只由 ModuleLoadChecker 检测一次；
+            // 候选 keybox 与模块信息都复用这一次结果，不再各自跑一套 pid / module.prop 逻辑。
+            val load = ModuleLoadChecker.check(_state.value.root)
+            _state.update { it.copy(moduleLoad = load, moduleLoadChecking = false) }
+            val scan = TrickyStoreScanner.scan(load)
+            val previousFamily = _settings.value.lastRunningFamily
+            when (val decision = TargetAutoSelector.decide(load)) {
+                is TargetDecision.Active -> {
+                    val changed = previousFamily != null && previousFamily != decision.family
+                    val label = if (decision.family == ModuleFamily.TRICKY_STORE) load.tsLabel else load.omkLabel
+                    if (_settings.value.savedTarget != decision.path || previousFamily != decision.family) {
+                        updateSettings {
+                            it.copy(
+                                savedTarget = decision.path,
+                                lastRunningFamily = decision.family,
+                            )
+                        }
+                    }
+                    _state.update {
+                        it.copy(
+                            scan = scan,
+                            targetPath = decision.path,
+                            targetAlert = if (load.bothEnabled) TargetAlert.DUAL_ENABLED else null,
+                            message = if (changed) tf("已根据运行中的模块自动切换替换目标：%s", label) else it.message,
+                        )
+                    }
+                    loadCurrentKeybox(decision.path)
+                }
+                TargetDecision.Conflict -> {
+                    val target = validSavedTarget()
+                        ?: _state.value.targetPath?.takeIf { KeyboxInstaller.targetPathError(it) == null }
+                        ?: scan.defaultTarget
+                    _state.update {
+                        it.copy(
+                            scan = scan,
+                            targetPath = target,
+                            targetAlert = TargetAlert.CONFLICT,
+                        )
+                    }
+                    loadCurrentKeybox(target)
+                }
+                TargetDecision.Uncertain -> {
+                    val target = validSavedTarget()
+                        ?: _state.value.targetPath?.takeIf { KeyboxInstaller.targetPathError(it) == null }
+                        ?: scan.defaultTarget
+                    _state.update {
+                        it.copy(
+                            scan = scan,
+                            targetPath = target,
+                            targetAlert = if (load.bothEnabled) TargetAlert.DUAL_ENABLED else null,
+                            message = T("无法确认当前生效的模块家族，替换目标保持不变"),
+                        )
+                    }
+                    loadCurrentKeybox(target)
+                }
+            }
         } finally {
-            _state.update { it.copy(scanning = false) }
+            _state.update { it.copy(scanning = false, moduleLoadChecking = false) }
         }
     }
 
@@ -1162,7 +1213,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 DiagLog.info("install", "结果 ${result.title}")
                 scanModule(true)
                 loadBackups()
-                checkModuleLoad()
                 // 写入成功且校验通过后，自动跑一次认证验证（失败不阻断安装结果展示）。
                 if (result.success) {
                     verifyAfterInstall(preview.sourceItemUid ?: "local", preview.fileName)
@@ -2296,6 +2346,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun consumeMessage() {
         _state.update { it.copy(message = null) }
+    }
+
+    fun consumeTargetAlert() {
+        _state.update { it.copy(targetAlert = null) }
     }
 
     fun clearLog() = DiagLog.clear()
