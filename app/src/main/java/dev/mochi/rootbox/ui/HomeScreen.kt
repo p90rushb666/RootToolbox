@@ -645,10 +645,9 @@ private fun HomeEnvCard(
             refreshStartedAt = System.currentTimeMillis()
             refreshing = true
         } else if (refreshing) {
-            // 最快路径刷新可能几百毫秒就完成：保证扫环动画至少完整显示 520ms，避免一闪而过；
-            // 刷新本身超过 520ms 时立即收起，不再额外拖延。
+            // 刷新极快时短促显示扫环收尾即可，不再为了动画额外等半秒。
             val elapsed = System.currentTimeMillis() - refreshStartedAt
-            val remain = 520L - elapsed
+            val remain = 220L - elapsed
             if (remain > 0L) delay(remain)
             refreshing = false
         }
@@ -660,16 +659,19 @@ private fun HomeEnvCard(
         label = "env-ring-glow",
     )
 
-    // 每秒对齐整秒刷新一次，倒计时精确到秒。
+    // 这张卡片只关心天/阈值/是否过期：每分钟对齐刷新一次，到期瞬间单独触发，不再每秒重组整张卡片。
+    // 精确到秒的倒计时拆到 HomeExpiryCountdown 这个独立的小组件里。
     val now by produceState(System.currentTimeMillis(), expiry) {
         if (expiry == null) return@produceState
         while (true) {
             val cur = System.currentTimeMillis()
-            delay(1_000L - (cur % 1_000L) + 6L)
-            val next = System.currentTimeMillis()
-            value = next
-            // 过期后文案固定为「已过期」，不再每秒重组整张卡片。
-            if (next >= expiry) break
+            if (cur >= expiry) {
+                value = cur
+                break
+            }
+            val untilMinute = 60_000L - (cur % 60_000L)
+            delay(minOf(untilMinute, expiry - cur).coerceAtLeast(16L))
+            value = System.currentTimeMillis()
         }
     }
     val remaining = if (expiry != null) expiry - now else 0L
@@ -776,7 +778,6 @@ private fun HomeEnvCard(
         expiry == null -> currentError ?: T("未读取到当前 keybox")
         else -> null
     }
-    val totalSec = (remaining.coerceAtLeast(0L)) / 1000L
     val daysLeft = (remaining.coerceAtLeast(0L)) / DayMillis
     val ringSmall = when {
         expiry == null -> T("未读取")
@@ -902,13 +903,8 @@ private fun HomeEnvCard(
                             }
                             Spacer(Modifier.height(5.dp))
                             if (expiry != null) {
-                                // 到期日期与精确到秒的剩余时间合并一行：数字逐位滚动，符号与单位模糊替换。
-                                MochiCounterText(
-                                    value = totalSec,
-                                    format = { sec -> envExpiryLine(expiry, sec) },
-                                    style = textStyles.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = scheme.onSurfaceVariant,
-                                )
+                                // 秒级倒计时只重组它自己；用普通 Text，避免每秒十几个数字滚轮 + 模糊过渡。
+                                HomeExpiryCountdown(expiry)
                             } else {
                                 Text(
                                     keyboxLine.orEmpty(),
@@ -1042,6 +1038,33 @@ private fun HomeEnvCard(
             }
         }
     }
+}
+
+/**
+ * 独立的秒级倒计时文字：只有这行文字每秒重组，Hero 卡其余部分（Canvas、圆环、标题、
+ * 快照点）不再随着时间每秒重组。到期后停住，不再产生定时任务。
+ */
+@Composable
+private fun HomeExpiryCountdown(expiry: Long) {
+    val scheme = MochiTheme.colorScheme
+    val textStyles = MochiTheme.textStyles
+    val now by produceState(System.currentTimeMillis(), expiry) {
+        while (true) {
+            val cur = System.currentTimeMillis()
+            if (cur >= expiry) {
+                value = cur
+                break
+            }
+            delay((1_000L - (cur % 1_000L) + 16L).coerceAtLeast(16L))
+            value = System.currentTimeMillis()
+        }
+    }
+    val totalSec = ((expiry - now).coerceAtLeast(0L)) / 1000L
+    Text(
+        envExpiryLine(expiry, totalSec),
+        style = textStyles.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+        color = scheme.onSurfaceVariant,
+    )
 }
 
 /** 合并行「到期 2027-03-18 · 剩 88 天 06:12:33」；不足一天省略天数，过期显示「已于 … 过期」。 */

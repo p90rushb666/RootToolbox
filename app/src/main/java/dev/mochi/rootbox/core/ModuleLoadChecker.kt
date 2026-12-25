@@ -506,8 +506,8 @@ object ModuleLoadChecker {
           esac
         done
         if [ "§TS_R" = 0 ]; then
-          for f in /proc/[0-9]*/cmdline; do
-            c=§(tr '\0' ' ' 2>/dev/null < "§f")
+          for f in §(printf '%s\n' 'nice-name=TrickyStore' 'org\.matrix\.teesim\.App' | grep -a -l -f - /proc/[0-9]*/cmdline 2>/dev/null); do
+            c=§(tr '\0' ' ' < "§f" 2>/dev/null)
             case "§c" in
               *CHECK_END*) continue;;
               *nice-name=TrickyStore*) add_ts "TrickyStore"; break;;
@@ -554,8 +554,8 @@ object ModuleLoadChecker {
           fi
         fi
         if [ "§OMK_R" = 0 ]; then
-          for f in /proc/[0-9]*/cmdline; do
-            c=§(tr '\0' ' ' 2>/dev/null < "§f")
+          for f in §(printf '%s\n' 'keymint' 'oh_my_keymint' '/data/adb/omk/' | grep -a -l -f - /proc/[0-9]*/cmdline 2>/dev/null); do
+            c=§(tr '\0' ' ' < "§f" 2>/dev/null)
             case "§c" in
               *CHECK_END*) continue;;
               *"§OMK1/daemon "*|*"§OMK1/"*"/keymint "*|*"/omk/keymint "*) add_omk "keymint"; break;;

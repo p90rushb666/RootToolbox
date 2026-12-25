@@ -30,7 +30,18 @@ object RootChecker {
         val idResult = try {
             // Without a su binary the call fails instantly; when it exists the user may need time to
             // tap "allow" in the root manager, so keep the longer timeout only for that case.
-            Shell.su("id", timeoutMs = if (suPath == null) 6_000 else 25_000)
+            // 把 id、Root 管理器目录和 SELinux 合并进同一次 su 调用：
+            // 旧实现串行跑了两次 su，刷新首页时白白多等一轮进程启动和 IPC。
+            Shell.su(
+                """
+                id
+                for d in /data/adb/magisk /data/adb/ksu /data/adb/ap /data/adb/apd /data/adb/ksud; do
+                  [ -e "${'$'}d" ] && echo "DIR:${'$'}d"
+                done
+                echo "SELINUX:${'$'}(getenforce 2>/dev/null)"
+                """.trimIndent(),
+                timeoutMs = if (suPath == null) 6_000 else 25_000,
+            )
         } catch (t: Throwable) {
             ShellResult(-2, "", t.message ?: T("su 调用失败"))
         }
@@ -64,16 +75,8 @@ object RootChecker {
             )
         }
 
-        val probe = Shell.su(
-            """
-            for d in /data/adb/magisk /data/adb/ksu /data/adb/ap /data/adb/apd /data/adb/ksud; do
-              [ -e "${'$'}d" ] && echo "DIR:${'$'}d"
-            done
-            echo "SELINUX:${'$'}(getenforce 2>/dev/null)"
-            """.trimIndent(),
-        )
-        val dirs = probe.out.lineSequence().filter { it.startsWith("DIR:") }.map { it.removePrefix("DIR:") }.toList()
-        val selinux = probe.out.lineSequence().firstOrNull { it.startsWith("SELINUX:") }
+        val dirs = idResult.out.lineSequence().filter { it.startsWith("DIR:") }.map { it.removePrefix("DIR:") }.toList()
+        val selinux = idResult.out.lineSequence().firstOrNull { it.startsWith("SELINUX:") }
             ?.removePrefix("SELINUX:")?.trim()?.ifBlank { null }
 
         // 精确匹配 probe 里列的固定目录：旧实现用 contains("/ap") 这类子串匹配，
