@@ -2,7 +2,7 @@
 """等待某个 commit 的 GitHub Actions（Unit tests）跑完并校验结果。
 
 用法：python tools/release/wait_ci.py <commit-sha> [--repo p90rushb666/RootToolbox] [--timeout 600]
-本机直连不稳时：export HTTPS_PROXY=http://<LOCAL_PROXY> HTTP_PROXY=http://<LOCAL_PROXY>
+本机直连不稳时：export HTTPS_PROXY=http://<proxy-host>:<port> HTTP_PROXY=http://<proxy-host>:<port>
 退出码：0 全部 success；1 有失败；2 超时。
 """
 import argparse

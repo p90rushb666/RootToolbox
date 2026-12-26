@@ -236,16 +236,16 @@ androidTest APK 是按 debug 变体编的，找不到了。
 
 ---
 
-## 12. 本机访问 GitHub 直连不稳 → 用本机代理 <LOCAL_PROXY>
+## 12. 本机访问 GitHub 直连不稳 → 使用本地代理
 
-直连 `github.com:443`（20.205.243.166）与 `api.github.com` 会间歇性超时/连接重置；`curl` 不带代理偶尔通、
-`git ls-remote` 随机挂 5 分钟、或吐出误导性的 `Authentication failed`（token 本身有效）。
-**修法**：命令前加代理环境变量即可稳定（1~2 秒完成）：
+直连 `github.com` / `api.github.com` 可能间歇性超时或连接重置；`git ls-remote` 可能随机挂起，或出现误导性的 `Authentication failed`（token 本身有效）。
+**修法**：在本地环境变量中设置代理即可稳定；不要把本机代理地址、端口或凭据写入文档：
 
 ```bash
-export HTTPS_PROXY=http://<LOCAL_PROXY>
-export HTTP_PROXY=http://<LOCAL_PROXY>
+export HTTPS_PROXY="http://<proxy-host>:<port>"
+export HTTP_PROXY="http://<proxy-host>:<port>"
 export NO_PROXY=localhost,127.0.0.1
 ```
 
-验证发布/下载资产/`git fetch` 都走同一代理。
+验证发布、下载资产与 `git fetch` 都走同一代理。
+

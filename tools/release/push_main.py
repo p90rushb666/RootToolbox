@@ -2,7 +2,7 @@
 """带重试地把当前 HEAD 推到 origin main 并确认远端一致。
 
 用法：python tools/release/push_main.py [--branch main]
-本机直连不稳时：export HTTPS_PROXY=http://<LOCAL_PROXY> HTTP_PROXY=http://<LOCAL_PROXY>
+本机直连不稳时：export HTTPS_PROXY=http://<proxy-host>:<port> HTTP_PROXY=http://<proxy-host>:<port>
 """
 import argparse
 import subprocess

@@ -42,8 +42,8 @@
 | --- | --- |
 | JDK | 17+（本机 `E:/jdk21/jdk-21.0.2`，CI 用 Temurin 21） |
 | Gradle | 项目自带 Wrapper 8.14.3（`./gradlew`，`gradle-wrapper.properties` 已锁 sha256）；本机另有离线解压版 `.toolchain/gradle-8.14.3/bin/gradle`（146MB，未入库） |
-| Android SDK | `platforms;android-36`、`build-tools;36.1.0`、`platform-tools`；`compileSdk 36` / `minSdk 29`。本机路径 `<USER_HOME>/AppData/Local/Android/Sdk` |
-| `local.properties` | 不入库；内容 `sdk.dir=...`（本机为 `C\:\\Users\\<USER>\\AppData\\Local\\Android\\Sdk`，换机器改路径即可） |
+| Android SDK | `platforms;android-36`、`build-tools;36.1.0`、`platform-tools`；`compileSdk 36` / `minSdk 29`。本机路径从环境变量 `ANDROID_HOME` 读取，本文不记录个人目录。 |
+| `local.properties` | 不入库；内容 `sdk.dir=...`（指向本机 Android SDK，换机器改路径即可） |
 | Python | 3.10+，脚本仅用标准库 |
 | Git | 需要 GitHub 账号凭据（本机为 `p90rushb666`，存 Windows 凭据管理器）；仓库身份 `Zyn <zyn@users.noreply.github.com>` |
 
@@ -55,20 +55,20 @@ cd RootToolbox
 # 1) 把本机专用文件拷进来（见第 9 节）：keystore.properties、signing/debug.keystore、local.properties
 # 2) 配置环境变量（按实际安装位置）
 export JAVA_HOME="C:/Program Files/Java/jdk-21"      # 任意 JDK 21/17
-export ANDROID_HOME="C:/Users/<you>/AppData/Local/Android/Sdk"
+export ANDROID_HOME="<Android SDK 路径>"
 # 3) 验证（首次会下载 Gradle 与依赖）
 ./gradlew :app:testDebugUnitTest :app:lintRelease :app:assembleRelease --console=plain
 ```
 
 - 依赖：Compose 1.10.6、mochi-compose / mochi-icons / mochi-ios / mochi-nothing 0.7.0、AGP 8.13.2、Kotlin 2.3.21。**不要单独升级 Compose 1.12**（需 AGP 9.1 / compileSdk 37）。
 - 项目内 `gradle/verification-metadata.xml` 锁了全部依赖哈希；改依赖/AGP 要同步更新（含 CI 用的 Linux `aapt2` jar 条目），否则 GitHub Actions 会报依赖校验失败。可用 `./gradlew --write-verification-metadata sha256 ...` 生成后对比，不要把无关条目删掉。
-- **本机（WorkBuddy 环境）特殊项**：
+- **环境相关注意项**：
   - `~/.gradle/init.gradle` 把仓库镜像换成了阿里云（`repo1.maven.org` 慢）。本机升级 mochi 0.6.6 时曾临时 `mv ~/.gradle/init.gradle ~/.gradle/init.gradle.tmpbak` 并用 `-I .workbuddy/tmp/central-first.gradle`（本地 m2repo 优先）。换机器后默认仓库即可（CI 已证明 Maven Central 能解析全部依赖），一般不需要这套。
   - 访问 github.com 直连不稳，命令前加代理：
-    `export HTTPS_PROXY=http://<LOCAL_PROXY> HTTP_PROXY=http://<LOCAL_PROXY>`
-  - Android 模拟器 AVD：`RootBoxA17`（Android 17，x86_64，1080×2400 420dpi）。原厂 ramdisk 无 Root；带 KernelSU 验证时用 `.workbuddy/rootbox-ksu/` 生成的 patched ramdisk，在启动命令里加 `-ramdisk <USER_HOME>/.android/rootbox-ksu/ramdisk-patched.img`（模拟器已关闭时）并用 `-no-window -no-snapshot-load -gpu swiftshader_indirect`。窗口模式崩溃时加 `-feature -Vulkan` 规避 Chromium/Vulkan AVX 问题。
-    （后台跑，用 `adb -s emulator-5554 shell getprop sys.boot_completed` 等 `1`；adb 在 `<ADB_PATH>`，与 SDK 的 platform-tools 二选一）
-  - 真机：测试真机（序列号 `<DEVICE_SERIAL>`，1440×3200 120Hz Android 17，带 Root/OMK）之前用过，是否在线看 `adb devices`。Root 相关真实检测（OMK/TS 运行中）需要真机。
+    `export HTTPS_PROXY="http://<proxy-host>:<port>" HTTP_PROXY="http://<proxy-host>:<port>"`
+  - Android 模拟器 AVD：`RootBoxA17`（Android 17，x86_64，1080×2400 420dpi）。原厂 ramdisk 无 Root；带 KernelSU 验证时使用本地已生成的 patched ramdisk，并在启动命令里加 `-ramdisk <patched-ramdisk.img>`（模拟器已关闭时），配合 `-no-window -no-snapshot-load -gpu swiftshader_indirect`。窗口模式崩溃时加 `-feature -Vulkan` 规避 Chromium/Vulkan AVX 问题。
+    （后台跑，用 `adb -s emulator-5554 shell getprop sys.boot_completed` 等 `1`；adb 在 `<ANDROID_HOME>/platform-tools/adb.exe`，与 SDK 的 platform-tools 二选一）
+  - 真机：一台带 Root/OMK 的 Android 17 测试机（本文不记录型号与序列号）；Root 相关真实检测（OMK/TS 运行中）需要真机。
 
 ## 3. 构建、测试与验证
 
@@ -83,10 +83,10 @@ grep -h -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' a
 ```
 
 - 产物：`app/build/outputs/apk/release/app-release.apk`。交付前复制到根目录 `RootToolbox-<版本>-release.apk` 并 `sha256sum`。根目录历史 APK 已被 `.gitignore` 忽略、不会入库。
-- **签名（关键）**：`app/build.gradle.kts` 优先读根目录 `keystore.properties`（`storeFile=signing/debug.keystore`，`storePassword=<REDACTED>`，`keyAlias=androiddebugkey`，`keyPassword=<REDACTED>`）。这就是 3.0.x 一直使用的调试签名（证书 SHA-256 `92:91:F4:C9:2C:B2:A8:AE:13:B2:80:48:EE:5C:7B:0B:E6:D1:C1:9B:56:FC:FF:E5:48:69:2A:8D:09:61:FC:19`，与旧 `~/.android/debug.keystore` 相同）。**若这两个文件丢了，Gradle 会退回当前机器的 `~/.android/debug.keystore`，签名变了用户无法覆盖安装。**
+- **签名（关键）**：`app/build.gradle.kts` 优先读根目录 `keystore.properties`（字段为 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`；具体值只保存在本机，严禁写入文档、仓库或日志）。项目使用统一调试签名（证书 SHA-256 `92:91:F4:C9:...:FC:19`），与旧 `~/.android/debug.keystore` 相同。**若 `keystore.properties` 与 `signing/debug.keystore` 丢失，Gradle 会退回当前机器的 `~/.android/debug.keystore`，签名变了用户无法覆盖安装。**
 - 验证 APK 版本/签名：
   ```bash
-  "<USER_HOME>/AppData/Local/Android/Sdk/build-tools/36.1.0/aapt2.exe" dump badging RootToolbox-3.0.3-release.apk | head -1
+  "$ANDROID_HOME/build-tools/36.1.0/aapt2.exe" dump badging RootToolbox-3.0.3-release.apk | head -1
   "E:/jdk21/jdk-21.0.2/bin/java.exe" -jar "C:/.../build-tools/36.1.0/lib/apksigner.jar" verify --print-certs RootToolbox-3.0.3-release.apk | grep -i "certificate SHA-256"
   ```
 - 模拟器冒烟：
@@ -116,7 +116,7 @@ grep -h -o 'tests="[0-9]*" skipped="[0-9]*" failures="[0-9]*" errors="[0-9]*"' a
 
 ## 5. 发布流程（用户明确说「发布」后才做）
 
-前置：工作区干净；`main` 已推送且 CI 通过；版本号已升（`app/build.gradle.kts`）；APK 在根目录。本机网络加 `HTTPS_PROXY/HTTP_PROXY=http://<LOCAL_PROXY>`。
+前置：工作区干净；`main` 已推送且 CI 通过；版本号已升（`app/build.gradle.kts`）；APK 在根目录。本机网络加 本地代理环境变量 `HTTPS_PROXY` / `HTTP_PROXY`（地址只在本地配置）。
 
 ```bash
 # 0) 提交 & 推 main（带重试，自动校验远端 = HEAD）
@@ -174,7 +174,7 @@ python tools/release/verify_release.py --tag v3.0.4 --apk RootToolbox-3.0.4-rele
 | 路径 | 作用 | 是否必须带走 |
 | --- | --- | --- |
 | `keystore.properties`、`signing/debug.keystore` | 3.0.x 发布签名身份（升级兼容全靠它） | **必须**（否则新机器签名变了） |
-| `local.properties` | 本机 Android SDK 路径 | 换机器需按新路径重写 |
+| `local.properties` | 不入库；内容 `sdk.dir=...`（指向本机 Android SDK，换机器改路径即可） |
 | `.workbuddy/memory/`（含 `MEMORY.md`、`2026-*.md`） | 每日工作日志与历史决策细节 | 建议（给新 Agent 查历史） |
 | `.toolchain/`（146MB，含 gradle-8.14.3 与历史发布脚本/文案） | 离线 Gradle、发布文案模板 | 可选（新机器可只用 `./gradlew`）；至少可带走 `release_body_303.md` 做模板 |
 | `.workbuddy/tmp/en_all.json` | 已复制到 `tools/i18n/en_all.json`（入库），旧副本可不用 | 否 |
@@ -195,7 +195,7 @@ python tools/release/verify_release.py --tag v3.0.4 --apk RootToolbox-3.0.4-rele
 ### 情况 A：同一台 Windows 电脑，只换 harness（最简单）
 
 1. 先确认本机准备提交已落盘：`git status` 干净、`git log -1` 含迁移准备提交；如需从别的目录访问或换机器继续，执行 `git push origin main`（会触发 CI；可在本机以 `tools/release/wait_ci.py <sha>` 确认绿色）。
-2. DeepSeek harness 打开目录 `<PROJECT_DIR>`。
+2. DeepSeek harness 打开项目目录（本文不记录本机绝对路径）。
 3. 告诉它先读 `AGENTS.md` 与 `docs/HANDOFF.md`；然后直接提需求（如「先跑单测确认环境」「继续做 xxx」）。
 4. 所有本机专用文件（签名、local.properties、`.workbuddy/memory`、`.toolchain`）都还在原位，不用动。DeepSeek 构建用：
    ```bash

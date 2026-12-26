@@ -14,7 +14,7 @@
     --repo p90rushb666/RootToolbox  --owner p90rushb666
     --expected-main <上版 tag 的 commit sha>   # 不填则跳过「远端 main 是否为预期」检查（仍要求 main 已是 HEAD 或刚推上去）
 Token：优先环境变量 ROOTBOX_GH_TOKEN 或 GH_TOKEN；否则走 `git credential fill`（本机已存 GitHub 凭据）。
-本机直连 github 不稳时加代理：export HTTPS_PROXY=http://<LOCAL_PROXY> HTTP_PROXY=http://<LOCAL_PROXY>
+本机直连 github 不稳时加代理：export HTTPS_PROXY=http://<proxy-host>:<port> HTTP_PROXY=http://<proxy-host>:<port>
 """
 import argparse
 import hashlib

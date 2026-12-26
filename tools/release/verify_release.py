@@ -5,7 +5,7 @@
     python tools/release/verify_release.py --tag v3.0.4 \\
         --apk RootToolbox-3.0.4-release.apk --body .toolchain/release_body_304.md
 可选：--repo p90rushb666/RootToolbox --prev-tag v3.0.3
-本机直连不稳时加代理：export HTTPS_PROXY=http://<LOCAL_PROXY> HTTP_PROXY=http://<LOCAL_PROXY>
+本机直连不稳时加代理：export HTTPS_PROXY=http://<proxy-host>:<port> HTTP_PROXY=http://<proxy-host>:<port>
 """
 import argparse
 import hashlib
