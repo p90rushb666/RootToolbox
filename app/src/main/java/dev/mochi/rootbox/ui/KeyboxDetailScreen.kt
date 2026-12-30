@@ -54,6 +54,7 @@ import dev.mochi.rootbox.core.RkpExtension
 import dev.mochi.rootbox.data.GreenRating
 import dev.mochi.rootbox.data.InstallPreview
 import dev.mochi.rootbox.data.KeyboxItem
+import dev.mochi.rootbox.data.KeyboxRepository
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import ui.feice.mochi.basic.MochiActivityIndicator
@@ -343,6 +344,15 @@ fun KeyboxDetailScreen(
                     value = greenVerdictText(item.green),
                     subtitle = item.displayGreenDetail(),
                 )
+            }
+            val securityLevel = detail?.securityLevel
+            if (securityLevel != null || item.sourceId == KeyboxRepository.EVOKER_ID) {
+                row(key = "security-level") {
+                    MochiListRow(
+                        title = T("安全等级"),
+                        value = securityLevel?.label ?: T("未识别"),
+                    )
+                }
             }
             row(key = "expiry") {
                 MochiListRow(

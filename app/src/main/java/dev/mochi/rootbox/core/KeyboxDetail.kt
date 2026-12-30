@@ -5,6 +5,7 @@ import dev.mochi.rootbox.i18n.T
 import org.w3c.dom.Element
 import org.w3c.dom.Node
 import java.io.ByteArrayInputStream
+import java.nio.charset.Charset
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.security.interfaces.ECPublicKey
@@ -13,6 +14,12 @@ import java.util.Locale
 
 /** 证书在链中的角色。 */
 enum class KeyboxCertRole { LEAF, INTERMEDIATE, ROOT, UNKNOWN }
+
+/** 叶证书 Subject 的 O 属性声明的密钥安全等级。 */
+enum class KeyboxSecurityLevel(val label: String) {
+    TEE("TEE"),
+    STRONGBOX("StrongBox"),
+}
 
 /** 单张证书的解析结果（全部来自公开证书本身，不含私钥）。 */
 data class KeyboxCertInfo(
@@ -59,6 +66,12 @@ data class KeyboxDetail(
     val certs: List<KeyboxCertInfo>,
     /** 链中第一份（通常叶证书）RKP 预配信息；都没有则为 null。 */
     val rkp: RkpProvisioningInfo?,
+    /**
+     * 每条 `<Key>` 证书链的第一张证书（叶证书）Subject 的 O 属性。
+     * 全部一致为 TEE / StrongBox 才返回对应等级；只要有一条链没有可读叶证书、
+     * O 为空或取值不一致，就返回 null，避免把未知情况猜成某个等级。
+     */
+    val securityLevel: KeyboxSecurityLevel?,
 ) {
     fun cert(index: Int): KeyboxCertInfo? = certs.firstOrNull { it.index == index }
 }
@@ -77,10 +90,15 @@ object KeyboxInspector {
         val rawChains = runCatching { parseChains(bytes) }.getOrElse { emptyList() }
         val certs = ArrayList<KeyboxCertInfo>()
         val chains = ArrayList<KeyboxChainInfo>()
+        val leafOrganizations = ArrayList<String?>()
         var nextIndex = 1
         val factory = CertificateFactory.getInstance("X.509")
 
         for (raw in rawChains) {
+            // 链内第一张证书即叶证书；解析失败也保留 null，不能跳过它而误用后面的中间证书。
+            leafOrganizations += raw.certificates.firstOrNull()
+                ?.let { decodeCertificate(it, factory) }
+                ?.let { subjectOrganization(it.subjectX500Principal.encoded) }
             val parsed = ArrayList<Pair<X509Certificate, Int>>()
             for (pem in raw.certificates) {
                 val cert = decodeCertificate(pem, factory) ?: continue
@@ -138,7 +156,13 @@ object KeyboxInspector {
         // 选第一份带厂商名的 RKP 信息；没有厂商也至少给出第一份存在的 preivisioning 信息。
         val rkp = certs.firstNotNullOfOrNull { it.rkp?.takeIf { info -> info.manufacturer != null } }
             ?: certs.firstNotNullOfOrNull { it.rkp }
-        return KeyboxDetail(meta = meta, chains = chains, certs = certs, rkp = rkp)
+        return KeyboxDetail(
+            meta = meta,
+            chains = chains,
+            certs = certs,
+            rkp = rkp,
+            securityLevel = keyboxSecurityLevelOf(leafOrganizations),
+        )
     }
 
     private fun roleOf(cert: X509Certificate, chain: List<X509Certificate>): KeyboxCertRole {
@@ -242,3 +266,96 @@ object KeyboxInspector {
         }
     }
 }
+
+/**
+ * 从 X.500 Name 的 DER 编码中读取 O（organizationName，OID 2.5.4.10）。
+ *
+ * Android 上部分夹具证书由 openssl 生成，Subject 以 UTF8String 编码；
+ * 另一些来源的 RFC 2253 会把它显示成 `O=#0c03544545` 这样的十六进制串。
+ * 直接读 `X500Principal.encoded` 可以同时覆盖两种形式，不依赖 RFC 2253 的显示格式。
+ */
+internal fun subjectOrganization(encoded: ByteArray): String? {
+    val name = derElement(encoded, 0, encoded.size) ?: return null
+    if (name.tag != 0x30) return null
+    var rdnPos = name.contentStart
+    while (rdnPos < name.end) {
+        val rdn = derElement(encoded, rdnPos, name.end) ?: return null
+        if (rdn.tag == 0x31) {
+            var atvPos = rdn.contentStart
+            while (atvPos < rdn.end) {
+                val atv = derElement(encoded, atvPos, rdn.end) ?: return null
+                if (atv.tag == 0x30) {
+                    val type = derElement(encoded, atv.contentStart, atv.end) ?: return null
+                    val isOrganization = type.tag == 0x06 &&
+                        type.end - type.contentStart == 3 &&
+                        encoded[type.contentStart] == 0x55.toByte() &&
+                        encoded[type.contentStart + 1] == 0x04.toByte() &&
+                        encoded[type.contentStart + 2] == 0x0a.toByte()
+                    if (isOrganization) {
+                        val value = derElement(encoded, type.end, atv.end) ?: return null
+                        return decodeDirectoryString(encoded, value)
+                    }
+                }
+                atvPos = atv.end
+            }
+        }
+        rdnPos = rdn.end
+    }
+    return null
+}
+
+/**
+ * 汇总各条链叶证书的 O：所有证书都存在且取值一致时才是确定等级。
+ * 空列表、缺失、未知 O 或 TEE / StrongBox 混合均返回 null。
+ */
+internal fun keyboxSecurityLevelOf(organizations: List<String?>): KeyboxSecurityLevel? {
+    if (organizations.isEmpty()) return null
+    val levels = ArrayList<KeyboxSecurityLevel>(organizations.size)
+    for (organization in organizations) {
+        levels += when (organization?.trim()) {
+            "TEE" -> KeyboxSecurityLevel.TEE
+            "StrongBox" -> KeyboxSecurityLevel.STRONGBOX
+            else -> return null
+        }
+    }
+    return levels.distinct().singleOrNull()
+}
+
+private data class DerElement(val tag: Int, val contentStart: Int, val end: Int)
+
+private fun derElement(bytes: ByteArray, offset: Int, limit: Int = bytes.size): DerElement? {
+    if (offset < 0 || offset >= limit || offset >= bytes.size) return null
+    val tag = bytes[offset].toInt() and 0xff
+    if (tag and 0x1f == 0x1f) return null
+    if (offset + 1 >= limit || offset + 1 >= bytes.size) return null
+    val firstLength = bytes[offset + 1].toInt() and 0xff
+    var position = offset + 2
+    val length: Int
+    if (firstLength and 0x80 == 0) {
+        length = firstLength
+    } else {
+        val count = firstLength and 0x7f
+        if (count == 0 || count > 4 || position + count > limit || position + count > bytes.size) return null
+        var value = 0
+        repeat(count) {
+            value = (value shl 8) or (bytes[position++].toInt() and 0xff)
+        }
+        if (value < 0) return null
+        length = value
+    }
+    if (position + length > limit || position + length > bytes.size) return null
+    return DerElement(tag, position, position + length)
+}
+
+private fun decodeDirectoryString(bytes: ByteArray, value: DerElement): String? = runCatching {
+    val length = value.end - value.contentStart
+    if (length <= 0) return null
+    when (value.tag) {
+        0x0c -> String(bytes, value.contentStart, length, Charsets.UTF_8)
+        0x13, 0x16 -> String(bytes, value.contentStart, length, Charsets.US_ASCII)
+        0x14 -> String(bytes, value.contentStart, length, Charsets.ISO_8859_1)
+        0x1e -> String(bytes, value.contentStart, length, Charset.forName("UTF-16BE"))
+        0x1c -> String(bytes, value.contentStart, length, Charset.forName("UTF-32BE"))
+        else -> null
+    }
+}.getOrNull()

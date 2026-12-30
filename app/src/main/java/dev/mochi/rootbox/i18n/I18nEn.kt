@@ -549,6 +549,7 @@ object I18nEn {
         "存在 disable / remove 标记" to "Contains disable / remove flags",
         "安全" to "Security",
         "安全替换 keybox" to "Safe keybox replacement",
+        "安全等级" to "Security level",
         "安全补丁" to "Security patch",
         "安装" to "Install",
         "安装不完整" to "Incomplete install",
@@ -614,10 +615,10 @@ object I18nEn {
         "崩溃报告" to "Crash report",
         "崩溃报告已清除" to "Crash report cleared",
         "嵌套过深" to "Nesting too deep",
-        "左" to "Left",
     )
 
     private fun part3(): Map<String, String> = mapOf(
+        "左" to "Left",
         "左为当前设备，右为新密钥，差异高亮" to "Current device on the left, new keybox on the right; differences highlighted",
         "左侧为当前设备 keybox，右侧为这份新密钥，逐项标出差异" to "Left is the current device keybox, right is this new keybox; differences are marked field by field",
         "左侧条目没有可下载文件，无法参与对比" to "The left entry has no downloadable file; cannot compare",
@@ -917,10 +918,10 @@ object I18nEn {
         "替换时会留下 .bak 备份，扫描目录：" to "Replacing leaves a .bak backup. Scanned folders:",
         "替换目标" to "Replace target",
         "替换目标 写入 路径" to "target write path",
-        "替换目标 路径 写入" to "target path write keybox",
     )
 
     private fun part4(): Map<String, String> = mapOf(
+        "替换目标 路径 写入" to "target path write keybox",
         "替换目标文件" to "Replacing target file",
         "替换目标：" to "Replace target: ",
         "替换目标：%s" to "Replace target: %s",
@@ -1220,10 +1221,10 @@ object I18nEn {
         "版本信息来自 GitHub Release，只在手动刷新时查询；下载前建议先刷新一次。" to "Version info comes from GitHub Release and is queried only on manual refresh; refresh once before downloading. ",
         "版本来自 GitHub Release，仅手动刷新；下载前建议刷新。" to "Versions come from GitHub Release and refresh manually; refresh before downloading.",
         "版本查询失败" to "Version query failed",
-        "版本：%s (%s)" to "Version: %s (%s)",
     )
 
     private fun part5(): Map<String, String> = mapOf(
+        "版本：%s (%s)" to "Version: %s (%s)",
         "特征：%s" to "Traits: %s",
         "状态" to "Status",
         "状态未知" to "Unknown state",
@@ -1523,10 +1524,10 @@ object I18nEn {
         "重新播放引导：检测 su / 密钥模块 / 当前 keybox，并选择主题" to "Replay onboarding: checks su / key modules / current keybox and lets you pick a theme",
         "重新查看欢迎页" to "Replay welcome tour",
         "重新检测" to "Check again",
-        "重新检测一次；若仍失败，请核对替换的 keybox 是否完整，并在「密钥检测」页查看完整明细。" to "Check again; if it still fails, verify the replaced keybox is intact and view full details on the Key Attestation page.",
     )
 
     private fun part6(): Map<String, String> = mapOf(
+        "重新检测一次；若仍失败，请核对替换的 keybox 是否完整，并在「密钥检测」页查看完整明细。" to "Check again; if it still fails, verify the replaced keybox is intact and view full details on the Key Attestation page.",
         "重新请求 Root 授权" to "Request Root access again",
         "重新读取" to "Read again",
         "重新读取应用列表" to "Reload app list",
