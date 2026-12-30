@@ -102,6 +102,8 @@ fun KeysScreen(
     var sortExpanded by remember { mutableStateOf(false) }
     var filterFavorite by remember { mutableStateOf(false) }
     var filterRkp by remember { mutableStateOf(false) }
+    // 安全等级筛选：TEE / StrongBox 互斥切换，再点一次取消。
+    var securityFilter by remember { mutableStateOf<KeyboxSecurityLevel?>(null) }
     // 对比模式：在列表里勾选两条有下载来源的密钥后进入对比页。
     var compareMode by remember { mutableStateOf(false) }
     var compareSelected by remember { mutableStateOf(listOf<String>()) }
@@ -141,13 +143,17 @@ fun KeysScreen(
     val clearFiltersAndQuery: () -> Unit = {
         filterFavorite = false
         filterRkp = false
+        securityFilter = null
         query = ""
     }
+    val hasActiveFilters = filterFavorite || filterRkp || securityFilter != null
     val trimmedQuery = query.trim()
+    // 不筛安全等级时不把后台逐条补全的 map 作为 remember key，避免每解析一条就重扫整份列表。
+    val securityFilterMap = if (securityFilter == null) null else state.keyboxSecurity
     // 筛选与排序只跟数据、搜索词和筛选选项有关，缓存起来：
     // 勾选对比、展开菜单、每秒倒计时等引起的重组不再重扫、重排整份列表。
     val rowsBySource = remember(
-        state.sources, state.showArchived, favorites, filterFavorite, filterRkp, sortMode, trimmedQuery,
+        state.sources, state.showArchived, favorites, filterFavorite, filterRkp, securityFilter, securityFilterMap, sortMode, trimmedQuery,
     ) {
         val comparator = keyboxComparator(sortMode, favorites)
         state.sources.associate { source ->
@@ -155,6 +161,10 @@ fun KeysScreen(
                 .asSequence()
                 .filter { state.showArchived || it.usable }
                 .filter { (!filterFavorite || it.favoriteKey in favorites) && (!filterRkp || it.isRkp) }
+                .filter {
+                    securityFilter == null ||
+                        (securityFilterMap?.get(it.favoriteKey) as? KeyboxSecurityState.Resolved)?.level == securityFilter
+                }
                 .filter { item ->
                     trimmedQuery.isEmpty() ||
                         item.name.contains(trimmedQuery, ignoreCase = true) ||
@@ -268,49 +278,68 @@ fun KeysScreen(
             val sortItems = remember {
                 KeySort.entries.map { MochiItem(label = it.label) }.toPersistentList()
             }
-            MochiChipGroup {
-                MochiDropdown(
-                    expanded = sortExpanded,
-                    onExpandedChange = { sortExpanded = it },
-                    items = sortItems,
-                    onItemClick = { index -> sortMode = KeySort.entries[index] },
-                    selectedIndex = KeySort.entries.indexOf(sortMode),
-                    colors = sortColors,
-                    buttonPadding = PaddingValues(horizontal = 14.dp),
-                    buttonMinHeight = MochiChipDefaults.Height,
-                ) {
-                    MochiLucideIcon("arrow-up-down", size = 16.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = sortMode.label,
-                        maxLines = 1,
-                        style = MochiTheme.textStyles.subhead.copy(fontWeight = FontWeight.Medium),
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MochiChipGroup {
+                    MochiDropdown(
+                        expanded = sortExpanded,
+                        onExpandedChange = { sortExpanded = it },
+                        items = sortItems,
+                        onItemClick = { index -> sortMode = KeySort.entries[index] },
+                        selectedIndex = KeySort.entries.indexOf(sortMode),
+                        colors = sortColors,
+                        buttonPadding = PaddingValues(horizontal = 14.dp),
+                        buttonMinHeight = MochiChipDefaults.Height,
+                    ) {
+                        MochiLucideIcon("arrow-up-down", size = 16.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = sortMode.label,
+                            maxLines = 1,
+                            style = MochiTheme.textStyles.subhead.copy(fontWeight = FontWeight.Medium),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        MochiLucideIcon(
+                            "chevron-down",
+                            size = 14.dp,
+                            modifier = Modifier.rotate(if (sortExpanded) 180f else 0f),
+                        )
+                    }
+                    MochiChip(
+                        label = if (compareMode) tf("对比 %s/2", compareSelected.size) else T("对比"),
+                        selected = compareMode,
+                        onClick = {
+                            compareMode = !compareMode
+                            compareSelected = emptyList()
+                        },
                     )
-                    Spacer(Modifier.width(4.dp))
-                    MochiLucideIcon(
-                        "chevron-down",
-                        size = 14.dp,
-                        modifier = Modifier.rotate(if (sortExpanded) 180f else 0f),
+                    MochiChip(
+                        label = T("仅收藏"),
+                        selected = filterFavorite,
+                        onClick = { filterFavorite = !filterFavorite },
+                    )
+                    MochiChip(
+                        label = T("仅 RKP"),
+                        selected = filterRkp,
+                        onClick = { filterRkp = !filterRkp },
                     )
                 }
-                MochiChip(
-                    label = if (compareMode) tf("对比 %s/2", compareSelected.size) else T("对比"),
-                    selected = compareMode,
-                    onClick = {
-                        compareMode = !compareMode
-                        compareSelected = emptyList()
-                    },
-                )
-                MochiChip(
-                    label = T("仅收藏"),
-                    selected = filterFavorite,
-                    onClick = { filterFavorite = !filterFavorite },
-                )
-                MochiChip(
-                    label = T("仅 RKP"),
-                    selected = filterRkp,
-                    onClick = { filterRkp = !filterRkp },
-                )
+                // 安全等级需要单独一行，避免把排序、对比、收藏和 RKP 筛选挤出屏幕。
+                MochiChipGroup {
+                    MochiChip(
+                        label = "TEE",
+                        selected = securityFilter == KeyboxSecurityLevel.TEE,
+                        onClick = {
+                            securityFilter = if (securityFilter == KeyboxSecurityLevel.TEE) null else KeyboxSecurityLevel.TEE
+                        },
+                    )
+                    MochiChip(
+                        label = "StrongBox",
+                        selected = securityFilter == KeyboxSecurityLevel.STRONGBOX,
+                        onClick = {
+                            securityFilter = if (securityFilter == KeyboxSecurityLevel.STRONGBOX) null else KeyboxSecurityLevel.STRONGBOX
+                        },
+                    )
+                }
             }
         }
 
@@ -469,21 +498,23 @@ fun KeysScreen(
                             MochiEmptyState(
                                 title = when {
                                     q.isNotBlank() -> T("没有匹配的密钥")
+                                    hasActiveFilters -> T("没有符合条件的密钥")
                                     state.showArchived -> T("暂无条目")
                                     else -> T("没有可用密钥")
                                 },
                                 message = when {
                                     q.isNotBlank() -> T("换个关键词试试，或清除搜索")
+                                    hasActiveFilters -> T("换个关键词或筛选条件试试")
                                     state.showArchived -> T("该来源这次没有返回任何条目")
                                     else -> T("切到「全部」可以看到已过期与已吊销的归档")
                                 },
                                 icon = { MochiLucideIcon("key") },
                                 action = {
-                                    if (q.isNotBlank()) {
+                                    if (q.isNotBlank() || hasActiveFilters) {
                                         MochiButton(
-                                            onClick = { query = "" },
+                                            onClick = clearFiltersAndQuery,
                                             style = MochiButtonStyle.Tonal,
-                                        ) { Text(T("清除搜索")) }
+                                        ) { Text(T("清除搜索与筛选")) }
                                     } else {
                                         MochiButton(
                                             onClick = { viewModel.loadKeys() },
