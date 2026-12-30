@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import dev.mochi.rootbox.AppState
 import dev.mochi.rootbox.AppViewModel
 import dev.mochi.rootbox.KeyboxDetailState
+import dev.mochi.rootbox.KeyboxSecurityState
+import dev.mochi.rootbox.core.KeyboxSecurityLevel
 import dev.mochi.rootbox.data.KeyboxItem
 import dev.mochi.rootbox.data.KeyboxRepository
 import dev.mochi.rootbox.data.KeySort
@@ -390,7 +392,7 @@ fun KeysScreen(
                     } else {
                         tf("正在获取密钥来源 %s/%s", state.refreshDone, state.refreshTotal.coerceAtLeast(1))
                     }
-                    val hint = if (total > 0) T("正在解析机型来源，全部就绪后显示密钥") else T("正在拉取密钥列表…")
+                    val hint = if (total > 0) T("正在解析机型来源与安全等级") else T("正在拉取密钥列表…")
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -507,6 +509,7 @@ fun KeysScreen(
                                 }
                             }
                             val detailState = state.keyboxDetails[entry.uid]
+                            val securityState = state.keyboxSecurity[entry.favoriteKey]
                             val isFavorite = entry.favoriteKey in favorites
                             val selectable = entry.downloadUrl != null
                             val checked = entry.uid in compareSelected
@@ -578,12 +581,28 @@ fun KeysScreen(
                                                 }
                                                 else -> Unit
                                             }
-                                            // 状态胶囊已移到标题行与机型胶囊并排；这里只保留收藏星标（以及上方预下载提示）。
-                                            if (!compareMode) {
-                                                KeyboxStarButton(
-                                                    selected = isFavorite,
-                                                    onToggle = { viewModel.toggleKeyboxFavorite(entry) },
-                                                )
+                                            // 安全等级（仅 evoker）紧挨收藏星标左侧；对比模式没有收藏按钮，不占位。
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                if (!compareMode && entry.sourceId == KeyboxRepository.EVOKER_ID) {
+                                                    when (securityState) {
+                                                        KeyboxSecurityState.Loading -> {
+                                                            MochiActivityIndicator(size = 14.dp)
+                                                        }
+                                                        is KeyboxSecurityState.Resolved -> {
+                                                            KeyboxSecurityBadge(level = securityState.level)
+                                                        }
+                                                        null -> Unit
+                                                    }
+                                                }
+                                                if (!compareMode) {
+                                                    KeyboxStarButton(
+                                                        selected = isFavorite,
+                                                        onToggle = { viewModel.toggleKeyboxFavorite(entry) },
+                                                    )
+                                                }
                                             }
                                         }
                                     },
@@ -632,4 +651,25 @@ private fun subtitleOf(item: KeyboxItem): String {
     val updated = item.updatedAt?.let { formatDateTime(it) } ?: T("更新时间未知")
     val expires = item.expiresAt?.let { tf("%s 到期", formatDate(it)) }
     return if (expires != null) "$updated\n$expires" else updated
+}
+
+@Composable
+private fun KeyboxSecurityBadge(level: KeyboxSecurityLevel?) {
+    val scheme = MochiTheme.colorScheme
+    val container = when (level) {
+        KeyboxSecurityLevel.TEE -> scheme.tertiaryContainer
+        KeyboxSecurityLevel.STRONGBOX -> scheme.secondaryContainer
+        null -> scheme.surfaceVariant
+    }
+    val content = when (level) {
+        KeyboxSecurityLevel.TEE -> scheme.onTertiaryContainer
+        KeyboxSecurityLevel.STRONGBOX -> scheme.onSecondaryContainer
+        null -> scheme.onSurfaceVariant
+    }
+    StatusPill(
+        text = level?.label ?: T("未识别"),
+        containerColor = container,
+        contentColor = content,
+        compact = true,
+    )
 }

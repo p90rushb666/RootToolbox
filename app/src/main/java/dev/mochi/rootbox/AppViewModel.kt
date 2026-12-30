@@ -40,6 +40,7 @@ import dev.mochi.rootbox.core.KeyboxInspector
 import dev.mochi.rootbox.core.KeyboxInstaller
 import dev.mochi.rootbox.core.KeyboxMeta
 import dev.mochi.rootbox.core.KeyboxParser
+import dev.mochi.rootbox.core.KeyboxSecurityLevel
 import dev.mochi.rootbox.core.ModuleLoadChecker
 import dev.mochi.rootbox.core.ModuleLoadStatus
 import dev.mochi.rootbox.core.ModuleFamily
@@ -84,8 +85,11 @@ import dev.mochi.rootbox.data.KeyboxCacheStore
 import dev.mochi.rootbox.data.KeyboxFavoritesStore
 import dev.mochi.rootbox.data.KeyboxItem
 import dev.mochi.rootbox.data.KeyboxRepository
+import dev.mochi.rootbox.data.KeyboxSecurityRecord
+import dev.mochi.rootbox.data.KeyboxSecurityStore
 import dev.mochi.rootbox.data.SettingsStore
 import dev.mochi.rootbox.data.SourceResult
+import dev.mochi.rootbox.data.keyboxSecurityFingerprint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -200,6 +204,14 @@ sealed interface KeyboxDetailState {
     data class Error(val message: String) : KeyboxDetailState
 }
 
+/** 密钥库列表中 evoker 条目的安全等级解析状态；只影响列表的小徽章，不阻塞列表揭晓。 */
+sealed interface KeyboxSecurityState {
+    data object Loading : KeyboxSecurityState
+
+    /** 已解析完成；[level] 为 null 表示格式/字段无法识别（不是网络失败）。 */
+    data class Resolved(val level: KeyboxSecurityLevel?) : KeyboxSecurityState
+}
+
 /** 替换目标自动判定需要用户介入的情况。 */
 enum class TargetAlert { CONFLICT, DUAL_ENABLED }
 
@@ -228,6 +240,8 @@ data class AppState(
     val showArchived: Boolean = false,
     /** 密钥详情页：uid → 解析状态。 */
     val keyboxDetails: Map<String, KeyboxDetailState> = emptyMap(),
+    /** 密钥库列表：favoriteKey → 安全等级状态（仅 evoker，后台渐进解析，不阻塞首屏）。 */
+    val keyboxSecurity: Map<String, KeyboxSecurityState> = emptyMap(),
     /** 收藏的密钥稳定键集合（见 KeyboxItem.favoriteKey）。 */
     val keyboxFavorites: Set<String> = emptySet(),
     /** 离线缓存统计：条目数 / 占用字节数。 */
@@ -658,11 +672,91 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 keysTotal = total,
             )
         }
+        startKeyboxSecurityResolution(finalSources)
+    }
+
+    /**
+     * 列表揭晓后在后台补全 evoker 条目的安全等级：先显示本地持久化结果，未命中的再逐条下载/读取缓存。
+     *
+     * 这里不放进 refreshKeys 的等待链：首屏仍只等列表与机型品牌，慢网络不会拖住密钥揭晓，也不影响冷启动。
+     */
+    private fun startKeyboxSecurityResolution(sources: List<SourceResult>) {
+        keyboxSecurityJob?.cancel()
+        val items = sources.flatMap { it.items }.filter {
+            it.sourceId == KeyboxRepository.EVOKER_ID && it.downloadUrl != null
+        }
+        if (items.isEmpty()) {
+            _state.update { it.copy(keyboxSecurity = emptyMap()) }
+            return
+        }
+        val app = getApplication<Application>()
+        keyboxSecurityJob = viewModelScope.launch {
+            val stored = withContext(Dispatchers.IO) { KeyboxSecurityStore.load(app) }
+            val fingerprints = items.associate { it.favoriteKey to keyboxSecurityFingerprint(it) }
+            val initial = LinkedHashMap<String, KeyboxSecurityState>()
+            val pending = ArrayList<KeyboxItem>()
+            for (item in items) {
+                val cached = stored[item.favoriteKey]
+                if (cached != null && cached.fingerprint == fingerprints[item.favoriteKey]) {
+                    initial[item.favoriteKey] = KeyboxSecurityState.Resolved(cached.level)
+                } else {
+                    initial[item.favoriteKey] = KeyboxSecurityState.Loading
+                    pending.add(item)
+                }
+            }
+            _state.update { it.copy(keyboxSecurity = initial) }
+            if (pending.isEmpty()) return@launch
+            val gate = Semaphore(KEYBOX_SECURITY_CONCURRENCY)
+            coroutineScope {
+                pending.forEach { item ->
+                    launch {
+                        gate.withPermit {
+                            try {
+                                val url = item.downloadUrl ?: return@withPermit
+                                val bytes = withContext(Dispatchers.IO) {
+                                    KeyboxCacheStore.read(app, item.favoriteKey)
+                                } ?: Http.getBytes(url)
+                                val detail = withContext(Dispatchers.IO) { KeyboxInspector.inspect(bytes) }
+                                val record = KeyboxSecurityRecord(
+                                    fingerprint = fingerprints[item.favoriteKey] ?: keyboxSecurityFingerprint(item),
+                                    level = detail.securityLevel,
+                                )
+                                withContext(Dispatchers.IO) {
+                                    KeyboxSecurityStore.update(app, item.favoriteKey, record)
+                                }
+                                _state.update {
+                                    it.copy(
+                                        keyboxSecurity = it.keyboxSecurity + (
+                                            item.favoriteKey to KeyboxSecurityState.Resolved(record.level)
+                                            ),
+                                    )
+                                }
+                            } catch (t: CancellationException) {
+                                throw t
+                            } catch (t: Throwable) {
+                                DiagLog.warn(
+                                    "keybox",
+                                    "Failed to resolve list security level for ${item.name}: ${t.javaClass.simpleName}: ${t.message}",
+                                )
+                                _state.update {
+                                    if (it.keyboxSecurity[item.favoriteKey] is KeyboxSecurityState.Loading) {
+                                        it.copy(keyboxSecurity = it.keyboxSecurity - item.favoriteKey)
+                                    } else {
+                                        it
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // ---------------------------------------------------------------- 密钥详情
 
     private val keyboxDetailJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
+    private var keyboxSecurityJob: Job? = null
 
     /**
      * 打开密钥详情：优先读本地离线缓存，没有才下载 keybox.xml（约 5KB）并解析证书链与 RKP 预配信息。
@@ -698,6 +792,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         _state.update {
                             it.copy(keyboxDetails = it.keyboxDetails + (item.uid to KeyboxDetailState.Ready(detail, cached)))
                         }
+                        rememberKeyboxSecurity(app, item, detail.securityLevel)
                         DiagLog.info("keybox", "详情命中离线缓存 ${item.name}（${cached.size}B）")
                         return@launch
                     }
@@ -715,6 +810,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         keyboxCacheBytes = stats.bytes,
                     )
                 }
+                rememberKeyboxSecurity(app, item, detail.securityLevel)
             } catch (t: CancellationException) {
                 throw t
             } catch (t: Throwable) {
@@ -727,6 +823,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
+        }
+    }
+
+    /** 详情解析出的安全等级同步到列表并持久化，避免用户已经打开详情后列表还要再下载一次。 */
+    private suspend fun rememberKeyboxSecurity(app: Application, item: KeyboxItem, level: KeyboxSecurityLevel?) {
+        if (item.sourceId != KeyboxRepository.EVOKER_ID) return
+        val record = KeyboxSecurityRecord(keyboxSecurityFingerprint(item), level)
+        withContext(Dispatchers.IO) { KeyboxSecurityStore.update(app, item.favoriteKey, record) }
+        _state.update {
+            it.copy(keyboxSecurity = it.keyboxSecurity + (item.favoriteKey to KeyboxSecurityState.Resolved(level)))
         }
     }
 
@@ -2383,6 +2489,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         const val MAX_IMPORT_BYTES = 5 * 1024 * 1024
         /** RKP 品牌补查并发上限：站点都是小文件，但不要一次把几十个请求全砸过去。 */
         const val BRAND_ENRICH_CONCURRENCY = 6
+        const val KEYBOX_SECURITY_CONCURRENCY = 6
     }
 }
 

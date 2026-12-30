@@ -1089,6 +1089,7 @@
  "正在获取密钥来源 %s/%s": "Fetching keybox sources %s/%s",
  "正在获取最新吊销列表…": "Fetching latest revocation list…",
  "正在解析机型来源，全部就绪后显示密钥": "Resolving device sources; keyboxes will appear when ready",
+ "正在解析机型来源与安全等级": "Resolving device sources and security levels",
  "正在解析，请稍候": "Parsing, please wait",
  "正在认证验证": "Verifying attestation",
  "正在请求 su 授权…": "Requesting su permission…",

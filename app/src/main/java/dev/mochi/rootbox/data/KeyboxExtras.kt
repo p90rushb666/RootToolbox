@@ -3,6 +3,8 @@ package dev.mochi.rootbox.data
 import android.content.Context
 import androidx.core.content.edit
 import dev.mochi.rootbox.core.KeyboxMeta
+import dev.mochi.rootbox.core.KeyboxSecurityLevel
+import org.json.JSONObject
 import java.io.File
 
 /** 收藏的密钥：按条目稳定键（来源 + 文件名 / 编号）保存在 SharedPreferences。 */
@@ -22,6 +24,73 @@ object KeyboxFavoritesStore {
         runCatching {
             context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit { putStringSet(KEY_KEYS, keys) }
+        }
+    }
+}
+
+/** 列表中 evoker 密钥的安全等级解析结果；[fingerprint] 变化（例如远端重新签发）就让本地缓存失效。 */
+data class KeyboxSecurityRecord(val fingerprint: String, val level: KeyboxSecurityLevel?)
+
+/** 用文件名、内容 SHA、更新时间与下载地址共同标识当前解析所针对的那份 keybox。 */
+fun keyboxSecurityFingerprint(item: KeyboxItem): String = listOf(
+    item.sourceId,
+    item.name,
+    item.sha256.orEmpty(),
+    item.updatedAt?.toString().orEmpty(),
+    item.downloadUrl.orEmpty(),
+).joinToString("|")
+
+/**
+ * 列表安全等级的本地结果缓存。
+ *
+ * 只保存「已解析成功」的结果（包括无法识别），网络失败不写入；下次进密钥库可先显示已缓存等级，
+ * 不参与离线 keybox 文件缓存的大小统计与清理。安全等级是按证书 O 得出的展示用元数据，不是本地认证结论。
+ */
+object KeyboxSecurityStore {
+    private const val PREFS = "root_toolbox_keybox_security"
+    private const val KEY_VALUES = "values"
+    private const val VERSION = 1
+    private const val UNKNOWN_LEVEL = "UNKNOWN"
+
+    @Synchronized
+    fun load(context: Context): Map<String, KeyboxSecurityRecord> = runCatching {
+        val raw = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_VALUES, null) ?: return@runCatching emptyMap<String, KeyboxSecurityRecord>()
+        val root = JSONObject(raw)
+        if (root.optInt("version") != VERSION) return@runCatching emptyMap<String, KeyboxSecurityRecord>()
+        val values = root.optJSONObject("entries") ?: return@runCatching emptyMap<String, KeyboxSecurityRecord>()
+        buildMap {
+            for (key in values.keys()) {
+                val record = values.optJSONObject(key) ?: continue
+                val fingerprint = record.optString("fingerprint").takeIf { it.isNotBlank() } ?: continue
+                val level = when (record.optString("level")) {
+                    KeyboxSecurityLevel.TEE.name -> KeyboxSecurityLevel.TEE
+                    KeyboxSecurityLevel.STRONGBOX.name -> KeyboxSecurityLevel.STRONGBOX
+                    UNKNOWN_LEVEL -> null
+                    else -> continue
+                }
+                put(key, KeyboxSecurityRecord(fingerprint, level))
+            }
+        }
+    }.getOrDefault(emptyMap())
+
+    @Synchronized
+    fun update(context: Context, key: String, record: KeyboxSecurityRecord) {
+        runCatching {
+            val current = load(context).toMutableMap()
+            current[key] = record
+            val entries = JSONObject()
+            current.forEach { (k, value) ->
+                entries.put(
+                    k,
+                    JSONObject()
+                        .put("fingerprint", value.fingerprint)
+                        .put("level", value.level?.name ?: UNKNOWN_LEVEL),
+                )
+            }
+            val root = JSONObject().put("version", VERSION).put("entries", entries)
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit { putString(KEY_VALUES, root.toString()) }
         }
     }
 }

@@ -1128,6 +1128,7 @@ object I18nEn {
         "正在自签发…" to "Self-signing…",
         "正在获取密钥来源 %s/%s" to "Fetching keybox sources %s/%s",
         "正在获取最新吊销列表…" to "Fetching latest revocation list…",
+        "正在解析机型来源与安全等级" to "Resolving device sources and security levels",
         "正在解析机型来源，全部就绪后显示密钥" to "Resolving device sources; keyboxes will appear when ready",
         "正在解析，请稍候" to "Parsing, please wait",
         "正在认证验证" to "Verifying attestation",
@@ -1220,10 +1221,10 @@ object I18nEn {
         "版本信息更新于 %s" to "Version info updated %s",
         "版本信息来自 GitHub Release，只在手动刷新时查询；下载前建议先刷新一次。" to "Version info comes from GitHub Release and is queried only on manual refresh; refresh once before downloading. ",
         "版本来自 GitHub Release，仅手动刷新；下载前建议刷新。" to "Versions come from GitHub Release and refresh manually; refresh before downloading.",
-        "版本查询失败" to "Version query failed",
     )
 
     private fun part5(): Map<String, String> = mapOf(
+        "版本查询失败" to "Version query failed",
         "版本：%s (%s)" to "Version: %s (%s)",
         "特征：%s" to "Traits: %s",
         "状态" to "Status",
@@ -1523,10 +1524,10 @@ object I18nEn {
         "重新拉取失败的来源" to "Retry failed sources",
         "重新播放引导：检测 su / 密钥模块 / 当前 keybox，并选择主题" to "Replay onboarding: checks su / key modules / current keybox and lets you pick a theme",
         "重新查看欢迎页" to "Replay welcome tour",
-        "重新检测" to "Check again",
     )
 
     private fun part6(): Map<String, String> = mapOf(
+        "重新检测" to "Check again",
         "重新检测一次；若仍失败，请核对替换的 keybox 是否完整，并在「密钥检测」页查看完整明细。" to "Check again; if it still fails, verify the replaced keybox is intact and view full details on the Key Attestation page.",
         "重新请求 Root 授权" to "Request Root access again",
         "重新读取" to "Read again",
